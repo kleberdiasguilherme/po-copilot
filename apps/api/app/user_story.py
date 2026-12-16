@@ -6,6 +6,7 @@ quem chama este modulo.
 
 import logging
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -126,6 +127,9 @@ class UserStoryGeneration:
     story: UserStory
     prompt_version: str
     completion: Completion
+    # Liga o voto de feedback (US-042) a linha de log desta geracao: tokens,
+    # latencia e modelo, sem guardar o texto em lugar nenhum.
+    generation_id: str
 
 
 def load_prompt(name: str = PROMPT_NAME) -> Prompt:
@@ -238,9 +242,11 @@ def stream_user_story(
 
 def _finish(completion: Completion, prompt: Prompt, *, streamed: bool) -> UserStoryGeneration:
     """Loga os metadados e valida a resposta — igual com e sem streaming."""
+    generation_id = uuid.uuid4().hex
     logger.info(
-        "user_story generated prompt=%s model=%s input_tokens=%d output_tokens=%d "
-        "latency_ms=%d first_token_ms=%s stream=%s",
+        "user_story generated generation_id=%s prompt=%s model=%s input_tokens=%d "
+        "output_tokens=%d latency_ms=%d first_token_ms=%s stream=%s",
+        generation_id,
         prompt.version,
         completion.model,
         completion.input_tokens,
@@ -261,4 +267,5 @@ def _finish(completion: Completion, prompt: Prompt, *, streamed: bool) -> UserSt
         story=parse_user_story(completion.text),
         prompt_version=prompt.version,
         completion=completion,
+        generation_id=generation_id,
     )

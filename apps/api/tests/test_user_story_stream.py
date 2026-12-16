@@ -265,6 +265,19 @@ def test_endpoint_emits_partials_then_done_in_order(client: TestClient) -> None:
     assert story == UserStory.model_validate_json(fixture_text())
 
 
+def test_done_carries_the_generation_id_logged_with_the_tokens(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="app.user_story"):
+        events = sse_events(post_stream(client).text)
+
+    done = events[-1][1]
+    assert done["prompt_version"] == "user_story_v2"
+    assert len(done["generation_id"]) == 32
+    line = next(r.getMessage() for r in caplog.records if r.name == "app.user_story")
+    assert f"generation_id={done['generation_id']}" in line
+
+
 def test_endpoint_error_mid_stream_arrives_as_an_event(
     client: TestClient, provider: AnthropicProvider
 ) -> None:

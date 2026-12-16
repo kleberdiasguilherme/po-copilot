@@ -1,10 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { markAwake, wakeApi } from "../wake";
-import { toJson, toMarkdown } from "./format";
+import { FEEDBACK_REASONS, feedbackPayload, type FeedbackReason, type Vote } from "./feedback";
+import {
+  SECTION_TITLES,
+  sectionMarkdown,
+  storyMarkdown,
+  toJson,
+  toMarkdown,
+  type StorySection,
+} from "./format";
 import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./input-guide";
+import {
+  addToHistory,
+  browserStorage,
+  isOutOfDate,
+  readDraft,
+  readHistory,
+  removeFromHistory,
+  writeDraft,
+  writeHistory,
+  type SavedGeneration,
+} from "./saved";
 import {
   DESCRIPTION_MAX,
   DESCRIPTION_MIN,
@@ -24,10 +43,15 @@ type State =
   | { kind: "waking"; startedAt: number }
   | { kind: "loading"; startedAt: number }
   | { kind: "streaming"; startedAt: number; story: PartialUserStory }
-  | { kind: "error"; message: string; story?: PartialUserStory }
-  | { kind: "done"; story: UserStory };
+  | { kind: "error"; message: string; story?: PartialUserStory };
 
 type StreamEvent = { event: string; data: unknown };
+
+// O evento `done`. Uma API anterior a US-042 manda so a story.
+type DoneEvent = { story: UserStory; generation_id?: string; prompt_version?: string };
+
+// O formato do generation_id da API: uuid4 em hex. So com ele o voto e aceito.
+const GENERATION_ID = /^[0-9a-f]{32}$/;
 
 /**
  * Sem NEXT_PUBLIC_API_URL (rodando local sem backend, ou num preview) o
@@ -39,11 +63,41 @@ export function Generator() {
   // Liga depois da primeira tentativa de enviar: a mensagem de minimo nao
   // aparece enquanto a pessoa ainda esta digitando a primeira frase.
   const [attempted, setAttempted] = useState(false);
+  // A ultima story concluida e as anteriores (US-040). Vivem no localStorage.
+  const [result, setResult] = useState<SavedGeneration | null>(null);
+  const [history, setHistory] = useState<SavedGeneration[]>([]);
+  // So grava depois de ler: senao o estado vazio do primeiro render
+  // sobrescreveria o rascunho salvo antes de ele ser restaurado.
+  const [restored, setRestored] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
   useFirstContentMeasure(state);
+
+  // O storage so existe no navegador: a leitura espera a montagem, e o HTML do
+  // servidor e o do primeiro render continuam iguais.
+  useEffect(() => {
+    const storage = browserStorage();
+    const draft = readDraft(storage);
+    /* eslint-disable react-hooks/set-state-in-effect -- sincroniza com o
+       localStorage, um sistema externo que so existe depois da montagem */
+    if (draft) {
+      setDescription(draft.description);
+      setResult(draft.result);
+    }
+    setHistory(readHistory(storage));
+    setRestored(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  useEffect(() => {
+    if (restored) writeDraft(browserStorage(), { description, result });
+  }, [restored, description, result]);
+
+  useEffect(() => {
+    if (restored) writeHistory(browserStorage(), history);
+  }, [restored, history]);
 
   const trimmed = description.trim();
   const busy =
@@ -59,8 +113,35 @@ export function Generator() {
     textareaRef.current?.focus();
   }
 
-  async function generate(event: FormEvent) {
-    event.preventDefault();
+  function openSaved(item: SavedGeneration) {
+    if (busy) return;
+    setDescription(item.input);
+    setResult(item);
+    setAttempted(false);
+    setState({ kind: "idle" });
+  }
+
+  function deleteSaved(generationId: string) {
+    setHistory((current) => removeFromHistory(current, generationId));
+  }
+
+  function finish(done: DoneEvent, input: string) {
+    const generationId = done.generation_id ?? "";
+    const saved: SavedGeneration = {
+      // Sem id da API (versao anterior), um id local so para o historico.
+      generationId: GENERATION_ID.test(generationId) ? generationId : `local-${Date.now()}`,
+      promptVersion: done.prompt_version ?? "",
+      createdAt: new Date().toISOString(),
+      input,
+      story: done.story,
+    };
+    setResult(saved);
+    setHistory((current) => addToHistory(current, saved));
+    setState({ kind: "idle" });
+  }
+
+  async function generate(event?: FormEvent) {
+    event?.preventDefault();
     if (!API_URL || busy) return;
     if (descriptionError(description)) {
       setAttempted(true);
@@ -124,7 +205,7 @@ export function Generator() {
           if (hasText(story)) setState({ kind: "streaming", startedAt, story });
         } else if (event === "done") {
           logFieldOrder(story);
-          setState({ kind: "done", story: (data as { story: UserStory }).story });
+          finish(data as DoneEvent, trimmed);
           return;
         } else if (event === "error") {
           setState({ kind: "error", message: errorMessage(502, data), story });
@@ -242,6 +323,16 @@ export function Generator() {
         </div>
       </form>
 
+      {history.length > 0 && (
+        <HistoryList
+          items={history}
+          currentId={result?.generationId}
+          disabled={busy}
+          onOpen={openSaved}
+          onDelete={deleteSaved}
+        />
+      )}
+
       <div aria-live="polite" className="mt-12">
         {state.kind === "waking" && <Waking startedAt={state.startedAt} />}
         {state.kind === "loading" && <Loading startedAt={state.startedAt} />}
@@ -263,12 +354,19 @@ export function Generator() {
             <StoryView story={state.story} provisional />
           </Provisional>
         )}
-        {state.kind === "done" && (
-          <>
-            <CopyActions story={state.story} />
-            <StoryView story={state.story} />
-          </>
-        )}
+        {/* A story salva fica na tela fora de uma geracao em andamento — e
+            tambem junto de um erro que nao trouxe parcial (um 429, por
+            exemplo): o trabalho anterior nao some por causa dele. */}
+        {result &&
+          (state.kind === "idle" ||
+            (state.kind === "error" && !(state.story && hasText(state.story)))) && (
+            <ResultView
+              key={result.generationId}
+              result={result}
+              outOfDate={isOutOfDate(result, description)}
+              onRegenerate={() => generate()}
+            />
+          )}
       </div>
     </div>
   );
@@ -287,22 +385,242 @@ function errorMessage(status: number, body: unknown): string {
 
 /**
  * O servidor esta acordando. Dizer o porque e melhor que uma tela parada, e
- * mostra que o plano gratuito foi uma escolha, nao um defeito (ADR-007).
+ * mostra que o plano gratuito foi uma escolha, nao um defeito (ADR-007). O tom
+ * e de "esta tudo certo, so espere" (US-041), sem esconder o motivo.
  */
 function Waking({ startedAt }: { startedAt: number }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-2">
-      <p className="flex items-center gap-2 text-sm font-medium text-black/75 dark:text-white/75">
+      <p className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-black/75 dark:text-white/75">
         <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-        Waking the demo server
+        Starting the demo server (free hosting sleeps when idle) — usually under a minute
         <Elapsed startedAt={startedAt} />
       </p>
       <p className="max-w-2xl text-sm leading-relaxed text-black/60 text-pretty dark:text-white/60">
-        This portfolio demo runs on a free tier that sleeps after 15 minutes
-        without traffic. Waking it takes about a minute, once; the generation
-        starts right after.
+        Nothing is wrong: this portfolio demo sleeps after 15 minutes without
+        visitors, and waking it happens once. Your story starts generating right
+        after — keep this tab open.
       </p>
     </div>
+  );
+}
+
+/**
+ * A story concluida (US-040, US-041, US-042): o aviso de desatualizada, as
+ * acoes de copiar no topo e no fim, e o voto.
+ */
+function ResultView({
+  result,
+  outOfDate,
+  onRegenerate,
+}: {
+  result: SavedGeneration;
+  outOfDate: boolean;
+  onRegenerate: () => void;
+}) {
+  return (
+    <div>
+      {outOfDate && (
+        <div
+          role="status"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75"
+        >
+          <span>Input changed — this story may be out of date.</span>
+          <button
+            type="button"
+            onClick={onRegenerate}
+            className="rounded-lg bg-black px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
+          >
+            Regenerate
+          </button>
+        </div>
+      )}
+
+      <p className="mb-4 text-xs text-black/50 dark:text-white/50">
+        Generated <LocalDate iso={result.createdAt} />
+        {result.promptVersion && ` · prompt ${result.promptVersion}`} · saved in this
+        browser only
+      </p>
+
+      <CopyActions story={result.story} />
+      <div className={outOfDate ? "opacity-60" : undefined}>
+        <StoryView story={result.story} copyable />
+      </div>
+
+      {/* A mesma barra no fim: quem leu ate aqui nao precisa voltar ao topo. */}
+      <div className="mt-12 border-t border-black/10 pt-8 dark:border-white/15">
+        <CopyActions story={result.story} />
+        {API_URL && GENERATION_ID.test(result.generationId) && result.promptVersion && (
+          <Feedback generation={result} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** As ultimas geracoes, so neste navegador (US-040). */
+function HistoryList({
+  items,
+  currentId,
+  disabled,
+  onOpen,
+  onDelete,
+}: {
+  items: SavedGeneration[];
+  currentId?: string;
+  disabled: boolean;
+  onOpen: (item: SavedGeneration) => void;
+  onDelete: (generationId: string) => void;
+}) {
+  return (
+    <details className="mt-8 rounded-xl border border-black/10 px-4 py-3 dark:border-white/15">
+      <summary className="cursor-pointer text-sm font-medium text-black/70 dark:text-white/70">
+        Recent stories ({items.length}) — saved only in this browser
+      </summary>
+      <ul className="mt-3 divide-y divide-black/10 dark:divide-white/10">
+        {items.map((item) => (
+          <li key={item.generationId} className="flex flex-wrap items-start gap-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">
+                {item.story.title}
+                {item.generationId === currentId && (
+                  <span className="ml-2 text-xs font-normal text-black/50 dark:text-white/50">
+                    (showing)
+                  </span>
+                )}
+              </p>
+              <p className="mt-0.5 text-xs text-black/50 dark:text-white/50">
+                <LocalDate iso={item.createdAt} />
+              </p>
+              <p className="mt-1 line-clamp-2 text-xs text-black/60 dark:text-white/60">
+                {item.input}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => onOpen(item)}
+                disabled={disabled}
+                aria-label={`Open “${item.story.title}”`}
+                className="rounded-md border border-black/15 px-2.5 py-1 text-xs transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
+              >
+                Open
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(item.generationId)}
+                aria-label={`Delete “${item.story.title}”`}
+                className="rounded-md border border-black/15 px-2.5 py-1 text-xs text-red-700 transition-colors hover:bg-red-500/10 dark:border-white/20 dark:text-red-400"
+              >
+                Delete
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+// Data no fuso e no idioma do navegador. So depois da montagem: no servidor o
+// fuso e outro, e o HTML nao bateria com o do primeiro render.
+function LocalDate({ iso }: { iso: string }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fuso do navegador
+    setText(new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }));
+  }, [iso]);
+  return <time dateTime={iso}>{text}</time>;
+}
+
+/**
+ * Util / nao util (US-042). O voto manda so metadados — id da geracao, versao
+ * do prompt, voto e motivos —, nunca o texto (veja feedback.ts).
+ */
+function Feedback({ generation }: { generation: SavedGeneration }) {
+  const [step, setStep] = useState<"ask" | "reasons" | "sending" | "sent" | "failed">("ask");
+  const [reasons, setReasons] = useState<FeedbackReason[]>([]);
+
+  async function send(vote: Vote) {
+    setStep("sending");
+    try {
+      const response = await fetch(`${API_URL}/api/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(feedbackPayload(generation, vote, reasons)),
+      });
+      setStep(response.ok ? "sent" : "failed");
+    } catch {
+      setStep("failed");
+    }
+  }
+
+  function toggle(reason: FeedbackReason) {
+    setReasons((current) =>
+      current.includes(reason) ? current.filter((r) => r !== reason) : [...current, reason],
+    );
+  }
+
+  const button =
+    "rounded-lg border border-black/15 px-3 py-1.5 text-sm transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white";
+
+  if (step === "sent") {
+    return (
+      <p role="status" className="mt-6 text-sm text-black/65 dark:text-white/65">
+        Thanks — your vote helps improve the prompt.
+      </p>
+    );
+  }
+
+  return (
+    <fieldset className="mt-6" disabled={step === "sending"}>
+      <legend className="text-sm font-medium text-black/70 dark:text-white/70">
+        Was this story useful?
+      </legend>
+      {step !== "reasons" && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => send("useful")} className={button}>
+            Useful
+          </button>
+          <button type="button" onClick={() => setStep("reasons")} className={button}>
+            Not useful
+          </button>
+        </div>
+      )}
+      {step === "reasons" && (
+        <div className="mt-3">
+          <p className="text-sm text-black/60 dark:text-white/60">What went wrong? Pick any.</p>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+            {FEEDBACK_REASONS.map(({ value, label }) => (
+              <label key={value} className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={reasons.includes(value)}
+                  onChange={() => toggle(value)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => send("not_useful")} className={button}>
+              Send
+            </button>
+            <button type="button" onClick={() => setStep("ask")} className={button}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {step === "failed" && (
+        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+          Could not send the vote. Try again.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-black/50 dark:text-white/50">
+        Only the vote and reasons are sent, never the story or your description.
+      </p>
+    </fieldset>
   );
 }
 
@@ -350,35 +668,11 @@ const COPY_FORMATS: { format: CopyFormat; label: string; render: (story: UserSto
 const COPIED_MS = 2000;
 
 /**
- * Os botoes de copiar (US-007). So existem no estado `done`: o parcial do
+ * Os botoes de copiar (US-007). So existem para a story validada: o parcial do
  * stream ainda pode falhar na validacao (ADR-006), e nao deve sair da tela.
- *
- * A API de clipboard exige contexto seguro e o navegador pode negar a
- * permissao. Nesse caso o texto aparece num campo ja selecionado, para o
- * usuario copiar na mao em vez de o clique nao fazer nada.
  */
 function CopyActions({ story }: { story: UserStory }) {
-  const [copied, setCopied] = useState<CopyFormat | null>(null);
-  const [fallback, setFallback] = useState<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-
-  async function copy(format: CopyFormat, text: string) {
-    clearTimeout(timerRef.current);
-    try {
-      // Sem contexto seguro, navigator.clipboard nem existe.
-      if (!navigator.clipboard) throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(text);
-    } catch {
-      setCopied(null);
-      setFallback(text);
-      return;
-    }
-    setFallback(null);
-    setCopied(format);
-    timerRef.current = setTimeout(() => setCopied(null), COPIED_MS);
-  }
+  const { copied, fallback, copy, closeFallback } = useClipboard<CopyFormat>();
 
   return (
     <div className="mb-8">
@@ -403,35 +697,98 @@ function CopyActions({ story }: { story: UserStory }) {
         })}
       </div>
 
+      {fallback && <CopyFallback text={fallback} onClose={closeFallback} />}
+    </div>
+  );
+}
+
+/** Copiar uma secao so, em Markdown (US-041). */
+function CopySection({ text, name }: { text: string; name: string }) {
+  const { copied, fallback, copy, closeFallback } = useClipboard<"section">();
+  const done = copied === "section";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => copy("section", text)}
+        aria-label={done ? `${name} copied` : `Copy ${name} as Markdown`}
+        className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium normal-case tracking-normal transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:focus-visible:outline-white ${
+          done
+            ? "border-emerald-600/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+            : "border-black/15 text-black/60 hover:bg-black/5 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10"
+        }`}
+      >
+        {done ? "✓ Copied" : "Copy"}
+      </button>
       {fallback && (
-        <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
-          <div className="flex items-start justify-between gap-4">
-            <label
-              htmlFor="copy-fallback"
-              className="text-sm text-black/70 dark:text-white/70"
-            >
-              The browser blocked the clipboard. The text is selected below —
-              copy it with Ctrl+C (⌘C on a Mac).
-            </label>
-            <button
-              type="button"
-              onClick={() => setFallback(null)}
-              className="text-sm text-black/55 underline-offset-4 hover:text-black hover:underline dark:text-white/55 dark:hover:text-white"
-            >
-              Close
-            </button>
-          </div>
-          <textarea
-            id="copy-fallback"
-            readOnly
-            autoFocus
-            value={fallback}
-            onFocus={(event) => event.currentTarget.select()}
-            rows={12}
-            className="mt-3 block w-full resize-y rounded-md border border-black/15 bg-white px-3 py-2 font-mono text-xs leading-relaxed text-black dark:border-white/20 dark:bg-black dark:text-white"
-          />
+        <div className="basis-full">
+          <CopyFallback text={fallback} onClose={closeFallback} />
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * A API de clipboard exige contexto seguro e o navegador pode negar a
+ * permissao. Nesse caso `fallback` recebe o texto, para a tela mostra-lo num
+ * campo ja selecionado em vez de o clique nao fazer nada.
+ */
+function useClipboard<Key extends string>() {
+  const [copied, setCopied] = useState<Key | null>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  async function copy(key: Key, text: string) {
+    clearTimeout(timerRef.current);
+    try {
+      // Sem contexto seguro, navigator.clipboard nem existe.
+      if (!navigator.clipboard) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(text);
+    } catch {
+      setCopied(null);
+      setFallback(text);
+      return;
+    }
+    setFallback(null);
+    setCopied(key);
+    timerRef.current = setTimeout(() => setCopied(null), COPIED_MS);
+  }
+
+  return { copied, fallback, copy, closeFallback: () => setFallback(null) };
+}
+
+function CopyFallback({ text, onClose }: { text: string; onClose: () => void }) {
+  // Varias areas de copia na mesma tela: o id precisa ser unico.
+  const id = useId();
+
+  return (
+    <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-left normal-case tracking-normal">
+      <div className="flex items-start justify-between gap-4">
+        <label htmlFor={id} className="text-sm font-normal text-black/70 dark:text-white/70">
+          The browser blocked the clipboard. The text is selected below —
+          copy it with Ctrl+C (⌘C on a Mac).
+        </label>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-sm text-black/55 underline-offset-4 hover:text-black hover:underline dark:text-white/55 dark:hover:text-white"
+        >
+          Close
+        </button>
+      </div>
+      <textarea
+        id={id}
+        readOnly
+        autoFocus
+        value={text}
+        onFocus={(event) => event.currentTarget.select()}
+        rows={12}
+        className="mt-3 block w-full resize-y rounded-md border border-black/15 bg-white px-3 py-2 font-mono text-xs leading-relaxed text-black dark:border-white/20 dark:bg-black dark:text-white"
+      />
     </div>
   );
 }
@@ -439,14 +796,21 @@ function CopyActions({ story }: { story: UserStory }) {
 /**
  * Renderiza tanto a story validada quanto o parcial que ainda chega: cada parte
  * aparece quando o primeiro trecho dela chega, e cresce dali.
+ *
+ * `copyable` so com a story validada: cada secao ganha o proprio "Copy".
  */
-function StoryView({
-  story,
-  provisional = false,
-}: {
-  story: PartialUserStory;
-  provisional?: boolean;
-}) {
+function StoryView(
+  props:
+    | { story: PartialUserStory; provisional: true; copyable?: never }
+    | { story: UserStory; copyable: true; provisional?: never },
+) {
+  const { story } = props;
+  const provisional = props.provisional === true;
+  const full = props.copyable ? props.story : null;
+  const copyOf = (section: StorySection) =>
+    full
+      ? { text: sectionMarkdown(full, section), name: SECTION_TITLES[section].toLowerCase() }
+      : undefined;
   const scenarios = (story.acceptance_criteria ?? []).filter(
     (criterion) => criterion.scenario,
   );
@@ -454,9 +818,12 @@ function StoryView({
   return (
     <article>
       {story.title && (
-        <h2 className="text-2xl font-semibold tracking-tight text-balance">
-          {story.title}
-        </h2>
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="text-2xl font-semibold tracking-tight text-balance">
+            {story.title}
+          </h2>
+          {full && <CopySection text={storyMarkdown(full)} name="story" />}
+        </div>
       )}
 
       {story.as_a !== undefined && (
@@ -486,7 +853,7 @@ function StoryView({
       {/* Antes dos criterios: o que precisa de confirmacao antes de qualquer
           criterio valer (ADR-008). */}
       {story.assumptions && story.assumptions.length > 0 && (
-        <Section title="Assumptions to confirm">
+        <Section title="Assumptions to confirm" copy={copyOf("assumptions")}>
           <p className="mb-3 text-sm text-black/55 dark:text-white/55">
             Not in your description. Confirm or correct before using the story.
           </p>
@@ -495,7 +862,7 @@ function StoryView({
       )}
 
       {scenarios.length > 0 && (
-        <Section title="Acceptance criteria">
+        <Section title="Acceptance criteria" copy={copyOf("acceptance_criteria")}>
           <ol className="space-y-4">
             {scenarios.map((criterion, index) => (
               <li key={index}>
@@ -507,31 +874,31 @@ function StoryView({
       )}
 
       {story.definition_of_done && story.definition_of_done.length > 0 && (
-        <Section title="Definition of done">
+        <Section title="Definition of done" copy={copyOf("definition_of_done")}>
           <BulletList items={story.definition_of_done} />
         </Section>
       )}
 
       {story.edge_cases && story.edge_cases.length > 0 && (
-        <Section title="Edge cases">
+        <Section title="Edge cases" copy={copyOf("edge_cases")}>
           <BulletList items={story.edge_cases} />
         </Section>
       )}
 
       {story.open_questions && story.open_questions.length > 0 && (
-        <Section title="Open questions">
+        <Section title="Open questions" copy={copyOf("open_questions")}>
           <BulletList items={story.open_questions} />
         </Section>
       )}
 
       {story.out_of_scope && story.out_of_scope.length > 0 && (
-        <Section title="Out of scope">
+        <Section title="Out of scope" copy={copyOf("out_of_scope")}>
           <BulletList items={story.out_of_scope} />
         </Section>
       )}
 
       {story.success_metric?.metric && (
-        <Section title="Success metric">
+        <Section title="Success metric" copy={copyOf("success_metric")}>
           <dl className="space-y-2 text-sm leading-relaxed text-black/70 dark:text-white/70">
             <div>
               <dt className="inline font-semibold text-black dark:text-white">Metric: </dt>
@@ -637,12 +1004,23 @@ function Scenario({ criterion }: { criterion: Partial<AcceptanceCriterion> }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  copy,
+  children,
+}: {
+  title: string;
+  copy?: { text: string; name: string };
+  children: ReactNode;
+}) {
   return (
     <section className="mt-10">
-      <h3 className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50">
-        {title}
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50">
+          {title}
+        </h3>
+        {copy?.text && <CopySection text={copy.text} name={copy.name} />}
+      </div>
       <div className="mt-4">{children}</div>
     </section>
   );

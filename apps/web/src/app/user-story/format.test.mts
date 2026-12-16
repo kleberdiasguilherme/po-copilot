@@ -3,7 +3,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toJson, toMarkdown } from "./format.ts";
+import {
+  SECTION_ORDER,
+  sectionMarkdown,
+  storyMarkdown,
+  toJson,
+  toMarkdown,
+} from "./format.ts";
 import type { UserStory } from "./types";
 
 // A mesma story de apps/api/tests/fixtures/user_story_valid.json.
@@ -166,6 +172,34 @@ test("toMarkdown widens the fence when a step contains backticks", () => {
   const markdown = toMarkdown(story);
   assert.ok(markdown.includes("\n````gherkin\n"));
   assert.ok(markdown.includes("\n````\n\n## Definition of done"));
+});
+
+test("sectionMarkdown copies one section with its heading only", () => {
+  assert.equal(
+    sectionMarkdown(STORY, "open_questions"),
+    "## Open questions\n\n- Which columns does finance need in the file?",
+  );
+  const criteria = sectionMarkdown(STORY, "acceptance_criteria");
+  assert.ok(criteria.startsWith("## Acceptance criteria\n\n```gherkin\nScenario: Export"));
+  assert.ok(!criteria.includes("Definition of done"));
+});
+
+test("every section copied alone matches its part of the full Markdown", () => {
+  const full = toMarkdown(STORY);
+  for (const section of SECTION_ORDER) {
+    assert.ok(full.includes(sectionMarkdown(STORY, section)), section);
+  }
+});
+
+test("an empty list section has nothing to copy", () => {
+  assert.equal(sectionMarkdown({ ...STORY, edge_cases: [] }, "edge_cases"), "");
+});
+
+test("storyMarkdown is the title and the statement", () => {
+  assert.equal(
+    storyMarkdown(STORY),
+    "# Export filtered report as CSV\n\n**As a** sales manager, **I want** to export the filtered sales report as a CSV file, **so that** I can share the numbers with finance without rebuilding them in a spreadsheet.\n",
+  );
 });
 
 test("toJson is the story indented, in schema order", () => {

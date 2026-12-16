@@ -4,7 +4,7 @@ import json
 import logging
 from collections.abc import Iterator
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import anthropic
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -228,7 +228,16 @@ def _user_story_events(description: str, provider: AnthropicProvider) -> Iterato
     try:
         for event in stream_user_story(description, provider):
             if isinstance(event, CompletedUserStory):
-                yield _sse("done", {"story": event.generation.story.model_dump()})
+                generation = event.generation
+                yield _sse(
+                    "done",
+                    {
+                        "story": generation.story.model_dump(),
+                        # O que o voto de feedback (US-042) manda de volta.
+                        "generation_id": generation.generation_id,
+                        "prompt_version": generation.prompt_version,
+                    },
+                )
             else:
                 yield _sse("partial", event.data)
     except InvalidUserStoryError as exc:
@@ -246,6 +255,58 @@ def _user_story_events(description: str, provider: AnthropicProvider) -> Iterato
         # como um stream que simplesmente para.
         logger.exception("user_story stream failed")
         yield _sse("error", {"detail": "The generation failed unexpectedly. Try again."})
+
+
+FeedbackReason = Literal[
+    "invented_requirement", "vague_criteria", "too_big", "wrong_language", "other"
+]
+
+
+class FeedbackRequest(BaseModel):
+    """O voto sobre uma story (US-042). So metadados.
+
+    `extra="forbid"` e a garantia de privacidade, e nao so arrumacao: um cliente
+    que mande o texto da story ou a descricao recebe 422, e nada e logado.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    # uuid4().hex, como _finish gera.
+    generation_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    vote: Literal["useful", "not_useful"]
+    reasons: list[FeedbackReason] = Field(default_factory=list, max_length=5)
+    # O nome do arquivo do prompt, que e a versao (US-008).
+    prompt_version: str = Field(pattern=r"^user_story_v\d+$")
+
+
+# Feedback nao gasta API, mas cada voto vira uma linha de log: o limite so
+# impede que um script encha o log do Render.
+feedback_rate_limit = RateLimiter(limit=30, window_seconds=3600)
+
+
+def get_feedback_rate_limit() -> RateLimiter:
+    """O limite do feedback como dependencia, para os testes trocarem."""
+    return feedback_rate_limit
+
+
+@app.post("/api/feedback", status_code=status.HTTP_204_NO_CONTENT)
+def create_feedback(
+    feedback: FeedbackRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_feedback_rate_limit),  # noqa: B008
+) -> None:
+    """Grava o voto numa linha JSON do log, com o prefixo `feedback`.
+
+    Sem banco nesta fase: na F1 vira tabela. O IP conta para o limite, mas nao
+    vai para o log.
+    """
+    rate_limit.enforce(ip, "Too much feedback from this address. Try again later.")
+    record = feedback.model_dump()
+    # Motivo so faz sentido no voto negativo; repetido, conta uma vez.
+    record["reasons"] = (
+        list(dict.fromkeys(feedback.reasons)) if feedback.vote == "not_useful" else []
+    )
+    logger.info("feedback %s", json.dumps(record, sort_keys=True))
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
