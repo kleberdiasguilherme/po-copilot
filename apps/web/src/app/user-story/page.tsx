@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-
+import { YOU_ARE_HERE } from "../status";
+import { YouAreHere } from "../you-are-here";
 import { Generator } from "./generator";
 
 export const metadata: Metadata = {
@@ -11,13 +11,8 @@ export const metadata: Metadata = {
 
 export default function UserStoryPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16 sm:px-8 sm:py-20">
-      <Link
-        href="/"
-        className="text-sm text-black/55 underline-offset-4 hover:text-black hover:underline dark:text-white/55 dark:hover:text-white"
-      >
-        ← PO Copilot
-      </Link>
+    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10 sm:px-8 sm:py-14">
+      <YouAreHere data={YOU_ARE_HERE.userStory} />
 
       <h1 className="mt-8 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
         User Story Generator

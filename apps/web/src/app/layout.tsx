@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { SiteNav } from "./site-nav";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,9 +18,9 @@ export const metadata: Metadata = {
   // Vercel pode preencher a URL do deployment (com hash), e o LinkedIn guarda
   // em cache o preview do primeiro compartilhamento.
   metadataBase: new URL("https://po-copilot-kleberdias.vercel.app"),
-  title: "PO Copilot — a RAG assistant for Product Owners",
+  title: "PO Copilot — user stories with testable acceptance criteria",
   description:
-    "Turns raw product signals into the artifacts you ship: user stories in Gherkin, synthesized feedback, and a prioritized backlog.",
+    "Describe a product problem and get a user story with Gherkin acceptance criteria, a definition of done and edge cases in seconds.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -28,7 +29,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <SiteNav />
+        {children}
+      </body>
     </html>
   );
 }
