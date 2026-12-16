@@ -176,7 +176,8 @@ export const YOU_ARE_HERE = {
   },
   userStory: {
     stage: "User stories — describe the problem",
-    nextStep: "Write the problem in a sentence or two, then generate.",
+    nextStep:
+      "Write the problem in a sentence or two — or start from an example — then generate.",
     why: "The story is only as good as the problem statement behind it.",
     doneWhen:
       "You reviewed the acceptance criteria and copied the story you will use.",

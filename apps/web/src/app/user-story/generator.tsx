@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { markAwake, wakeApi } from "../wake";
 import { toJson, toMarkdown } from "./format";
+import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./input-guide";
 import {
   DESCRIPTION_MAX,
   DESCRIPTION_MIN,
@@ -17,8 +18,6 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL;
 // Sem nenhum byte novo por este tempo, a geracao e dada como travada. Com
 // streaming o relogio zera a cada trecho: uma geracao longa mas viva nao cai.
 const IDLE_TIMEOUT_MS = 20000;
-
-const EXAMPLE = "Users cannot export the report.";
 
 type State =
   | { kind: "idle" }
@@ -37,7 +36,11 @@ type StreamEvent = { event: string; data: unknown };
 export function Generator() {
   const [description, setDescription] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
+  // Liga depois da primeira tentativa de enviar: a mensagem de minimo nao
+  // aparece enquanto a pessoa ainda esta digitando a primeira frase.
+  const [attempted, setAttempted] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
   useFirstContentMeasure(state);
@@ -45,12 +48,25 @@ export function Generator() {
   const trimmed = description.trim();
   const busy =
     state.kind === "waking" || state.kind === "loading" || state.kind === "streaming";
-  const canSubmit =
-    Boolean(API_URL) && !busy && trimmed.length >= DESCRIPTION_MIN;
+  const inputDisabled = !API_URL || busy;
+  // O botao fica clicavel com entrada curta: desabilitado, a falha era muda.
+  // O clique mostra o porque e nao envia nada.
+  const validationError = attempted ? descriptionError(description) : null;
+
+  function fillExample(text: string) {
+    setDescription(text);
+    setAttempted(false);
+    textareaRef.current?.focus();
+  }
 
   async function generate(event: FormEvent) {
     event.preventDefault();
-    if (!canSubmit || !API_URL) return;
+    if (!API_URL || busy) return;
+    if (descriptionError(description)) {
+      setAttempted(true);
+      textareaRef.current?.focus();
+      return;
+    }
 
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -147,27 +163,66 @@ export function Generator() {
         </p>
       )}
 
-      <form onSubmit={generate}>
+      <form onSubmit={generate} noValidate>
         <label
           htmlFor="description"
           className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50"
         >
           Problem description
         </label>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-black/55 dark:text-white/55">Try an example:</span>
+          {INPUT_EXAMPLES.map((example) => (
+            <button
+              key={example.label}
+              type="button"
+              onClick={() => fillExample(example.text)}
+              disabled={inputDisabled}
+              className="rounded-full border border-black/15 px-3 py-1 text-sm transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white"
+            >
+              {example.label}
+            </button>
+          ))}
+        </div>
+
         <textarea
+          ref={textareaRef}
           id="description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          placeholder={EXAMPLE}
+          placeholder={PLACEHOLDER}
           rows={5}
           maxLength={DESCRIPTION_MAX}
-          disabled={!API_URL || busy}
-          className="mt-3 block w-full resize-y rounded-xl border border-black/15 bg-transparent px-4 py-3 text-base leading-relaxed placeholder:text-black/35 focus-visible:border-black/40 focus-visible:outline-none disabled:opacity-60 dark:border-white/20 dark:placeholder:text-white/35 dark:focus-visible:border-white/50"
+          disabled={inputDisabled}
+          aria-invalid={validationError ? true : undefined}
+          aria-describedby={`description-notes${validationError ? " description-error" : ""}`}
+          className="mt-3 block w-full resize-y rounded-xl border border-black/15 bg-transparent px-4 py-3 text-base leading-relaxed placeholder:text-black/35 focus-visible:border-black/40 focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500/60 dark:border-white/20 dark:placeholder:text-white/35 dark:focus-visible:border-white/50"
         />
+
+        {validationError && (
+          <p
+            id="description-error"
+            role="alert"
+            className="mt-2 text-sm text-red-700 dark:text-red-400"
+          >
+            {validationError}
+          </p>
+        )}
+
+        <ul
+          id="description-notes"
+          className="mt-3 space-y-1 text-xs leading-relaxed text-black/55 dark:text-white/55"
+        >
+          {INPUT_NOTES.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+
         <div className="mt-4 flex flex-wrap items-center gap-4">
           <button
             type="submit"
-            disabled={!canSubmit}
+            disabled={inputDisabled}
             className="inline-flex items-center gap-2 rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
           >
             {busy && (
@@ -178,8 +233,11 @@ export function Generator() {
             )}
             {busy ? "Generating…" : "Generate"}
           </button>
-          <span className="font-mono text-xs text-black/45 dark:text-white/45">
-            {trimmed.length} / {DESCRIPTION_MAX}
+          <span
+            className="font-mono text-xs text-black/45 dark:text-white/45"
+          >
+            {description.length.toLocaleString("en")} /{" "}
+            {DESCRIPTION_MAX.toLocaleString("en")} characters
           </span>
         </div>
       </form>
