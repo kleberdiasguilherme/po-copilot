@@ -1,5 +1,7 @@
 """Testes da leitura de configuracao."""
 
+from pathlib import Path
+
 from app.config import Settings
 
 
@@ -24,3 +26,23 @@ def test_cors_origins_tolerates_spaces_and_trailing_commas() -> None:
 
 def test_cors_origins_defaults_to_localhost() -> None:
     assert Settings().cors_origin_list == ["http://localhost:3000"]
+
+
+API_DIR = Path(__file__).resolve().parents[1]
+
+
+def test_env_file_points_to_the_api_folder() -> None:
+    """O .env e o de apps/api, em caminho absoluto, nao o da pasta atual."""
+    env_file = Settings.model_config["env_file"]
+
+    assert Path(env_file).is_absolute()
+    assert Path(env_file) == API_DIR / ".env"
+
+
+def test_env_file_ignores_the_working_directory(tmp_path, monkeypatch) -> None:
+    """Rodando de outra pasta (a raiz do repo, por exemplo), o .env dela nao vale."""
+    (tmp_path / ".env").write_text("ANTHROPIC_MODEL=from-working-directory\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+
+    assert Settings().anthropic_model != "from-working-directory"
