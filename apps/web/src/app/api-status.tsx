@@ -10,7 +10,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const LABELS: Record<Status, string> = {
   checking: "checking API…",
-  waking: "waking the API — the free tier sleeps after 15 min…",
+  waking: "starting the demo server (free hosting sleeps when idle) — usually under a minute…",
   online: "API online",
   unreachable: "API unreachable",
 };

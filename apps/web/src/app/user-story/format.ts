@@ -16,24 +16,73 @@ export function toMarkdown(story: UserStory): string {
     sections.push(`> **Size warning:** ${oneLine(story.size_warning.reason)}`);
   }
   // As listas podem vir vazias (o schema nao tem minimo): sem titulo solto.
-  // As premissas vem antes dos criterios: e o que precisa de confirmacao antes
-  // de qualquer criterio valer (ADR-008).
-  pushList(sections, "Assumptions to confirm", story.assumptions);
-  sections.push(
-    "## Acceptance criteria",
-    gherkinBlock(story.acceptance_criteria),
-    "## Definition of done",
-    bulletList(story.definition_of_done),
-  );
-  pushList(sections, "Edge cases", story.edge_cases);
-  pushList(sections, "Open questions", story.open_questions);
-  pushList(sections, "Out of scope", story.out_of_scope);
-  sections.push(
-    "## Success metric",
-    `- **Metric:** ${oneLine(story.success_metric.metric)}\n` +
-      `- **How to measure:** ${oneLine(story.success_metric.how_to_measure)}`,
-  );
+  for (const section of SECTION_ORDER) {
+    const markdown = sectionMarkdown(story, section);
+    if (markdown) sections.push(markdown);
+  }
   return sections.join("\n\n") + "\n";
+}
+
+/** As partes da story que a tela deixa copiar uma a uma (US-041). */
+export type StorySection =
+  | "assumptions"
+  | "acceptance_criteria"
+  | "definition_of_done"
+  | "edge_cases"
+  | "open_questions"
+  | "out_of_scope"
+  | "success_metric";
+
+export const SECTION_TITLES: Record<StorySection, string> = {
+  assumptions: "Assumptions to confirm",
+  acceptance_criteria: "Acceptance criteria",
+  definition_of_done: "Definition of done",
+  edge_cases: "Edge cases",
+  open_questions: "Open questions",
+  out_of_scope: "Out of scope",
+  success_metric: "Success metric",
+};
+
+// A ordem da tela e do Markdown. As premissas vem antes dos criterios: e o
+// que precisa de confirmacao antes de qualquer criterio valer (ADR-008).
+export const SECTION_ORDER: StorySection[] = [
+  "assumptions",
+  "acceptance_criteria",
+  "definition_of_done",
+  "edge_cases",
+  "open_questions",
+  "out_of_scope",
+  "success_metric",
+];
+
+/** A frase da story com o titulo: o "Copy" do topo da saida. */
+export function storyMarkdown(story: UserStory): string {
+  return `# ${oneLine(story.title)}\n\n${statement(story)}\n`;
+}
+
+/**
+ * Uma secao com o proprio titulo, no mesmo Markdown do `toMarkdown`. String
+ * vazia para uma lista vazia: nao ha o que copiar.
+ */
+export function sectionMarkdown(story: UserStory, section: StorySection): string {
+  const body = sectionBody(story, section);
+  return body ? `## ${SECTION_TITLES[section]}\n\n${body}` : "";
+}
+
+function sectionBody(story: UserStory, section: StorySection): string {
+  switch (section) {
+    case "acceptance_criteria":
+      return story.acceptance_criteria.length > 0
+        ? gherkinBlock(story.acceptance_criteria)
+        : "";
+    case "success_metric":
+      return (
+        `- **Metric:** ${oneLine(story.success_metric.metric)}\n` +
+        `- **How to measure:** ${oneLine(story.success_metric.how_to_measure)}`
+      );
+    default:
+      return bulletList(story[section]);
+  }
 }
 
 /**
@@ -67,10 +116,6 @@ export function toJson(story: UserStory): string {
     },
   };
   return JSON.stringify(clean, null, 2) + "\n";
-}
-
-function pushList(sections: string[], title: string, items: string[]): void {
-  if (items.length > 0) sections.push(`## ${title}`, bulletList(items));
 }
 
 function statement(story: UserStory): string {

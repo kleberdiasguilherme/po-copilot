@@ -45,7 +45,7 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 
 ### User Story Generator — live
 
-Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model. It streams as it generates, and the result copies as Markdown or JSON.
+Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model. It streams as it generates, and the result copies as Markdown or JSON, whole or one section at a time. The input, the last story and the 10 most recent generations are kept in your browser's local storage (never on the server), so a reload loses nothing; editing the input flags the story as out of date. A useful / not useful vote sends only metadata (generation id, prompt version, reasons), never the story text.
 
 ### The modules that follow — planned
 
