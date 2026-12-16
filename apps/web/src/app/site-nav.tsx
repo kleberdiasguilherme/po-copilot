@@ -24,7 +24,9 @@ export function SiteNav() {
       aria-label="Modules"
       className="border-b border-black/10 dark:border-white/15"
     >
-      <ul className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-4 py-2 text-sm sm:px-6">
+      {/* `relative` prende os `sr-only` (position: absolute) dentro do ul que
+          rola; sem ele, eles alargavam a pagina inteira no celular. */}
+      <ul className="relative mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-4 py-2 text-sm sm:px-6">
         {MODULES.map((item) => {
           const active = pathname === item.href;
           return (

@@ -1,0 +1,105 @@
+{
+  "description": "Customers forget to come back to the items they left in their cart.",
+  "prompt": "user_story_v1",
+  "model": "claude-sonnet-5",
+  "input_tokens": 1535,
+  "output_tokens": 1443,
+  "latency_ms": 15821,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0175,
+  "output": {
+    "title": "Cart Abandonment Reminder Email",
+    "as_a": "returning customer who added items to their cart but left without purchasing",
+    "i_want": "to receive a reminder about the items left in my cart",
+    "so_that": "I can easily return and complete my purchase without having to search for the items again",
+    "acceptance_criteria": [
+      {
+        "scenario": "Reminder sent after cart inactivity",
+        "given": [
+          "a logged-in customer added one or more items to their cart",
+          "the customer has a valid email address on file",
+          "the cart has not been modified or checked out for 24 hours"
+        ],
+        "when": [
+          "the abandonment reminder job runs"
+        ],
+        "then": [
+          "an email is sent to the customer's address",
+          "the email lists the specific items left in the cart with images, names, and current prices",
+          "the email contains a link that takes the customer directly to their cart"
+        ]
+      },
+      {
+        "scenario": "No reminder sent after completed purchase",
+        "given": [
+          "a customer added items to their cart",
+          "the customer completed checkout and paid for the order"
+        ],
+        "when": [
+          "the abandonment reminder job runs"
+        ],
+        "then": [
+          "no abandonment reminder email is sent for that order's items"
+        ]
+      },
+      {
+        "scenario": "No reminder sent after cart is emptied",
+        "given": [
+          "a customer added items to their cart",
+          "the customer removed all items from the cart before the reminder would be sent"
+        ],
+        "when": [
+          "the abandonment reminder job runs"
+        ],
+        "then": [
+          "no abandonment reminder email is sent"
+        ]
+      },
+      {
+        "scenario": "Unsubscribed customer does not receive reminders",
+        "given": [
+          "a customer has opted out of marketing or reminder emails",
+          "the customer has items sitting in their cart for more than 24 hours"
+        ],
+        "when": [
+          "the abandonment reminder job runs"
+        ],
+        "then": [
+          "no abandonment reminder email is sent to that customer"
+        ]
+      },
+      {
+        "scenario": "Reminder link restores cart correctly",
+        "given": [
+          "a customer received an abandonment reminder email",
+          "the items in the email link are still in stock"
+        ],
+        "when": [
+          "the customer clicks the link in the email"
+        ],
+        "then": [
+          "the customer is taken to a cart page showing exactly the items that were left",
+          "the customer can proceed to checkout from that page without re-adding items"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Automated tests cover reminder triggering, suppression rules (purchase completed, cart emptied, unsubscribed), and link behavior",
+      "Email template reviewed and approved by design/content for clarity and branding",
+      "Unsubscribe/opt-out link in the email is functional and updates customer preferences",
+      "Email is tested for rendering across major email clients and is accessible (readable text, alt text for images)",
+      "Compliance check for marketing email regulations (e.g., required unsubscribe option, sender identification) completed",
+      "Analytics in place to track emails sent, open rate, click-through rate, and resulting completed purchases",
+      "Feature flag or rollout plan agreed with stakeholders before full launch"
+    ],
+    "edge_cases": [
+      "Customer has no email on file or an unverified email address — confirm whether reminder is skipped or queued until verified",
+      "Customer uses multiple devices/browsers creating separate carts — confirm which cart(s) trigger reminders",
+      "Price or availability of an item changes between abandonment and reminder send — confirm whether email shows updated price or original",
+      "An item in the cart goes out of stock before the reminder is sent — confirm whether it's excluded from the email or flagged",
+      "Guest checkout users without a stored email — confirm no reminder is attempted",
+      "Customer empties and re-fills cart multiple times within the inactivity window — confirm the 24-hour timer resets correctly",
+      "Customer manually returns to the cart before the reminder is sent — confirm job checks cart state right before sending, not just at the time it was queued"
+    ]
+  }
+}

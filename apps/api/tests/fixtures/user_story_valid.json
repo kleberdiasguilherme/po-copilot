@@ -3,6 +3,10 @@
   "as_a": "sales manager",
   "i_want": "to export the filtered sales report as a CSV file",
   "so_that": "I can share the numbers with finance without rebuilding them in a spreadsheet",
+  "assumptions": [
+    "[confirm] Finance accepts CSV as the exchange format",
+    "[confirm] The report already supports filtering by quarter"
+  ],
   "acceptance_criteria": [
     {
       "scenario": "Export the current filtered view",
@@ -30,5 +34,19 @@
   "edge_cases": [
     "Reports above 100k rows: confirm whether to stream or cap",
     "Values containing commas or line breaks"
-  ]
+  ],
+  "open_questions": [
+    "Which columns does finance need in the file?"
+  ],
+  "out_of_scope": [
+    "Scheduled or emailed exports"
+  ],
+  "success_metric": {
+    "metric": "Reports shared with finance without manual rebuilding",
+    "how_to_measure": "Exports per month compared with the number of finance requests"
+  },
+  "size_warning": {
+    "too_big": false,
+    "reason": ""
+  }
 }

@@ -12,6 +12,10 @@ const STORY: UserStory = {
   as_a: "sales manager",
   i_want: "to export the filtered sales report as a CSV file",
   so_that: "I can share the numbers with finance without rebuilding them in a spreadsheet",
+  assumptions: [
+    "[confirm] Finance accepts CSV as the exchange format",
+    "[confirm] The report already supports filtering by quarter",
+  ],
   acceptance_criteria: [
     {
       scenario: "Export the current filtered view",
@@ -40,11 +44,23 @@ const STORY: UserStory = {
     "Reports above 100k rows: confirm whether to stream or cap",
     "Values containing commas or line breaks",
   ],
+  open_questions: ["Which columns does finance need in the file?"],
+  out_of_scope: ["Scheduled or emailed exports"],
+  success_metric: {
+    metric: "Reports shared with finance without manual rebuilding",
+    how_to_measure: "Exports per month compared with the number of finance requests",
+  },
+  size_warning: { too_big: false, reason: "" },
 };
 
 const EXPECTED_MARKDOWN = `# Export filtered report as CSV
 
 **As a** sales manager, **I want** to export the filtered sales report as a CSV file, **so that** I can share the numbers with finance without rebuilding them in a spreadsheet.
+
+## Assumptions to confirm
+
+- [confirm] Finance accepts CSV as the exchange format
+- [confirm] The report already supports filtering by quarter
 
 ## Acceptance criteria
 
@@ -77,16 +93,57 @@ Scenario: Export fails on the server
 
 - Reports above 100k rows: confirm whether to stream or cap
 - Values containing commas or line breaks
+
+## Open questions
+
+- Which columns does finance need in the file?
+
+## Out of scope
+
+- Scheduled or emailed exports
+
+## Success metric
+
+- **Metric:** Reports shared with finance without manual rebuilding
+- **How to measure:** Exports per month compared with the number of finance requests
 `;
 
 test("toMarkdown renders the fixture story", () => {
   assert.equal(toMarkdown(STORY), EXPECTED_MARKDOWN);
 });
 
-test("toMarkdown leaves out an empty edge cases section", () => {
-  const markdown = toMarkdown({ ...STORY, edge_cases: [] });
-  assert.ok(!markdown.includes("Edge cases"));
-  assert.ok(markdown.endsWith("- Export event tracked in analytics\n"));
+test("toMarkdown leaves out empty list sections", () => {
+  const markdown = toMarkdown({
+    ...STORY,
+    assumptions: [],
+    edge_cases: [],
+    open_questions: [],
+    out_of_scope: [],
+  });
+  for (const title of ["Assumptions", "Edge cases", "Open questions", "Out of scope"]) {
+    assert.ok(!markdown.includes(title), title);
+  }
+  assert.ok(markdown.includes("- Export event tracked in analytics\n\n## Success metric"));
+});
+
+test("toMarkdown shows the size warning only when the story is too big", () => {
+  assert.ok(!toMarkdown(STORY).includes("Size warning"));
+  const markdown = toMarkdown({
+    ...STORY,
+    size_warning: { too_big: true, reason: "Export and scheduling are two stories." },
+  });
+  assert.ok(
+    markdown.includes(
+      "spreadsheet.\n\n> **Size warning:** Export and scheduling are two stories.\n\n## Assumptions",
+    ),
+  );
+});
+
+test("toMarkdown puts assumptions before the acceptance criteria", () => {
+  const markdown = toMarkdown(STORY);
+  assert.ok(
+    markdown.indexOf("## Assumptions to confirm") < markdown.indexOf("## Acceptance criteria"),
+  );
 });
 
 test("toMarkdown does not double the final period of so_that", () => {
@@ -120,6 +177,7 @@ test("toJson drops keys that are not part of UserStory", () => {
     prompt_version: "user_story_v1",
     ...STORY,
     acceptance_criteria: STORY.acceptance_criteria.map((c) => ({ ...c, id: 1 })),
+    success_metric: { ...STORY.success_metric, unit: "%" },
   } as UserStory;
   assert.deepEqual(JSON.parse(toJson(withExtras)), STORY);
 });

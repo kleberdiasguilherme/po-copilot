@@ -76,8 +76,9 @@ function StaticExample() {
           ))}
         </div>
         <figcaption className="mt-3 text-xs text-black/50 dark:text-white/50">
-          Static example, written in advance. The real output also has a
-          definition of done and edge cases.
+          Static example, written in advance. The real output also has
+          assumptions to confirm, a definition of done, edge cases, open
+          questions, what is out of scope and a success metric.
         </figcaption>
       </div>
     </figure>
@@ -88,10 +89,10 @@ export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10 sm:px-8 sm:py-14">
-        <YouAreHere data={YOU_ARE_HERE.home} />
-
-        {/* Hero */}
-        <section className="mt-12 grid gap-10 lg:grid-cols-2 lg:items-start">
+        {/* Hero primeiro: o botao principal precisa caber acima da dobra, mesmo
+            numa tela de 600 px de altura (criterio da F0: o proximo clique em
+            30 s). O "You are here" vem logo depois. */}
+        <section className="grid gap-10 lg:grid-cols-2 lg:items-start">
           <div>
             <p className="inline-flex items-center gap-2 rounded-full border border-black/10 px-3 py-1 text-xs font-medium tracking-wide text-black/60 dark:border-white/15 dark:text-white/60">
               <span
@@ -142,6 +143,10 @@ export default function Home() {
 
           <StaticExample />
         </section>
+
+        <div className="mt-16">
+          <YouAreHere data={YOU_ARE_HERE.home} />
+        </div>
 
         {/* Modulos */}
         <section aria-labelledby="modules-heading" className="mt-20 sm:mt-24">

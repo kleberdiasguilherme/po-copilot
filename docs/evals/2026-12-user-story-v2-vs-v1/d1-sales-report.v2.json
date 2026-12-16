@@ -1,0 +1,110 @@
+{
+  "description": "Our sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+  "prompt": "user_story_v2",
+  "model": "claude-sonnet-5",
+  "input_tokens": 2890,
+  "output_tokens": 2578,
+  "latency_ms": 27862,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0316,
+  "output": {
+    "title": "On-Demand Monthly Sales Report Generation",
+    "as_a": "sales manager",
+    "i_want": "to generate the monthly sales report without manually rebuilding it in a spreadsheet each time",
+    "so_that": "I can provide finance with accurate numbers quickly whenever they ask",
+    "assumptions": [
+      "[confirm] The monthly report pulls data from an existing sales system or database that already contains the necessary figures.",
+      "[confirm] Finance requests the report via email or another channel, and the report should be deliverable in a similar format to what is used today.",
+      "[confirm] The report should be generated on-demand whenever finance asks, not only on a fixed schedule.",
+      "[confirm] Only sales managers (not all employees) have permission to generate or access this report.",
+      "[confirm] The report covers one calendar month at a time, matching the current manual process.",
+      "[confirm] Historical sales data for past months is available so reports can be regenerated for previous periods if requested."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Generate current month report",
+        "given": [
+          "the sales manager is logged into the system",
+          "sales data for the current month has been recorded"
+        ],
+        "when": [
+          "the sales manager requests the monthly report"
+        ],
+        "then": [
+          "the system produces a report reflecting all recorded sales data for the current month",
+          "the report is ready to share with finance"
+        ]
+      },
+      {
+        "scenario": "Regenerate report for a previous month",
+        "given": [
+          "sales data exists for a previous month"
+        ],
+        "when": [
+          "the sales manager selects that month and requests the report"
+        ],
+        "then": [
+          "the system produces the report for the selected month",
+          "the figures in the report match the recorded sales data for that period"
+        ]
+      },
+      {
+        "scenario": "No sales data available for requested month",
+        "given": [
+          "no sales data has been recorded for the requested month"
+        ],
+        "when": [
+          "the sales manager requests the report for that month"
+        ],
+        "then": [
+          "the system indicates that no data is available for that period",
+          "no report is generated"
+        ]
+      },
+      {
+        "scenario": "Repeated requests within the same month",
+        "given": [
+          "the sales manager has already generated the report for the current month"
+        ],
+        "when": [
+          "finance asks for the numbers again later in the same month"
+        ],
+        "then": [
+          "the sales manager can regenerate the report reflecting the latest recorded data",
+          "the sales manager does not need to manually rebuild the report in a spreadsheet"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Automated tests cover the success, previous-month, and no-data scenarios",
+      "Peer code review completed and approved",
+      "Report output verified against known sample sales data for accuracy",
+      "Documentation or a short guide for sales managers on how to request the report is updated"
+    ],
+    "edge_cases": [
+      "Sales data is only partially entered for the current month when the report is requested",
+      "Two sales managers request the report for the same month at the same time",
+      "Sales data is corrected after a report has already been generated",
+      "A user without sales manager permissions attempts to request the report"
+    ],
+    "open_questions": [
+      "What format must the report be delivered in to satisfy finance's needs (e.g., spreadsheet export, PDF, on-screen view)?",
+      "Should the report also be automatically triggered on a schedule, or only on-demand when finance asks?",
+      "Which system or database holds the authoritative sales data the report should pull from?",
+      "How far back must historical reports be regenerable?"
+    ],
+    "out_of_scope": [
+      "Automated scheduled distribution of the report to finance without a manual request",
+      "Building new sales data entry workflows or data sources",
+      "Report formats or breakdowns beyond the existing monthly report structure"
+    ],
+    "success_metric": {
+      "metric": "Time sales managers spend manually rebuilding the monthly report",
+      "how_to_measure": "Compare average time reported or observed to produce the monthly report before and after the feature is available"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": ""
+    }
+  }
+}

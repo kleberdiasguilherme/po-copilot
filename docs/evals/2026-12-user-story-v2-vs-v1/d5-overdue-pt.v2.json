@@ -1,0 +1,111 @@
+{
+  "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.",
+  "prompt": "user_story_v2",
+  "model": "claude-sonnet-5",
+  "input_tokens": 2891,
+  "output_tokens": 2367,
+  "latency_ms": 24121,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0295,
+  "output": {
+    "title": "Show customer overdue payment status during order creation",
+    "as_a": "salesperson",
+    "i_want": "to see whether a customer has overdue payments before I close a new order",
+    "so_that": "I can avoid committing to orders with customers who are not current on their payments",
+    "assumptions": [
+      "[confirm] Overdue payment information comes from the company's existing financial/ERP system",
+      "[confirm] The overdue status is shown on the customer selection or order creation screen",
+      "[confirm] \"Overdue\" means a payment past its due date, with no specific minimum amount or day threshold required",
+      "[confirm] The system only warns the salesperson and does not block order creation",
+      "[confirm] Overdue payment data is refreshed at least once a day, not necessarily in real time",
+      "[confirm] All salespeople are allowed to view customer payment status"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Customer has an overdue payment",
+        "given": [
+          "a salesperson is creating a new order for a customer",
+          "the customer has at least one overdue payment"
+        ],
+        "when": [
+          "the salesperson views the customer in the order creation flow"
+        ],
+        "then": [
+          "the system clearly displays that the customer has an overdue payment"
+        ]
+      },
+      {
+        "scenario": "Customer has no overdue payments",
+        "given": [
+          "a salesperson is creating a new order for a customer",
+          "the customer has no overdue payments"
+        ],
+        "when": [
+          "the salesperson views the customer in the order creation flow"
+        ],
+        "then": [
+          "the system shows that the customer has no overdue payments"
+        ]
+      },
+      {
+        "scenario": "Salesperson proceeds despite an overdue warning",
+        "given": [
+          "the salesperson has seen a warning that the customer has an overdue payment"
+        ],
+        "when": [
+          "the salesperson continues and completes the order"
+        ],
+        "then": [
+          "the order is created successfully",
+          "the overdue warning remains associated with and visible on the created order"
+        ]
+      },
+      {
+        "scenario": "Payment status cannot be retrieved",
+        "given": [
+          "a salesperson is creating a new order for a customer",
+          "the payment status data cannot be retrieved at that moment"
+        ],
+        "when": [
+          "the salesperson views the customer in the order creation flow"
+        ],
+        "then": [
+          "the system indicates that payment status is unavailable instead of silently showing no warning"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "All acceptance criteria covered by automated or manual tests",
+      "Code reviewed and merged",
+      "Overdue status verified against real data from the financial/ERP source",
+      "Warning is distinguishable without relying on color alone",
+      "Feature documented for the sales team"
+    ],
+    "edge_cases": [
+      "Customer whose overdue payment was just settled but the data has not synced yet",
+      "Customer with multiple overdue invoices of different ages or amounts",
+      "New customer with no payment history at all",
+      "Payment/financial data source temporarily unreachable",
+      "Salesperson without permission to view financial data, if such a restriction exists"
+    ],
+    "open_questions": [
+      "Should the system only warn, or actually block order creation for customers with overdue payments?",
+      "What counts as 'overdue' — any payment past due date, or only past a certain number of days?",
+      "Where exactly should the status appear: customer list, order screen, both?",
+      "How frequently must the payment data be refreshed for this to be useful?"
+    ],
+    "out_of_scope": [
+      "Automatically blocking or requiring approval for orders from overdue customers",
+      "Collections or dunning workflows",
+      "Credit limit calculation or management"
+    ],
+    "success_metric": {
+      "metric": "Fewer new orders are placed for customers with unresolved overdue payments without the salesperson being aware",
+      "how_to_measure": "Compare the share of new orders placed for customers with overdue payments before versus after the warning is introduced"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": ""
+    }
+  }
+}

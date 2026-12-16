@@ -1,0 +1,113 @@
+{
+  "description": "Night-shift nurses hand over patient notes to the morning team in a paper notebook, and sometimes the notebook goes missing.",
+  "prompt": "user_story_v2",
+  "model": "claude-sonnet-5",
+  "input_tokens": 2894,
+  "output_tokens": 2264,
+  "latency_ms": 26382,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0284,
+  "output": {
+    "title": "Digital Shift Handover Notes for Patients",
+    "as_a": "night-shift nurse",
+    "i_want": "to record patient handover notes digitally instead of in a paper notebook",
+    "so_that": "the morning team can always access the handover information, even if the notebook would otherwise be lost",
+    "assumptions": [
+      "[confirm] Handover notes are entered and viewed through a shared device (computer or tablet) on the ward.",
+      "[confirm] Only nurses and authorized clinical staff can view or edit handover notes.",
+      "[confirm] Each handover note is linked to a specific patient and to the shift during which it was written.",
+      "[confirm] Morning-shift nurses primarily need to see notes from the most recent night shift, not the full history.",
+      "[confirm] The ward has reliable network/system access during shift-change hours.",
+      "[confirm] Handover notes must be retained for some period after the shift for audit or compliance reasons."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Night nurse records a handover note",
+        "given": [
+          "a night-shift nurse is logged in",
+          "a patient is selected"
+        ],
+        "when": [
+          "the nurse writes a handover note and submits it"
+        ],
+        "then": [
+          "the note is saved",
+          "the note is marked with the patient, the nurse, and the shift it belongs to"
+        ]
+      },
+      {
+        "scenario": "Morning nurse views handover notes at shift start",
+        "given": [
+          "the night shift has ended",
+          "handover notes were recorded during that shift"
+        ],
+        "when": [
+          "a morning-shift nurse opens the handover notes for a patient"
+        ],
+        "then": [
+          "the nurse sees all notes recorded during the previous night shift for that patient"
+        ]
+      },
+      {
+        "scenario": "Night nurse edits a note before the shift ends",
+        "given": [
+          "a handover note was already saved for a patient during the current shift"
+        ],
+        "when": [
+          "the nurse edits the note before the shift ends"
+        ],
+        "then": [
+          "the updated note replaces or supplements the earlier version",
+          "the morning team sees the latest version when they view the note"
+        ]
+      },
+      {
+        "scenario": "Saving a note fails",
+        "given": [
+          "a nurse has written a handover note"
+        ],
+        "when": [
+          "the note cannot be saved due to a system error"
+        ],
+        "then": [
+          "the nurse is shown a clear message that the note was not saved",
+          "the nurse is able to retry saving the note without losing what was written"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Code reviewed and merged",
+      "Automated tests cover note creation, editing, and retrieval by shift",
+      "Manual verification that a note written on night shift is visible to the following morning shift",
+      "Basic usability check on the device(s) used at the nurses' station",
+      "Short written guidance for nurses on how to record and read handover notes"
+    ],
+    "edge_cases": [
+      "A nurse submits an empty or near-empty note",
+      "Two nurses try to edit the same patient's note at the same time",
+      "A note is written for a patient who is discharged or transferred before the morning shift starts",
+      "The device or system is unavailable at the exact moment of shift change",
+      "A nurse from a different ward or shift accidentally opens the wrong patient's notes"
+    ],
+    "open_questions": [
+      "What device(s) will nurses use to enter and read handover notes (shared ward tablet, personal login, etc.)?",
+      "How long must handover notes be retained after the shift ends?",
+      "Should morning-shift nurses have to explicitly acknowledge they have read a patient's handover note?",
+      "Will the paper notebook be kept as a backup during a transition period, or replaced immediately?"
+    ],
+    "out_of_scope": [
+      "Integration with the hospital's full electronic health record system",
+      "Searching or reporting across historical handover notes beyond the most recent shift",
+      "Multi-language support for handover notes",
+      "Mobile app for personal devices outside the ward"
+    ],
+    "success_metric": {
+      "metric": "Fewer instances of missing or lost handover information between night and morning shifts",
+      "how_to_measure": "Count of reported 'missing or unclear handover info' incidents per month before and after introducing digital notes"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": ""
+    }
+  }
+}
