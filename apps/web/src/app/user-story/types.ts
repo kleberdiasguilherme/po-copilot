@@ -9,14 +9,31 @@ export type AcceptanceCriterion = {
   then: string[];
 };
 
+export type SuccessMetric = {
+  metric: string;
+  how_to_measure: string;
+};
+
+export type SizeWarning = {
+  too_big: boolean;
+  reason: string;
+};
+
+// v2 (ADR-008): o que nao veio da descricao fica em `assumptions`, cada item
+// comecando com "[confirm]" — o backend garante o marcador.
 export type UserStory = {
   title: string;
   as_a: string;
   i_want: string;
   so_that: string;
+  assumptions: string[];
   acceptance_criteria: AcceptanceCriterion[];
   definition_of_done: string[];
   edge_cases: string[];
+  open_questions: string[];
+  out_of_scope: string[];
+  success_metric: SuccessMetric;
+  size_warning: SizeWarning;
 };
 
 // Os mesmos limites do UserStoryRequest no backend.
@@ -30,7 +47,12 @@ export type PartialUserStory = {
   as_a?: string;
   i_want?: string;
   so_that?: string;
+  assumptions?: string[];
   acceptance_criteria?: Partial<AcceptanceCriterion>[];
   definition_of_done?: string[];
   edge_cases?: string[];
+  open_questions?: string[];
+  out_of_scope?: string[];
+  success_metric?: Partial<SuccessMetric>;
+  size_warning?: Partial<SizeWarning>;
 };

@@ -44,7 +44,7 @@ def provider(valid_json: str) -> AnthropicProvider:
 def test_load_prompt_reads_the_versioned_file() -> None:
     prompt = load_prompt()
 
-    assert prompt.version == "user_story_v1"
+    assert prompt.version == "user_story_v2"
     assert "Gherkin" in prompt.text
 
 
@@ -76,7 +76,7 @@ def test_generate_sends_prompt_and_schema(provider: AnthropicProvider) -> None:
 def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvider) -> None:
     result = generate_user_story("any description", provider)
 
-    assert result.prompt_version == "user_story_v1"
+    assert result.prompt_version == "user_story_v2"
     assert result.completion.input_tokens == 812
     assert result.completion.output_tokens == 433
     assert result.story.title == "Export filtered report as CSV"
@@ -90,6 +90,11 @@ def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvide
         (lambda d: d["acceptance_criteria"].extend(d["acceptance_criteria"]), "mais de 5 AC"),
         (lambda d: d["acceptance_criteria"][0].update(then=[]), "cenario sem Then"),
         (lambda d: d.update(priority="high"), "campo fora do schema"),
+        (lambda d: d.pop("assumptions"), "sem premissas"),
+        (lambda d: d.pop("open_questions"), "sem perguntas"),
+        (lambda d: d.pop("out_of_scope"), "sem fora de escopo"),
+        (lambda d: d["success_metric"].pop("how_to_measure"), "metrica sem como medir"),
+        (lambda d: d.pop("size_warning"), "sem aviso de tamanho"),
     ],
 )
 def test_parse_rejects_response_outside_schema(valid_json: str, mutation, reason: str) -> None:
@@ -98,6 +103,61 @@ def test_parse_rejects_response_outside_schema(valid_json: str, mutation, reason
 
     with pytest.raises(InvalidUserStoryError):
         parse_user_story(json.dumps(data))
+
+
+def test_prompt_v1_stays_in_the_repo() -> None:
+    # A versao e o nome do arquivo (US-008): o v1 continua carregavel, para
+    # comparar e para reproduzir saidas antigas.
+    assert load_prompt("user_story_v1").version == "user_story_v1"
+
+
+def test_prompt_v2_asks_for_marked_assumptions() -> None:
+    text = load_prompt().text
+
+    assert "[confirm]" in text
+    assert "never appear in the acceptance criteria" in text
+
+
+def test_schema_has_the_v2_fields_with_assumptions_before_criteria() -> None:
+    keys = list(USER_STORY_SCHEMA["properties"])
+
+    for field in ("assumptions", "open_questions", "out_of_scope", "success_metric"):
+        assert field in USER_STORY_SCHEMA["required"]
+    assert "size_warning" in USER_STORY_SCHEMA["required"]
+    # O modelo escreve na ordem das chaves: decide a premissa antes do requisito.
+    assert keys.index("assumptions") < keys.index("acceptance_criteria")
+
+
+def test_parse_keeps_the_v2_fields(valid_json: str) -> None:
+    story = parse_user_story(valid_json)
+
+    assert story.assumptions[0] == "[confirm] Finance accepts CSV as the exchange format"
+    assert story.open_questions == ["Which columns does finance need in the file?"]
+    assert story.out_of_scope == ["Scheduled or emailed exports"]
+    assert story.success_metric.how_to_measure.startswith("Exports per month")
+    assert story.size_warning.too_big is False
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Reminders are sent by email", "[confirm] Reminders are sent by email"),
+        ("  [confirm] Web only ", "[confirm] Web only"),
+        ("[Confirm]Web only", "[confirm] Web only"),
+    ],
+)
+def test_parse_marks_every_assumption(valid_json: str, raw: str, expected: str) -> None:
+    data = json.loads(valid_json)
+    data["assumptions"] = [raw]
+
+    assert parse_user_story(json.dumps(data)).assumptions == [expected]
+
+
+def test_parse_accepts_no_assumptions(valid_json: str) -> None:
+    data = json.loads(valid_json)
+    data["assumptions"] = []
+
+    assert parse_user_story(json.dumps(data)).assumptions == []
 
 
 def test_parse_rejects_non_json() -> None:

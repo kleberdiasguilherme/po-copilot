@@ -11,18 +11,28 @@ import type { AcceptanceCriterion, UserStory } from "./types";
  * frase da story, os cenarios num bloco Gherkin e as listas.
  */
 export function toMarkdown(story: UserStory): string {
-  const sections = [
-    `# ${oneLine(story.title)}`,
-    statement(story),
+  const sections = [`# ${oneLine(story.title)}`, statement(story)];
+  if (story.size_warning.too_big) {
+    sections.push(`> **Size warning:** ${oneLine(story.size_warning.reason)}`);
+  }
+  // As listas podem vir vazias (o schema nao tem minimo): sem titulo solto.
+  // As premissas vem antes dos criterios: e o que precisa de confirmacao antes
+  // de qualquer criterio valer (ADR-008).
+  pushList(sections, "Assumptions to confirm", story.assumptions);
+  sections.push(
     "## Acceptance criteria",
     gherkinBlock(story.acceptance_criteria),
     "## Definition of done",
     bulletList(story.definition_of_done),
-  ];
-  // edge_cases pode vir vazio (o schema nao tem minimo): sem titulo solto.
-  if (story.edge_cases.length > 0) {
-    sections.push("## Edge cases", bulletList(story.edge_cases));
-  }
+  );
+  pushList(sections, "Edge cases", story.edge_cases);
+  pushList(sections, "Open questions", story.open_questions);
+  pushList(sections, "Out of scope", story.out_of_scope);
+  sections.push(
+    "## Success metric",
+    `- **Metric:** ${oneLine(story.success_metric.metric)}\n` +
+      `- **How to measure:** ${oneLine(story.success_metric.how_to_measure)}`,
+  );
   return sections.join("\n\n") + "\n";
 }
 
@@ -36,6 +46,7 @@ export function toJson(story: UserStory): string {
     as_a: story.as_a,
     i_want: story.i_want,
     so_that: story.so_that,
+    assumptions: story.assumptions,
     acceptance_criteria: story.acceptance_criteria.map((criterion) => ({
       scenario: criterion.scenario,
       given: criterion.given,
@@ -44,8 +55,22 @@ export function toJson(story: UserStory): string {
     })),
     definition_of_done: story.definition_of_done,
     edge_cases: story.edge_cases,
+    open_questions: story.open_questions,
+    out_of_scope: story.out_of_scope,
+    success_metric: {
+      metric: story.success_metric.metric,
+      how_to_measure: story.success_metric.how_to_measure,
+    },
+    size_warning: {
+      too_big: story.size_warning.too_big,
+      reason: story.size_warning.reason,
+    },
   };
   return JSON.stringify(clean, null, 2) + "\n";
+}
+
+function pushList(sections: string[], title: string, items: string[]): void {
+  if (items.length > 0) sections.push(`## ${title}`, bulletList(items));
 }
 
 function statement(story: UserStory): string {

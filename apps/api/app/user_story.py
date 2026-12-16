@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from anthropic import transform_schema
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_core import from_json
 
 from app.providers.anthropic_provider import AnthropicProvider, Completion
@@ -20,7 +20,11 @@ from app.providers.anthropic_provider import AnthropicProvider, Completion
 logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
-PROMPT_NAME = "user_story_v1"
+PROMPT_NAME = "user_story_v2"
+
+# O marcador de toda premissa: o que nao veio da descricao precisa de alguem
+# que confirme antes de virar requisito (ADR-008).
+CONFIRM_MARKER = "[confirm]"
 
 
 # Docstrings dos modelos viram descricao no schema enviado ao modelo, por isso
@@ -37,9 +41,28 @@ class AcceptanceCriterion(BaseModel):
     then: list[str] = Field(min_length=1, description="Then steps, without the keyword")
 
 
+class SuccessMetric(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str = Field(description="What changes for the user when this story works")
+    how_to_measure: str = Field(description="How the team would observe or count it")
+
+
+# Sinal de story grande demais; o fatiamento detalhado e da F2.
+class SizeWarning(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    too_big: bool = Field(description="True when the story should be split before a sprint")
+    reason: str = Field(description="Why it is too big; empty string when too_big is false")
+
+
 # O formato que o modelo precisa devolver. As tres partes do "As a X, I want Y,
 # so that Z" sao campos separados: o schema garante que nenhuma falta, em vez de
 # um regex sobre uma frase.
+#
+# v2 (ADR-008): `assumptions` vem logo depois da frase, antes dos criterios — a
+# ordem das chaves e a ordem em que o modelo escreve, entao ele decide o que e
+# premissa antes de escrever o que e requisito.
 class UserStory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -47,9 +70,35 @@ class UserStory(BaseModel):
     as_a: str = Field(description='The role, without the leading "As a"')
     i_want: str = Field(description='The capability, without the leading "I want"')
     so_that: str = Field(description='The benefit, without the leading "so that"')
+    assumptions: list[str] = Field(
+        description=(
+            "Every statement the story relies on that the description did not give "
+            f"(SLA, platform, channel, analytics, history...), each starting with {CONFIRM_MARKER}"
+        )
+    )
     acceptance_criteria: list[AcceptanceCriterion] = Field(min_length=3, max_length=5)
     definition_of_done: list[str] = Field(min_length=1)
     edge_cases: list[str]
+    open_questions: list[str] = Field(
+        description="Questions the PO must answer before the story is ready"
+    )
+    out_of_scope: list[str] = Field(description="What this story deliberately does not cover")
+    success_metric: SuccessMetric
+    size_warning: SizeWarning
+
+    @field_validator("assumptions")
+    @classmethod
+    def _mark_assumptions(cls, items: list[str]) -> list[str]:
+        # O marcador e a regra, nao um pedido: se o modelo esquece, o parse poe.
+        # Recusar a story inteira por isso seria um 502 por um detalhe que da
+        # para corrigir sem ambiguidade.
+        marked = []
+        for item in items:
+            text = item.strip()
+            if text.lower().startswith(CONFIRM_MARKER):
+                text = text[len(CONFIRM_MARKER) :].strip()
+            marked.append(f"{CONFIRM_MARKER} {text}")
+        return marked
 
     @property
     def statement(self) -> str:

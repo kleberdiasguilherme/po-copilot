@@ -477,6 +477,23 @@ function StoryView({
         </p>
       )}
 
+      {story.size_warning?.too_big && story.size_warning.reason && (
+        <p className="mt-6 max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75">
+          <span className="font-semibold">Size warning:</span> {story.size_warning.reason}
+        </p>
+      )}
+
+      {/* Antes dos criterios: o que precisa de confirmacao antes de qualquer
+          criterio valer (ADR-008). */}
+      {story.assumptions && story.assumptions.length > 0 && (
+        <Section title="Assumptions to confirm">
+          <p className="mb-3 text-sm text-black/55 dark:text-white/55">
+            Not in your description. Confirm or correct before using the story.
+          </p>
+          <BulletList items={story.assumptions} />
+        </Section>
+      )}
+
       {scenarios.length > 0 && (
         <Section title="Acceptance criteria">
           <ol className="space-y-4">
@@ -498,6 +515,37 @@ function StoryView({
       {story.edge_cases && story.edge_cases.length > 0 && (
         <Section title="Edge cases">
           <BulletList items={story.edge_cases} />
+        </Section>
+      )}
+
+      {story.open_questions && story.open_questions.length > 0 && (
+        <Section title="Open questions">
+          <BulletList items={story.open_questions} />
+        </Section>
+      )}
+
+      {story.out_of_scope && story.out_of_scope.length > 0 && (
+        <Section title="Out of scope">
+          <BulletList items={story.out_of_scope} />
+        </Section>
+      )}
+
+      {story.success_metric?.metric && (
+        <Section title="Success metric">
+          <dl className="space-y-2 text-sm leading-relaxed text-black/70 dark:text-white/70">
+            <div>
+              <dt className="inline font-semibold text-black dark:text-white">Metric: </dt>
+              <dd className="inline">{story.success_metric.metric}</dd>
+            </div>
+            {story.success_metric.how_to_measure && (
+              <div>
+                <dt className="inline font-semibold text-black dark:text-white">
+                  How to measure:{" "}
+                </dt>
+                <dd className="inline">{story.success_metric.how_to_measure}</dd>
+              </div>
+            )}
+          </dl>
         </Section>
       )}
     </article>
