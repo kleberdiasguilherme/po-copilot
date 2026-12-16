@@ -1,8 +1,15 @@
 """Configuracao da API, lida do ambiente ou do .env local."""
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_CORS_ORIGINS = "http://localhost:3000"
+
+# O .env de apps/api, achado a partir deste arquivo e nao da pasta atual: assim a
+# chave carrega tanto rodando de apps/api quanto da raiz do repo. Se o arquivo
+# nao existe (CI, Render), valem so as variaveis de ambiente.
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 class Settings(BaseSettings):
@@ -12,7 +19,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )
