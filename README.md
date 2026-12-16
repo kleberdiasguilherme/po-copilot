@@ -1,9 +1,9 @@
 # PO Copilot
 
-> RAG-powered assistant for Product Owners and Product Managers.
-> Built with Claude, LangChain, pgvector, Next.js, and FastAPI.
+> A practical AI Product Manager toolkit for Product Owners and Product Managers.
+> Live today: the User Story Generator. Built with Claude, Next.js, and FastAPI.
 
-**Status:** M0 (foundation) complete — the landing page is live; the backend and the three features are not published yet (backend ships in M1).
+**Status:** M1 shipped — the User Story Generator is live. The evolution plan (phases F0–F9 below) adds the other modules one pull request at a time.
 **Live demo:** https://po-copilot-kleberdias.vercel.app
 **Author:** Kleber Dias Guilherme — [LinkedIn](https://www.linkedin.com/in/kleberdiasguilherme/)
 
@@ -23,30 +23,33 @@ It is also a deliberate learning project. Three of its four capabilities — ret
 
 ## What it will do
 
-| # | Feature | Status |
+Each module of the site shows the same status in its navigation; the single source is
+[`apps/web/src/app/status.ts`](apps/web/src/app/status.ts).
+
+| Phase | Module | Status |
 |---|---|---|
-| 1 | User Story Generator | 🔨 Planned — M1 |
-| 2 | Feedback Synthesizer (RAG) | 🔨 Planned — M2 |
-| 3 | Backlog Prioritizer (RICE) | 🔨 Planned — M3 |
-| 4 | Feedback Classifier (fine-tuned) | 🧊 Optional — M4 |
+| M1 | User Story Generator | ✅ Live |
+| F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
+| F0B | Cost control and "bring your own AI key" | 🔨 Planned |
+| F1 | RAG context: answers from your documents, with the source passage cited | 🔨 Planned |
+| F2 | Stories with evidence: every statement sourced or marked as an assumption | 🔨 Planned |
+| F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
+| F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |
+| F5 | Connected roadmap: every item tied to an objective or a metric | 🔨 Planned |
+| F6 | Evals: no prompt or model change merges without an eval report | 🔨 Planned |
+| F7 | Agents with human approval: no external action without approval | 🔨 Planned |
+| F8 | Production: cost, quality and usage on one dashboard; guardrails | 🔨 Planned |
+| F9 | Pilot and case study built from real usage | 🔨 Planned |
 
-Status legend: ✅ live · 🚧 in progress · 🔨 planned · 🧊 optional
+Status legend: ✅ live · 🚧 in progress · 🔨 planned
 
-### 1. User Story Generator — planned (M1)
+### User Story Generator — live
 
-Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model.
+Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model. It streams as it generates, and the result copies as Markdown or JSON.
 
-### 2. Feedback Synthesizer — planned (M2)
+### The modules that follow — planned
 
-Upload a dump of feedback (CSV, JSON, or raw text — tickets, NPS comments, store reviews). It embeds the content, retrieves the most relevant chunks per query, and returns emerging themes, representative quotes, and product opportunities ranked by frequency and severity. Every quote traces back to its source row.
-
-### 3. Backlog Prioritizer — planned (M3)
-
-Feed it a backlog and, optionally, historical feedback. It returns a suggested RICE score per item with a written rationale — you approve or override, and the score recalculates live.
-
-### 4. Feedback Classifier — optional (M4)
-
-A distilled BERT model classifies feedback into bug / feature request / praise / churn signal, benchmarked against LLM classification on accuracy, latency, and cost.
+Every planned module already has a page on the site with its done criterion, so the navigation never leads to a dead end. None of them is described as working until the pull request that delivers it updates its status.
 
 ## Tech stack
 
@@ -55,10 +58,10 @@ A distilled BERT model classifies feedback into bug / feature request / praise /
 | Frontend | Next.js 16 (App Router) + TypeScript + Tailwind | Fast to ship, familiar from prior work |
 | Backend | Python 3.13 + FastAPI + Pydantic | The retrieval and fine-tuning ecosystem is native to Python |
 | LLM | Claude 3.5 Sonnet via Anthropic API | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
-| RAG | LangChain + pgvector (on Neon) | Low cost and full control over chunking, indexing, and retrieval |
-| Storage | PostgreSQL | Vectors and application data in one system to reason about |
+| RAG *(planned, F1)* | LangChain + pgvector (on Neon) | Low cost and full control over chunking, indexing, and retrieval |
+| Storage *(planned, F1)* | PostgreSQL | Vectors and application data in one system to reason about |
 | Deploy | Vercel (front) + Render free plan (API) | Zero added spend. Render's free plan runs a single instance, which keeps the in-memory cost limits valid; the price is a ~1 min cold start after 15 idle minutes (ADR-007) |
-| Observability | PostHog (product) + Sentry (errors) + custom Anthropic cost dashboard | LLMOps discipline |
+| Observability *(planned, F8)* | PostHog (product) + Sentry (errors) + custom Anthropic cost dashboard | LLMOps discipline |
 | Fine-tuning (M4) | Hugging Face + Google Colab + DistilBERT | Cost-effective for a classification task |
 
 ## Architecture
@@ -168,7 +171,7 @@ It is deliberately out of scope for V1, and the reason is the interesting part: 
 
 ## Roadmap
 
-Five milestones over seven weeks at 6–15h/week. See the roadmap document for the milestone breakdown, the 27 user stories with Gherkin acceptance criteria, and the risk register.
+The evolution plan is organized by phase (F0–F9) and by session, one pull request each, with no dates on purpose. See [`docs/roadmap.md`](docs/roadmap.md) for the phases and what proves each one is done.
 
 ## License
 

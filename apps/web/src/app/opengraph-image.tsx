@@ -1,8 +1,8 @@
 import { ImageResponse } from "next/og";
 
-import { HERO_TEXT } from "./hero";
+import { HERO_TEXT, OG_ALT } from "./hero";
 
-export const alt = "PO Copilot — a RAG assistant for Product Owners";
+export const alt = OG_ALT;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

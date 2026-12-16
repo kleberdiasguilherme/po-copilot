@@ -1,5 +1,34 @@
 # PO Copilot — Roadmap
 
+## Evolution plan (December 2026) — current
+
+PO Copilot is becoming a practical AI Product Manager toolkit: each competence shows up as a workflow, not a training module. The plan is organized by phase and by session (one pull request of 2–4 hours each), with no dates on purpose. The status of each module on the site comes from [`apps/web/src/app/status.ts`](../apps/web/src/app/status.ts); this table and the README change in the same pull request that delivers.
+
+Status legend: ✅ live · 🚧 in progress · 🔨 planned
+
+| Order | Phase | Status | Done when |
+|---|---|---|---|
+| — | M1 User Story Generator | ✅ Live | Public URL, streaming, copy as Markdown/JSON |
+| 1 | F0 Trust in the generator | 🚧 In progress | A visitor understands the product in 30 s; nothing is lost on reload; assumptions are marked |
+| 2 | F0B Cost + bring your own AI key | 🔨 Planned | Demo on a cheaper model with a cap; the user's key works and is never stored |
+| 3 | F1 Minimal RAG with sources | 🔨 Planned | An answer cites the passage, or says "not found" without inventing |
+| 4 | F2 Stories with evidence | 🔨 Planned | Every statement has a source or is marked as an assumption |
+| 5 | F3 Feedback synthesizer | 🔨 Planned | An opportunity traces back to the original feedback |
+| 6 | F4 Explainable backlog | 🔨 Planned | The ranking explains each position; the human decision is recorded |
+| 7 | F5 Connected roadmap | 🔨 Planned | Every item points to an objective or metric; impact shown before confirming |
+| 8 | F6 Evals and quality | 🔨 Planned | A prompt or model change requires an eval report in the PR |
+| 9 | F7 Agents with approval | 🔨 Planned | No external action without approval; everything auditable |
+| 10 | F8 Production, cost, guardrails | 🔨 Planned | Cost, quality and value on the same dashboard |
+| 11 | F9 Pilot and case study | 🔨 Planned | A case with evidence, limitations and next steps |
+
+User stories continue from US-037. F0 covers US-037 to US-043.
+
+---
+
+## Original plan (September 2026) — superseded by the evolution plan above
+
+Kept as the historical record of the M0–M4 milestones.
+
 **Projeto:** PO Copilot — Assistente PO/PM com RAG e IA Generativa
 **Gerente do Projeto:** Kleber Dias Guilherme
 **Data de início (kickoff):** 14/09/2026 — âncora anterior de 31/08 abandonada com 0h executadas; reancorado em 10/09/2026

@@ -1,0 +1,90 @@
+// Roda com `npm test`. Garante as regras da navegacao (US-043) e da home
+// honesta (US-037) direto nos dados, sem renderizar nada.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { EXAMPLE_INPUT, EXAMPLE_OUTPUT } from "./example.ts";
+import { HERO_TEXT } from "./hero.ts";
+import {
+  MODULES,
+  STATUS_LABEL,
+  YOU_ARE_HERE,
+  findPlannedModule,
+  plannedModules,
+} from "./status.ts";
+
+test("navigation has the nine modules of the plan, in order", () => {
+  assert.deepEqual(
+    MODULES.map((item) => item.label),
+    [
+      "Home",
+      "RAG context",
+      "User stories",
+      "Feedback",
+      "Backlog",
+      "Roadmap",
+      "Evals",
+      "Metrics & costs",
+      "Case",
+    ],
+  );
+});
+
+test("slugs and hrefs are unique", () => {
+  assert.equal(new Set(MODULES.map((item) => item.slug)).size, MODULES.length);
+  assert.equal(new Set(MODULES.map((item) => item.href)).size, MODULES.length);
+});
+
+test("every status has a label and every module a done criterion", () => {
+  for (const item of MODULES) {
+    assert.ok(STATUS_LABEL[item.status], item.slug);
+    assert.ok(item.doneWhen.length > 0, item.slug);
+  }
+});
+
+test("every module without its own page resolves to a planned page (no 404)", () => {
+  const planned = plannedModules();
+  assert.equal(planned.length, 7);
+  for (const item of planned) {
+    assert.notEqual(item.status, "live", `${item.slug} is live but has no page`);
+    assert.equal(findPlannedModule(item.href.slice(1)), item);
+  }
+  assert.equal(findPlannedModule("does-not-exist"), undefined);
+  assert.equal(findPlannedModule("user-story"), undefined);
+});
+
+test("only the User Story Generator and the home are live", () => {
+  assert.deepEqual(
+    MODULES.filter((item) => item.status === "live").map((item) => item.slug),
+    ["home", "user-stories"],
+  );
+});
+
+test("modules that are not live are described in the future tense", () => {
+  for (const item of MODULES.filter((m) => m.status !== "live")) {
+    assert.match(item.summary, /^Will /, item.slug);
+  }
+});
+
+test("the hero does not announce RAG while it is not live", () => {
+  assert.doesNotMatch(HERO_TEXT, /RAG|retrieval/i);
+});
+
+test("you-are-here blocks have every field and a coherent progress", () => {
+  for (const [page, data] of Object.entries(YOU_ARE_HERE)) {
+    for (const field of ["stage", "nextStep", "why", "doneWhen"] as const) {
+      assert.ok(data[field].trim(), `${page}.${field}`);
+    }
+    const { current, total } = data.progress;
+    assert.ok(current >= 0 && current <= total && total > 0, page);
+  }
+});
+
+test("the static example is a complete, short pair", () => {
+  assert.ok(EXAMPLE_INPUT.length >= 10 && EXAMPLE_INPUT.length <= 4000);
+  assert.ok(EXAMPLE_OUTPUT.acceptance_criteria.length >= 1);
+  for (const criterion of EXAMPLE_OUTPUT.acceptance_criteria) {
+    assert.ok(criterion.given.length && criterion.when.length && criterion.then.length);
+  }
+});

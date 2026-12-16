@@ -1,7 +1,10 @@
 import Link from "next/link";
 
 import { ApiStatus } from "./api-status";
+import { EXAMPLE_INPUT, EXAMPLE_OUTPUT } from "./example";
 import { HERO_TEXT } from "./hero";
+import { MODULES, STATUS_LABEL, YOU_ARE_HERE } from "./status";
+import { YouAreHere } from "./you-are-here";
 
 const GITHUB_URL = "https://github.com/kleberdiasguilherme/po-copilot";
 
@@ -11,35 +14,9 @@ const GITHUB_URL = "https://github.com/kleberdiasguilherme/po-copilot";
 const API_PUBLISHED = Boolean(process.env.NEXT_PUBLIC_API_URL);
 const LINKEDIN_URL = "https://www.linkedin.com/in/kleberdiasguilherme/";
 
-type Feature = {
-  milestone: string;
-  title: string;
-  description: string;
-  // Presente so nas features ja construidas: vira o selo e o link.
-  href?: string;
-};
-
-const features: Feature[] = [
-  {
-    milestone: "M1",
-    title: "User Story Generator",
-    href: "/user-story",
-    description:
-      "Give it a problem statement. It returns a user story with acceptance criteria in Gherkin, a definition of done, and the edge cases you had not thought to ask about.",
-  },
-  {
-    milestone: "M2",
-    title: "Feedback Synthesizer",
-    description:
-      "Drop in tickets, NPS comments or store reviews. Retrieval surfaces the emerging themes, representative quotes and ranked opportunities — every quote traceable to the row it came from.",
-  },
-  {
-    milestone: "M3",
-    title: "Backlog Prioritizer",
-    description:
-      "Feed it a backlog and it returns a RICE score per item with a written rationale. Approve or override any input, and the score recalculates live.",
-  },
-];
+// A home lista os modulos alem dela mesma; o texto de cada um vem de status.ts,
+// no futuro enquanto nao estiver no ar (US-037).
+const productModules = MODULES.filter((item) => item.slug !== "home");
 
 function GitHubIcon() {
   return (
@@ -57,97 +34,163 @@ function LinkedInIcon() {
   );
 }
 
+/** Exemplo estatico de entrada e saida: o resultado antes de qualquer clique. */
+function StaticExample() {
+  const story = EXAMPLE_OUTPUT;
+  return (
+    <figure
+      aria-label="Example: input and generated user story"
+      className="rounded-xl border border-black/10 text-sm dark:border-white/15"
+    >
+      <div className="border-b border-black/10 p-5 dark:border-white/15">
+        <p className="font-mono text-xs tracking-wide text-black/50 uppercase dark:text-white/50">
+          You type
+        </p>
+        <p className="mt-2 leading-relaxed text-black/80 dark:text-white/80">
+          {EXAMPLE_INPUT}
+        </p>
+      </div>
+      <div className="p-5">
+        <p className="font-mono text-xs tracking-wide text-black/50 uppercase dark:text-white/50">
+          You get (excerpt)
+        </p>
+        <p className="mt-2 font-semibold">{story.title}</p>
+        <p className="mt-2 leading-relaxed text-black/80 dark:text-white/80">
+          <strong className="font-medium">As a</strong> {story.as_a},{" "}
+          <strong className="font-medium">I want</strong> {story.i_want},{" "}
+          <strong className="font-medium">so that</strong> {story.so_that}.
+        </p>
+        <div className="mt-3 space-y-3">
+          {story.acceptance_criteria.map((criterion) => (
+            <pre
+              key={criterion.scenario}
+              className="overflow-x-auto rounded-lg bg-black/[0.03] p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap dark:bg-white/[0.05]"
+            >
+              {[
+                `Scenario: ${criterion.scenario}`,
+                ...criterion.given.map((step, i) => `  ${i ? "And" : "Given"} ${step}`),
+                ...criterion.when.map((step, i) => `  ${i ? "And" : "When"} ${step}`),
+                ...criterion.then.map((step, i) => `  ${i ? "And" : "Then"} ${step}`),
+              ].join("\n")}
+            </pre>
+          ))}
+        </div>
+        <figcaption className="mt-3 text-xs text-black/50 dark:text-white/50">
+          Static example, written in advance. The real output also has a
+          definition of done and edge cases.
+        </figcaption>
+      </div>
+    </figure>
+  );
+}
+
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-20 sm:px-8 sm:py-28">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10 sm:px-8 sm:py-14">
+        <YouAreHere data={YOU_ARE_HERE.home} />
+
         {/* Hero */}
-        <section>
-          <p className="inline-flex items-center gap-2 rounded-full border border-black/10 px-3 py-1 text-xs font-medium tracking-wide text-black/60 dark:border-white/15 dark:text-white/60">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full bg-amber-500"
-            />
-            In active development — M1 shipped: the User Story Generator is
-            live. RAG retrieval (M2) is next.
-          </p>
+        <section className="mt-12 grid gap-10 lg:grid-cols-2 lg:items-start">
+          <div>
+            <p className="inline-flex items-center gap-2 rounded-full border border-black/10 px-3 py-1 text-xs font-medium tracking-wide text-black/60 dark:border-white/15 dark:text-white/60">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+              />
+              In active development — the User Story Generator is live.
+            </p>
 
-          <h1 className="mt-8 text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-            PO Copilot
-          </h1>
+            <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+              PO Copilot
+            </h1>
 
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-black/70 text-pretty sm:text-xl dark:text-white/70">
-            {HERO_TEXT}
-          </p>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-black/70 text-pretty dark:text-white/70">
+              {HERO_TEXT}
+            </p>
 
-          <div className="mt-10 flex flex-wrap items-center gap-3">
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
-            >
-              <GitHubIcon />
-              View the source
-            </a>
-            <a
-              href={LINKEDIN_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg border border-black/15 px-5 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white"
-            >
-              <LinkedInIcon />
-              Kleber Dias Guilherme
-            </a>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link
+                href="/user-story"
+                className="inline-flex items-center gap-2 rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
+              >
+                Try the User Story Generator <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-5 text-sm text-black/60 dark:text-white/60">
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 underline-offset-4 hover:text-black hover:underline dark:hover:text-white"
+              >
+                <GitHubIcon />
+                View the source
+              </a>
+              <a
+                href={LINKEDIN_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 underline-offset-4 hover:text-black hover:underline dark:hover:text-white"
+              >
+                <LinkedInIcon />
+                Kleber Dias Guilherme
+              </a>
+            </div>
           </div>
+
+          <StaticExample />
         </section>
 
-        {/* Feature cards */}
-        <section aria-labelledby="features-heading" className="mt-24 sm:mt-32">
+        {/* Modulos */}
+        <section aria-labelledby="modules-heading" className="mt-20 sm:mt-24">
           <h2
-            id="features-heading"
+            id="modules-heading"
             className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50"
           >
-            What it will do
+            Modules
           </h2>
 
           <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((feature) => (
-              <li
-                key={feature.title}
-                className="flex flex-col rounded-xl border border-black/10 p-6 transition-colors hover:border-black/25 dark:border-white/15 dark:hover:border-white/30"
-              >
-                {feature.href ? (
-                  <span className="inline-flex items-center gap-2 font-mono text-xs text-black/60 dark:text-white/60">
-                    <span
-                      aria-hidden="true"
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        API_PUBLISHED ? "bg-emerald-500" : "bg-amber-500"
-                      }`}
-                    />
-                    {API_PUBLISHED ? "Live" : "Built — runs locally"}
-                  </span>
-                ) : (
-                  <span className="font-mono text-xs text-black/45 dark:text-white/45">
-                    Planned — {feature.milestone}
-                  </span>
-                )}
-                <h3 className="mt-3 text-lg font-semibold tracking-tight">
-                  {feature.title}
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed text-black/65 text-pretty dark:text-white/65">
-                  {feature.description}
-                </p>
-                {feature.href && (
+            {productModules.map((item) => {
+              const live = item.status === "live";
+              return (
+                <li
+                  key={item.slug}
+                  className="flex flex-col rounded-xl border border-black/10 p-6 transition-colors hover:border-black/25 dark:border-white/15 dark:hover:border-white/30"
+                >
+                  {live ? (
+                    <span className="inline-flex items-center gap-2 font-mono text-xs text-black/60 dark:text-white/60">
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          API_PUBLISHED ? "bg-emerald-500" : "bg-amber-500"
+                        }`}
+                      />
+                      {API_PUBLISHED ? "Live" : "Built — runs locally"}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs text-black/45 dark:text-white/45">
+                      {STATUS_LABEL[item.status]} — {item.phase}
+                    </span>
+                  )}
+                  <h3 className="mt-3 text-lg font-semibold tracking-tight">
+                    {item.label}
+                  </h3>
+                  <p className="mt-3 text-sm leading-relaxed text-black/65 text-pretty dark:text-white/65">
+                    {item.summary}
+                  </p>
                   <Link
-                    href={feature.href}
-                    className="mt-5 inline-flex items-center gap-1 self-start text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:focus-visible:outline-white"
+                    href={item.href}
+                    className="mt-auto inline-flex items-center gap-1 self-start pt-5 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:focus-visible:outline-white"
                   >
-                    Try it <span aria-hidden="true">→</span>
+                    {live ? "Try it" : "See the done criteria"}{" "}
+                    <span aria-hidden="true">→</span>
                   </Link>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         </section>
       </main>
