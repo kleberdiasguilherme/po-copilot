@@ -1,0 +1,92 @@
+{
+  "description": "Our sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+  "prompt": "user_story_v1",
+  "model": "claude-sonnet-5",
+  "input_tokens": 1555,
+  "output_tokens": 867,
+  "latency_ms": 10990,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0118,
+  "output": {
+    "title": "Automated monthly sales report generation",
+    "as_a": "sales manager",
+    "i_want": "to generate the monthly sales report automatically instead of rebuilding it by hand",
+    "so_that": "I can respond to finance's requests quickly and without manual errors",
+    "acceptance_criteria": [
+      {
+        "scenario": "Generate report for a completed month with available data",
+        "given": [
+          "I am logged in as a sales manager",
+          "sales data for the selected month has been fully recorded"
+        ],
+        "when": [
+          "I request the monthly sales report for that month"
+        ],
+        "then": [
+          "the system generates the report using the recorded sales data",
+          "the report is presented in a downloadable or viewable format",
+          "the report includes the month and year it covers"
+        ]
+      },
+      {
+        "scenario": "Request report for a month with no recorded sales data",
+        "given": [
+          "I am logged in as a sales manager",
+          "no sales data exists for the selected month"
+        ],
+        "when": [
+          "I request the monthly sales report for that month"
+        ],
+        "then": [
+          "the system informs me that no data is available for that month",
+          "no report file is generated"
+        ]
+      },
+      {
+        "scenario": "Request report for the current, still-in-progress month",
+        "given": [
+          "I am logged in as a sales manager",
+          "the selected month is the current month and not yet finished"
+        ],
+        "when": [
+          "I request the monthly sales report for that month"
+        ],
+        "then": [
+          "the system warns me that the month is still in progress and figures may be incomplete",
+          "I can choose to proceed and generate a partial report or cancel the request"
+        ]
+      },
+      {
+        "scenario": "Re-generate a report after data correction",
+        "given": [
+          "a report was already generated for a given month",
+          "sales data for that month has since been corrected"
+        ],
+        "when": [
+          "I request the monthly sales report for that month again"
+        ],
+        "then": [
+          "the system generates an updated report reflecting the corrected data",
+          "the previous version is clearly distinguishable from the updated one"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Feature reviewed and accepted by a sales manager representative",
+      "Automated tests cover report generation for complete, empty, in-progress, and corrected-data months",
+      "Report output format and content reviewed against finance's current reporting needs",
+      "No manual spreadsheet steps remain in the documented workflow",
+      "User-facing documentation or short guide updated for sales managers",
+      "Error and warning messages reviewed for clarity",
+      "Performance checked for months with high sales volume"
+    ],
+    "edge_cases": [
+      "Sales data arriving or being corrected after a report has already been sent to finance",
+      "Multiple sales managers requesting the same month's report at the same time",
+      "A sales manager without permission to view certain regions or product lines requesting a report that would include that data",
+      "Partially migrated historical months where only some data sources are digitized",
+      "Assumption to confirm: 'monthly' means calendar month aligned with the company's fiscal calendar, not a rolling 30-day window",
+      "Underlying sales data source being temporarily unavailable when the report is requested"
+    ]
+  }
+}

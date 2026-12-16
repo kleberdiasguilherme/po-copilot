@@ -1,0 +1,112 @@
+{
+  "description": "Customers forget to come back to the items they left in their cart.",
+  "prompt": "user_story_v2",
+  "model": "claude-sonnet-5",
+  "input_tokens": 2870,
+  "output_tokens": 2001,
+  "latency_ms": 20911,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0257,
+  "output": {
+    "title": "Remind customers about items left in their cart",
+    "as_a": "customer who has left items in their shopping cart",
+    "i_want": "to receive a reminder about the items I left behind",
+    "so_that": "I can come back and complete my purchase",
+    "assumptions": [
+      "[confirm] Reminders are sent by email.",
+      "[confirm] A reminder is triggered after a defined period of cart inactivity (e.g. 24 hours).",
+      "[confirm] Only identified customers with a known email address receive reminders (guest carts without an email are excluded).",
+      "[confirm] Customers can opt out of receiving cart reminders.",
+      "[confirm] Only one reminder is sent per abandoned cart.",
+      "[confirm] The items in the cart are still available when the customer returns via the reminder."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Customer leaves items in cart and receives a reminder",
+        "given": [
+          "a customer has added items to their cart",
+          "the customer has not completed checkout within the defined inactivity period"
+        ],
+        "when": [
+          "the inactivity period elapses"
+        ],
+        "then": [
+          "a reminder about the items left in the cart is sent to the customer"
+        ]
+      },
+      {
+        "scenario": "Customer returns via the reminder and completes purchase",
+        "given": [
+          "a customer has received a cart reminder"
+        ],
+        "when": [
+          "the customer follows the reminder back to their cart"
+        ],
+        "then": [
+          "the cart still contains the items the customer left",
+          "the customer can proceed to checkout and complete the purchase"
+        ]
+      },
+      {
+        "scenario": "Customer completes purchase before a reminder would be sent",
+        "given": [
+          "a customer has added items to their cart",
+          "the customer completes checkout before the inactivity period elapses"
+        ],
+        "when": [
+          "the inactivity period would otherwise elapse"
+        ],
+        "then": [
+          "no reminder is sent for that cart"
+        ]
+      },
+      {
+        "scenario": "Customer has opted out of cart reminders",
+        "given": [
+          "a customer has added items to their cart",
+          "the customer has opted out of receiving cart reminders"
+        ],
+        "when": [
+          "the inactivity period elapses"
+        ],
+        "then": [
+          "no reminder is sent to that customer"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Code reviewed and merged",
+      "Automated tests cover reminder triggering, opt-out, and no-reminder-after-purchase scenarios",
+      "Reminder content reviewed and approved by the PO",
+      "Opt-out mechanism is functional and verified",
+      "Reminder is accessible and renders correctly across supported clients"
+    ],
+    "edge_cases": [
+      "Customer empties their own cart before the reminder is sent",
+      "Customer has multiple abandoned carts at once",
+      "An item in the cart becomes out of stock or changes price before the reminder is sent",
+      "Customer has no email address on file",
+      "Customer completes purchase on another device after the reminder was sent but before opening it"
+    ],
+    "open_questions": [
+      "What exact inactivity period should trigger a reminder?",
+      "Should reminders apply to guest checkouts, or only identified/logged-in customers?",
+      "How many reminders should be sent per abandoned cart, and at what intervals?",
+      "Should the reminder include incentives (e.g. discounts) or just the item list?"
+    ],
+    "out_of_scope": [
+      "Personalized product recommendations within the reminder",
+      "Multi-channel reminders (SMS, push notifications)",
+      "Discounts or promotional incentives tied to the reminder",
+      "Abandoned cart analytics or reporting dashboard"
+    ],
+    "success_metric": {
+      "metric": "Increase in the share of abandoned carts that convert to completed purchases after a reminder is sent",
+      "how_to_measure": "Compare the purchase-completion rate of carts that received a reminder against the baseline rate of abandoned carts before reminders existed"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": ""
+    }
+  }
+}

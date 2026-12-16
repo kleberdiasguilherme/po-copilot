@@ -1,0 +1,111 @@
+{
+  "description": "Night-shift nurses hand over patient notes to the morning team in a paper notebook, and sometimes the notebook goes missing.",
+  "prompt": "user_story_v1",
+  "model": "claude-sonnet-5",
+  "input_tokens": 1559,
+  "output_tokens": 2079,
+  "latency_ms": 24062,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0239,
+  "output": {
+    "title": "Digital Patient Handover Notes for Shift Changeover",
+    "as_a": "night-shift nurse",
+    "i_want": "to record and hand over patient notes digitally instead of in a paper notebook",
+    "so_that": "the morning team always has reliable, complete access to patient information even if a physical notebook is lost or misplaced",
+    "acceptance_criteria": [
+      {
+        "scenario": "Nurse records a handover note for a patient",
+        "given": [
+          "The nurse is logged in during an active night shift",
+          "The nurse is viewing the record of a patient assigned to her"
+        ],
+        "when": [
+          "She enters a handover note and submits it"
+        ],
+        "then": [
+          "The note is saved with a timestamp and the author's name",
+          "The note is linked to the correct patient record",
+          "The note becomes visible to the next shift's staff immediately"
+        ]
+      },
+      {
+        "scenario": "Morning nurse reviews handover notes at shift start",
+        "given": [
+          "The night shift has ended",
+          "One or more handover notes were submitted for a patient"
+        ],
+        "when": [
+          "The morning nurse opens that patient's record"
+        ],
+        "then": [
+          "She sees all handover notes for that patient listed in chronological order",
+          "Each note displays the author, timestamp, and content",
+          "No notes are missing or hidden"
+        ]
+      },
+      {
+        "scenario": "Nurse attempts to end shift without completing required handover notes",
+        "given": [
+          "The nurse has one or more assigned patients without a submitted handover note"
+        ],
+        "when": [
+          "She attempts to mark her shift as complete"
+        ],
+        "then": [
+          "The system blocks the shift completion",
+          "The system lists the specific patients missing a handover note"
+        ]
+      },
+      {
+        "scenario": "Nurse corrects a submitted handover note before the shift ends",
+        "given": [
+          "A handover note has already been submitted by the nurse during the current shift"
+        ],
+        "when": [
+          "She edits the note content and saves the change"
+        ],
+        "then": [
+          "The updated note is saved with a new timestamp",
+          "The note is marked as edited",
+          "The previous version remains accessible in an edit history"
+        ]
+      },
+      {
+        "scenario": "System is unreachable when a nurse tries to submit a note",
+        "given": [
+          "The nurse is composing a handover note",
+          "The system cannot be reached due to a connectivity issue"
+        ],
+        "when": [
+          "She attempts to submit the note"
+        ],
+        "then": [
+          "The system informs her that submission failed",
+          "The note content is preserved locally so she does not lose her work",
+          "She can retry submission once connectivity is restored"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Feature covered by automated unit and integration tests, including the blocked-shift-completion scenario",
+      "Patient data handling reviewed against applicable privacy and confidentiality requirements",
+      "Audit trail/edit history for notes verified to be tamper-evident and queryable",
+      "UI tested for accessibility (keyboard navigation, screen reader labels) on devices used by nursing staff",
+      "Manual QA performed on the devices/tablets actually used on the ward, including a simulated offline scenario",
+      "Short reference guide or in-app help provided for nurses unfamiliar with the digital workflow",
+      "Product owner and a representative night-shift nurse have reviewed and accepted the note list and edit history views",
+      "Rollback or fallback procedure defined in case the system is unavailable during a shift change"
+    ],
+    "edge_cases": [
+      "Nurse submits an empty or whitespace-only note — confirm whether this should be rejected",
+      "Two nurses attempt to edit or add notes for the same patient at the same time — confirm conflict handling",
+      "Patient is transferred or discharged mid-shift before a handover note is completed",
+      "Network outage or system downtime occurs right at shift changeover — confirm fallback process (e.g., temporary paper backup)",
+      "Nurse tries to view or edit notes for a patient not assigned to her — confirm permission restrictions by role",
+      "Very long note content exceeding expected length — confirm whether a limit is needed",
+      "Note edited after the next shift has already read it — confirm whether readers are notified of changes",
+      "Shift boundary timing (e.g., note submitted exactly at shift-change time) — confirm which shift it is attributed to",
+      "Data retention period for handover notes — confirm how long notes are kept and whether they can be deleted"
+    ]
+  }
+}

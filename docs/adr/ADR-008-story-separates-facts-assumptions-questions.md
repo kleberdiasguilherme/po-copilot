@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed — 2026-12-16. Becomes Accepted when the v1 x v2 comparison report (`docs/evals/2026-12-user-story-v2-vs-v1.md`) is in the repo and supports the decision.
+Accepted — 2026-12-16, after the v1 x v2 comparison (`docs/evals/2026-12-user-story-v2-vs-v1.md`): v1 stated an invented channel, time limit, number, format or policy as a closed criterion in 5 of 5 stories, v2 in 0 of 5, with every invention moved to `[confirm]` assumptions. v2 costs ~1.8× the tokens of v1 and its largest output used 2,578 of the 3,000 output tokens.
 
 Supersedes: none. Superseded by: none. Builds on ADR-005, which it does not change.
 
@@ -31,7 +31,7 @@ Three implementation choices:
 ## Consequences
 
 - Output grows by a few hundred tokens. The 3000-token ceiling from ADR-007 is kept; the comparison report records the actual output tokens and `stop_reason`, and is where a cut generation would show up.
-- The rule "no assumption inside a criterion" is a prompt instruction, not a schema guarantee: structured outputs cannot check meaning. It is measured by the manual comparison now and becomes an automated check in F6 (evals).
+- The rule "no assumption inside a criterion" is a prompt instruction, not a schema guarantee: structured outputs cannot check meaning. It is measured by the manual comparison now and becomes an automated check in F6 (evals). The comparison already found 2 of 5 stories where a criterion depends on a behavioural assumption (opt-out, warn-not-block).
 - The web types, renderer and Markdown/JSON export change together with the Pydantic model; `toJson` still picks fields one by one, so extra keys never leak.
 - Old v1 outputs are not readable by the v2 parser (new required fields). Nothing stores outputs today, so nothing breaks.
 

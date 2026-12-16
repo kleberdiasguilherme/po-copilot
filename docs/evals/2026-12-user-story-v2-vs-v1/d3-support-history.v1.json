@@ -1,0 +1,101 @@
+{
+  "description": "Support agents can't see a customer's previous tickets when a new one arrives, so they ask the same questions again and customers get annoyed.",
+  "prompt": "user_story_v1",
+  "model": "claude-sonnet-5",
+  "input_tokens": 1559,
+  "output_tokens": 976,
+  "latency_ms": 11273,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0129,
+  "output": {
+    "title": "Display customer's previous tickets in agent view",
+    "as_a": "support agent",
+    "i_want": "to see a customer's previous tickets when a new ticket arrives",
+    "so_that": "I avoid asking customers questions they've already answered and resolve issues faster",
+    "acceptance_criteria": [
+      {
+        "scenario": "Customer with previous tickets opens a new ticket",
+        "given": [
+          "a customer has at least one previous ticket in the system",
+          "a new ticket is created by that customer"
+        ],
+        "when": [
+          "an agent opens the new ticket"
+        ],
+        "then": [
+          "the agent sees a list of the customer's previous tickets",
+          "each previous ticket shows at least its subject, status, and date created"
+        ]
+      },
+      {
+        "scenario": "Customer has no previous tickets",
+        "given": [
+          "a customer has no previous tickets in the system"
+        ],
+        "when": [
+          "an agent opens a new ticket from that customer"
+        ],
+        "then": [
+          "the agent sees a clear message indicating there are no previous tickets",
+          "no error or blank/broken section is displayed"
+        ]
+      },
+      {
+        "scenario": "Agent opens a previous ticket for more detail",
+        "given": [
+          "an agent is viewing a ticket with a list of the customer's previous tickets"
+        ],
+        "when": [
+          "the agent selects one of the previous tickets from the list"
+        ],
+        "then": [
+          "the full content of that previous ticket is displayed",
+          "the agent can return to the current ticket without losing their place"
+        ]
+      },
+      {
+        "scenario": "Previous ticket history fails to load",
+        "given": [
+          "an agent opens a new ticket from a customer with previous tickets",
+          "the system is unable to retrieve the ticket history"
+        ],
+        "when": [
+          "the ticket view loads"
+        ],
+        "then": [
+          "the agent sees a message indicating the history could not be loaded",
+          "the agent can still access and work on the current ticket normally"
+        ]
+      },
+      {
+        "scenario": "Customer has a large number of previous tickets",
+        "given": [
+          "a customer has more than 20 previous tickets"
+        ],
+        "when": [
+          "an agent opens a new ticket from that customer"
+        ],
+        "then": [
+          "the agent sees the most recent previous tickets first",
+          "the agent has a way to view additional older tickets beyond the initially displayed set"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Feature reviewed and approved by product owner",
+      "Automated tests cover main success path and failure-to-load scenario",
+      "Manual testing confirms correct behavior for customers with zero, few, and many previous tickets",
+      "Previous ticket data displayed respects existing access/permission rules (agents only see tickets they're authorized to view)",
+      "Performance checked so that loading previous tickets does not noticeably slow down opening a new ticket",
+      "Documentation or release notes updated for support team",
+      "No regressions introduced in existing ticket view functionality"
+    ],
+    "edge_cases": [
+      "Customer is identified by multiple contact methods (e.g., different email addresses) — assume matching is based on existing customer identity/account, to be confirmed",
+      "Previous tickets belong to a different support queue or team the current agent doesn't have permission to view",
+      "Previous tickets were merged, deleted, or archived",
+      "Two agents viewing the same customer's history at the same time while one is updating a ticket",
+      "Customer's previous tickets were handled under a previous name or account merge"
+    ]
+  }
+}

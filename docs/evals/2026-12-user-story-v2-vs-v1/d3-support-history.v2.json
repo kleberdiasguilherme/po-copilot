@@ -1,0 +1,106 @@
+{
+  "description": "Support agents can't see a customer's previous tickets when a new one arrives, so they ask the same questions again and customers get annoyed.",
+  "prompt": "user_story_v2",
+  "model": "claude-sonnet-5",
+  "input_tokens": 2894,
+  "output_tokens": 2467,
+  "latency_ms": 26208,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0305,
+  "output": {
+    "title": "Show customer's previous tickets when a new ticket arrives",
+    "as_a": "support agent",
+    "i_want": "to see a customer's previous tickets when a new ticket arrives",
+    "so_that": "I don't have to ask the customer the same questions again and they feel heard",
+    "assumptions": [
+      "[confirm] Previous tickets are shown within the same support/ticketing tool the agent already uses to handle tickets",
+      "[confirm] \"Previous tickets\" means all prior tickets from that customer, not limited to a specific time window",
+      "[confirm] Agents have permission to view a customer's full ticket history without needing extra approval",
+      "[confirm] Previous ticket content shown includes the original messages/notes, not just titles or ticket IDs",
+      "[confirm] Customers are matched to their history using an existing unique identifier (e.g. account or email) already captured by the support system"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Agent opens a new ticket for a customer with existing history",
+        "given": [
+          "a customer has one or more previous tickets on file"
+        ],
+        "when": [
+          "an agent opens a new ticket submitted by that customer"
+        ],
+        "then": [
+          "the agent sees a list of the customer's previous tickets alongside the new ticket"
+        ]
+      },
+      {
+        "scenario": "Agent opens a new ticket for a customer with no history",
+        "given": [
+          "a customer has no previous tickets on file"
+        ],
+        "when": [
+          "an agent opens a new ticket submitted by that customer"
+        ],
+        "then": [
+          "the agent sees a clear indication that there are no previous tickets for this customer"
+        ]
+      },
+      {
+        "scenario": "Agent views the content of a previous ticket",
+        "given": [
+          "an agent is viewing a new ticket that lists the customer's previous tickets"
+        ],
+        "when": [
+          "the agent selects one of the previous tickets from the list"
+        ],
+        "then": [
+          "the agent can see the content of that previous ticket, including the questions and answers it contained"
+        ]
+      },
+      {
+        "scenario": "New ticket is correctly linked to the customer's existing history",
+        "given": [
+          "a customer has submitted tickets before under their identified account"
+        ],
+        "when": [
+          "that same customer submits a new ticket"
+        ],
+        "then": [
+          "the new ticket is associated with the same customer's previous ticket history, with no previous tickets missing or belonging to a different customer"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Code reviewed and merged",
+      "Previous ticket list and detail view tested for customers with zero, one, and many previous tickets",
+      "No regression in existing ticket view or ticket creation flow",
+      "Feature works for agents with standard support permissions",
+      "Documentation or in-app guidance updated to reflect the new view"
+    ],
+    "edge_cases": [
+      "Customer has a very large number of previous tickets (list length and loading time)",
+      "Customer cannot be matched to an existing identity (e.g. submitted as guest, used a different email)",
+      "Two customer records exist for the same person (duplicate identities)",
+      "Previous tickets were handled by a different team or department",
+      "Ticket history fails to load due to a system error, and the agent still needs to act on the new ticket"
+    ],
+    "open_questions": [
+      "Which support/ticketing system or tool will this feature be built into?",
+      "How is a customer uniquely identified today across tickets (account ID, email, phone)?",
+      "Should agents see previous tickets handled by other teams, or only their own team's tickets?",
+      "Is there a practical limit on how many previous tickets should be shown, or a way to search/filter them?"
+    ],
+    "out_of_scope": [
+      "Merging or de-duplicating customer identities across channels",
+      "Automated suggested responses based on previous ticket content",
+      "Analytics or reporting on repeat contact patterns"
+    ],
+    "success_metric": {
+      "metric": "Agents spend less time asking customers for information already given in past tickets, and customers report fewer repeated questions",
+      "how_to_measure": "Compare the rate of tickets flagged or noted by agents as \"repeated question\" before and after the feature, or track average ticket handling time and customer satisfaction scores for repeat contacts"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": ""
+    }
+  }
+}

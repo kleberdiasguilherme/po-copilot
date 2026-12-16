@@ -1,0 +1,104 @@
+{
+  "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.",
+  "prompt": "user_story_v1",
+  "model": "claude-sonnet-5",
+  "input_tokens": 1556,
+  "output_tokens": 1129,
+  "latency_ms": 13689,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0144,
+  "output": {
+    "title": "Overdue Payment Alert Before Order Confirmation",
+    "as_a": "sales representative",
+    "i_want": "to see whether a customer has overdue payments before closing a new order",
+    "so_that": "I can avoid approving sales to customers who are not creditworthy and reduce payment default risk",
+    "acceptance_criteria": [
+      {
+        "scenario": "Customer has no overdue payments",
+        "given": [
+          "a sales representative is creating a new order for a customer",
+          "the customer has no overdue invoices"
+        ],
+        "when": [
+          "the sales representative reaches the order confirmation step"
+        ],
+        "then": [
+          "no overdue payment warning is displayed",
+          "the sales representative can proceed to close the order normally"
+        ]
+      },
+      {
+        "scenario": "Customer has overdue payments",
+        "given": [
+          "a sales representative is creating a new order for a customer",
+          "the customer has at least one overdue invoice"
+        ],
+        "when": [
+          "the sales representative reaches the order confirmation step"
+        ],
+        "then": [
+          "a visible warning indicates the customer has overdue payments",
+          "the warning shows the overdue amount and the number of overdue invoices",
+          "the sales representative can still choose to proceed or cancel the order"
+        ]
+      },
+      {
+        "scenario": "Sales representative selects a customer before order details are filled",
+        "given": [
+          "a sales representative selects a customer at the start of a new order"
+        ],
+        "when": [
+          "the customer has overdue payments"
+        ],
+        "then": [
+          "the overdue payment warning is shown immediately upon customer selection, before further order details are entered"
+        ]
+      },
+      {
+        "scenario": "Customer payment status cannot be retrieved",
+        "given": [
+          "a sales representative is creating a new order for a customer",
+          "the system is unable to retrieve the customer's payment status due to a data or connectivity issue"
+        ],
+        "when": [
+          "the sales representative reaches the order confirmation step"
+        ],
+        "then": [
+          "the system displays a message indicating payment status could not be verified",
+          "the sales representative is able to proceed with the order while being informed the check was not completed"
+        ]
+      },
+      {
+        "scenario": "Overdue status changes while order is in progress",
+        "given": [
+          "a sales representative started an order for a customer with no overdue payments",
+          "the customer's payment becomes overdue while the order is still open"
+        ],
+        "when": [
+          "the sales representative reaches the order confirmation step"
+        ],
+        "then": [
+          "the system reflects the updated overdue status and displays the warning before the order is closed"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Feature implemented and code reviewed",
+      "Automated tests cover main success path, overdue warning display, and unavailable-data scenario",
+      "Overdue payment data source and refresh timing documented for the team",
+      "Warning message text reviewed and approved by product owner",
+      "Manual QA validation with real or representative customer payment data",
+      "Release notes or internal documentation updated for sales team awareness",
+      "Accessibility check for the warning display (e.g., not relying on color alone)"
+    ],
+    "edge_cases": [
+      "Customer has overdue payments that are disputed or under negotiation (assumption: still shown as overdue until resolved in the source system, to confirm)",
+      "Payment status data is stale or not real-time (assumption: acceptable delay should be defined and communicated to sales team)",
+      "Customer has multiple overdue invoices across different currencies or business units",
+      "Sales representative lacks permission to view detailed overdue amounts (assumption: all sales representatives can view basic overdue status, to confirm)",
+      "Order is created for a new customer with no payment history yet",
+      "Overdue status data source is temporarily unavailable, requiring a fallback behavior",
+      "Customer overdue status changes between order creation and final submission"
+    ]
+  }
+}
