@@ -6,14 +6,15 @@ oportunidades vao em cascata). Cada tema guarda as suas linhas
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.feedback_themes import Theme, ThemeRow
+from app.feedback_story import FeedbackRow, OpportunitySource
+from app.feedback_themes import MAX_SAMPLES, Theme, ThemeRow
 
 
 def load_rows(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[ThemeRow]:
@@ -165,10 +166,20 @@ class StoredQuote:
 
 
 @dataclass(frozen=True)
+class LinkedStory:
+    """Uma story criada a partir da oportunidade (US-064)."""
+
+    generation_id: str
+    title: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
 class StoredOpportunity:
     id: uuid.UUID
     title: str
     hypothesis: str
+    stories: list[LinkedStory] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -242,6 +253,15 @@ def get_run(conn: psycopg.Connection, workspace_id: uuid.UUID) -> StoredRun | No
             (list(quote_ids),),
         ).fetchall():
             refs[r[0]] = _row_ref(r)
+    linked: dict[uuid.UUID, list[LinkedStory]] = {}
+    for s in conn.execute(
+        "SELECT s.opportunity_id, s.generation_id, s.story->>'title', s.created_at"
+        " FROM stories s JOIN feedback_opportunities o ON o.id = s.opportunity_id"
+        " JOIN feedback_themes t ON t.id = o.theme_id"
+        " WHERE t.run_id = %s AND s.workspace_id = %s ORDER BY s.created_at, s.generation_id",
+        (run[0], workspace_id),
+    ).fetchall():
+        linked.setdefault(s[0], []).append(LinkedStory(s[1], s[2] or "Untitled story", s[3]))
     opportunities: dict[uuid.UUID, list[StoredOpportunity]] = {}
     for o in conn.execute(
         "SELECT o.theme_id, o.id, o.title, o.hypothesis FROM feedback_opportunities o"
@@ -249,7 +269,9 @@ def get_run(conn: psycopg.Connection, workspace_id: uuid.UUID) -> StoredRun | No
         " ORDER BY o.theme_id, o.position",
         (run[0],),
     ).fetchall():
-        opportunities.setdefault(o[0], []).append(StoredOpportunity(o[1], o[2], o[3]))
+        opportunities.setdefault(o[0], []).append(
+            StoredOpportunity(o[1], o[2], o[3], linked.get(o[1], []))
+        )
     themes = [
         StoredTheme(
             id=t[0],
@@ -291,6 +313,43 @@ def get_run(conn: psycopg.Connection, workspace_id: uuid.UUID) -> StoredRun | No
         estimated_cost_usd=run[10],
         created_at=run[11],
         themes=themes,
+    )
+
+
+def opportunity_source(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, opportunity_id: uuid.UUID
+) -> OpportunitySource | None:
+    """A oportunidade, o tema dela e as linhas de amostra do tema (as que o
+    modelo viu), na ordem de importacao (US-064). None se a oportunidade nao e
+    deste workspace, ou sumiu porque os temas foram gerados de novo."""
+    found = conn.execute(
+        "SELECT o.id, o.title, o.hypothesis, t.id, t.name, t.row_count, t.strength,"
+        " t.strength_reason FROM feedback_opportunities o"
+        " JOIN feedback_themes t ON t.id = o.theme_id"
+        " WHERE o.id = %s AND o.workspace_id = %s",
+        (opportunity_id, workspace_id),
+    ).fetchone()
+    if found is None:
+        return None
+    rows = conn.execute(
+        "SELECT i.id, i.original_id, i.row_number, i.text, i.feedback_date, i.source, i.segment"
+        " FROM feedback_theme_items ti"
+        " JOIN feedback_items i ON i.id = ti.item_id"
+        " JOIN feedback_imports m ON m.id = i.import_id"
+        " WHERE ti.theme_id = %s AND ti.is_sample"
+        " ORDER BY m.created_at, m.id, i.row_number LIMIT %s",
+        (found[3], MAX_SAMPLES),
+    ).fetchall()
+    return OpportunitySource(
+        opportunity_id=found[0],
+        title=found[1],
+        hypothesis=found[2],
+        theme_id=found[3],
+        theme_name=found[4],
+        row_count=int(found[5]),
+        strength=found[6],
+        strength_reason=found[7],
+        rows=[FeedbackRow(r[0], r[1], int(r[2]), r[3], r[4], r[5], r[6]) for r in rows],
     )
 
 

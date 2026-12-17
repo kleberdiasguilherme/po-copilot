@@ -138,6 +138,20 @@ def _json_bytes(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
 
 
+class OpportunityLink(BaseModel):
+    """De qual oportunidade de feedback a story saiu (F3-S4, US-064).
+
+    O id liga a story a oportunidade enquanto ela existir; o resto e o retrato
+    que fica quando os temas sao gerados de novo e a oportunidade some."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    opportunity_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=120)
+    theme_id: uuid.UUID
+    theme_name: str = Field(min_length=1, max_length=80)
+
+
 class StoryRecordIn(BaseModel):
     """O corpo do PUT: a story como a tela a mostra, edicoes incluidas."""
 
@@ -151,6 +165,9 @@ class StoryRecordIn(BaseModel):
     # Com `version`, esta gravacao vira uma versao nova (US-058), com a story
     # como veio. Sem ela, so troca a gravada (a API de antes da S4).
     version: VersionIn | None = None
+    # F3-S4: so na story criada a partir de uma oportunidade. Ausente numa
+    # gravacao seguinte (uma edicao), a ligacao gravada continua.
+    opportunity: OpportunityLink | None = None
 
     @field_validator("story")
     @classmethod
@@ -195,11 +212,15 @@ class StoredRecord:
     updated_at: datetime
     # Da mais antiga para a mais nova.
     versions: list[StoredVersion] = field(default_factory=list)
+    # F3-S4: o retrato da oportunidade de origem, e se a ligacao ainda vale
+    # (False depois de os temas serem gerados de novo).
+    opportunity: dict[str, Any] | None = None
+    opportunity_linked: bool = False
 
 
 _COLUMNS = (
     "id, generation_id, prompt_version, input, story, sources, edited_sections,"
-    " created_at, updated_at"
+    " created_at, updated_at, opportunity, opportunity_id"
 )
 
 
@@ -214,6 +235,8 @@ def _record(row: tuple[Any, ...], versions: list[StoredVersion] | None = None) -
         created_at=row[7],
         updated_at=row[8],
         versions=versions or [],
+        opportunity=row[9],
+        opportunity_linked=row[10] is not None,
     )
 
 
@@ -305,13 +328,30 @@ def save_story(
         ).fetchone()
         if row and row[0] >= MAX_STORIES:
             raise StoryLimitError
+    link = record.opportunity
+    opportunity_id: uuid.UUID | None = None
+    if link is not None:
+        # A ligacao so vale para uma oportunidade deste workspace que ainda
+        # existe; senao fica so o retrato (os temas podem ter sido gerados de
+        # novo entre a geracao da story e a gravacao).
+        exists_now = conn.execute(
+            "SELECT 1 FROM feedback_opportunities WHERE id = %s AND workspace_id = %s",
+            (link.opportunity_id, workspace_id),
+        ).fetchone()
+        opportunity_id = link.opportunity_id if exists_now else None
     saved = conn.execute(
         "INSERT INTO stories (id, workspace_id, generation_id, prompt_version, input, story,"
-        " sources, edited_sections) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+        " sources, edited_sections, opportunity_id, opportunity)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " ON CONFLICT (workspace_id, generation_id) DO UPDATE SET"
         " prompt_version = EXCLUDED.prompt_version, input = EXCLUDED.input,"
         " story = EXCLUDED.story, sources = EXCLUDED.sources,"
-        " edited_sections = EXCLUDED.edited_sections, updated_at = now()"
+        " edited_sections = EXCLUDED.edited_sections,"
+        # Uma edicao nao manda a oportunidade de novo: a gravada fica.
+        " opportunity_id = CASE WHEN EXCLUDED.opportunity IS NULL"
+        " THEN stories.opportunity_id ELSE EXCLUDED.opportunity_id END,"
+        " opportunity = coalesce(EXCLUDED.opportunity, stories.opportunity),"
+        " updated_at = now()"
         f" RETURNING {_COLUMNS}",
         (
             uuid.uuid4(),
@@ -322,6 +362,8 @@ def save_story(
             Jsonb(record.story.model_dump()),
             Jsonb(record.sources) if record.sources is not None else None,
             list(record.edited_sections),
+            opportunity_id,
+            Jsonb(link.model_dump(mode="json")) if link is not None else None,
         ),
     ).fetchone()
     assert saved is not None
