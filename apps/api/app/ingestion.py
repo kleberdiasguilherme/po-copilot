@@ -152,7 +152,7 @@ _KIND_NAMES = {
 }
 
 
-def personal_data_warning(found: dict[str, int]) -> str | None:
+def personal_data_warning(found: dict[str, int], subject: str = "This document") -> str | None:
     """O aviso para a tela, com tipos e contagens, nunca os valores."""
     if not found:
         return None
@@ -160,7 +160,7 @@ def personal_data_warning(found: dict[str, int]) -> str | None:
         f"{count} {_KIND_NAMES[kind][0 if count == 1 else 1]}" for kind, count in found.items()
     ]
     return (
-        f"This document seems to contain personal data ({', '.join(parts)}). "
+        f"{subject} seems to contain personal data ({', '.join(parts)}). "
         "It was stored anyway; if this is real data, replace it with a synthetic version."
     )
 
