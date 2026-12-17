@@ -238,15 +238,20 @@ def generate_user_story(
     prompt: Prompt | None = None,
     *,
     mode: GenerationMode = "demo",
+    context_log: str = "",
 ) -> UserStoryGeneration:
-    """Gera uma user story a partir da descricao do problema."""
+    """Gera uma user story a partir da descricao do problema.
+
+    `description` e a mensagem inteira ao modelo: a descricao pura, ou a
+    montada com o contexto e as fontes (story_context.build_user_message).
+    `context_log` so resume o contexto para o log, sem valores."""
     prompt = prompt or load_prompt()
     completion = provider.complete(
         system=prompt.text,
         messages=[{"role": "user", "content": description}],
         output_schema=schema_for(prompt.version),
     )
-    return _finish(completion, prompt, streamed=False, mode=mode)
+    return _finish(completion, prompt, streamed=False, mode=mode, context_log=context_log)
 
 
 def stream_user_story(
@@ -257,6 +262,7 @@ def stream_user_story(
     interval: float = SNAPSHOT_INTERVAL_SECONDS,
     clock: Callable[[], float] = time.monotonic,
     mode: GenerationMode = "demo",
+    context_log: str = "",
 ) -> Iterator[PartialUserStory | CompletedUserStory]:
     """Gera a user story em streaming.
 
@@ -293,11 +299,18 @@ def stream_user_story(
     if final and final != sent:
         yield PartialUserStory(final)
 
-    yield CompletedUserStory(_finish(completion, prompt, streamed=True, mode=mode))
+    yield CompletedUserStory(
+        _finish(completion, prompt, streamed=True, mode=mode, context_log=context_log)
+    )
 
 
 def _finish(
-    completion: Completion, prompt: Prompt, *, streamed: bool, mode: GenerationMode
+    completion: Completion,
+    prompt: Prompt,
+    *,
+    streamed: bool,
+    mode: GenerationMode,
+    context_log: str = "",
 ) -> UserStoryGeneration:
     """Loga os metadados e valida a resposta — igual com e sem streaming.
 
@@ -307,7 +320,7 @@ def _finish(
     generation_id = uuid.uuid4().hex
     logger.info(
         "user_story generated generation_id=%s mode=%s prompt=%s model=%s input_tokens=%d "
-        "output_tokens=%d latency_ms=%d first_token_ms=%s stream=%s",
+        "output_tokens=%d latency_ms=%d first_token_ms=%s stream=%s %s",
         generation_id,
         mode,
         prompt.version,
@@ -317,6 +330,7 @@ def _finish(
         completion.latency_ms,
         completion.first_token_ms,
         streamed,
+        context_log or "context_fields=none language=default sources=none",
     )
 
     # Com recusa ou corte por max_tokens, o JSON pode vir fora do schema ou

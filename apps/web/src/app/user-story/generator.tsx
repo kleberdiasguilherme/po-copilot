@@ -10,6 +10,16 @@ import {
   type RefObject,
 } from "react";
 
+import Link from "next/link";
+
+import {
+  formatSize,
+  parseDocuments,
+  readWorkspace,
+  workspaceHeaders,
+  type DocumentItem,
+  type WorkspaceCredentials,
+} from "../context/workspace";
 import { YOU_ARE_HERE } from "../status";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
@@ -52,6 +62,27 @@ import {
   type SavedGeneration,
 } from "./saved";
 import {
+  EMPTY_OPTIONS,
+  filledCount,
+  keepExisting,
+  LANGUAGE_OPTIONS,
+  NO_SOURCES,
+  OPTION_FIELDS,
+  OPTION_LIMITS,
+  parseStorySources,
+  readOptions,
+  requestBody,
+  sourcesError,
+  sourcesNote,
+  sourcesPayload,
+  toggleDocument,
+  writeOptions,
+  type OutputLanguage,
+  type SourceChoice,
+  type StoryOptions,
+  type StorySource,
+} from "./story-options";
+import {
   DESCRIPTION_MAX,
   DESCRIPTION_MIN,
   type AcceptanceCriterion,
@@ -80,8 +111,21 @@ type State =
 
 type StreamEvent = { event: string; data: unknown };
 
-// O evento `done`. Uma API anterior a US-042 manda so a story.
-type DoneEvent = { story: UserStory; generation_id?: string; prompt_version?: string };
+// O evento `done`. Uma API anterior a US-042 manda so a story; `sources` (F2-S1)
+// e null sem fontes pedidas.
+type DoneEvent = {
+  story: UserStory;
+  generation_id?: string;
+  prompt_version?: string;
+  sources?: unknown;
+};
+
+type DocumentsState =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "ready"; documents: DocumentItem[] }
+  | { kind: "missing" }
+  | { kind: "error" };
 
 // O formato do generation_id da API: uuid4 em hex. So com ele o voto e aceito.
 const GENERATION_ID = /^[0-9a-f]{32}$/;
@@ -106,6 +150,13 @@ export function Generator({ children }: { children?: ReactNode }) {
   const [byok, setByok] = useState<ByokSettings>(EMPTY_BYOK);
   const [byokOpen, setByokOpen] = useState(false);
   const [quota, setQuota] = useState<Quota | null>(null);
+  // Contexto e campos opcionais (US-054). Os campos ficam no localStorage; a
+  // escolha de fontes vale so nesta visita.
+  const [options, setOptions] = useState<StoryOptions>(EMPTY_OPTIONS);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [workspace, setWorkspace] = useState<WorkspaceCredentials | null>(null);
+  const [sourceChoice, setSourceChoice] = useState<SourceChoice>(NO_SOURCES);
+  const [documents, setDocuments] = useState<DocumentsState>({ kind: "idle" });
   const controllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
@@ -128,6 +179,10 @@ export function Generator({ children }: { children?: ReactNode }) {
     const savedKey = readByok(browserSessionStorage(), storage);
     setByok(savedKey);
     if (savedKey.apiKey) setByokOpen(true);
+    const savedOptions = readOptions(storage);
+    setOptions(savedOptions);
+    if (filledCount(savedOptions) > 0) setContextOpen(true);
+    setWorkspace(readWorkspace(storage));
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
@@ -139,6 +194,34 @@ export function Generator({ children }: { children?: ReactNode }) {
   useEffect(() => {
     if (restored) writeByok(browserSessionStorage(), browserStorage(), byok);
   }, [restored, byok]);
+
+  useEffect(() => {
+    if (restored) writeOptions(browserStorage(), options);
+  }, [restored, options]);
+
+  // A lista de documentos so e pedida com o painel aberto: cada pedido acorda o
+  // banco gratuito, e quem nao usa fontes nao precisa disso.
+  useEffect(() => {
+    if (!API_URL || !contextOpen || !workspace || documents.kind !== "idle") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- busca numa API externa
+    setDocuments({ kind: "loading" });
+    fetch(`${API_URL}/api/workspaces/${workspace.id}/documents`, {
+      headers: workspaceHeaders(workspace),
+    })
+      .then(async (response) => {
+        if (response.status === 404) return setDocuments({ kind: "missing" });
+        const parsed = response.ok ? parseDocuments(await response.json()) : null;
+        if (!parsed) return setDocuments({ kind: "error" });
+        setDocuments({ kind: "ready", documents: parsed });
+        setSourceChoice((current) =>
+          keepExisting(
+            current,
+            parsed.map((d) => d.document_id),
+          ),
+        );
+      })
+      .catch(() => setDocuments({ kind: "error" }));
+  }, [contextOpen, workspace, documents.kind]);
 
   async function refreshQuota() {
     if (!API_URL) return;
@@ -208,6 +291,7 @@ export function Generator({ children }: { children?: ReactNode }) {
       createdAt: new Date().toISOString(),
       input,
       story: done.story,
+      sources: parseStorySources(done.sources),
     };
     setResult(saved);
     setHistory((current) => addToHistory(current, saved));
@@ -229,6 +313,15 @@ export function Generator({ children }: { children?: ReactNode }) {
       return;
     }
     const ownKey = usingOwnKey(byok);
+
+    // Fontes ligadas sem documento marcado: avisar no painel, e nao gerar sem
+    // fonte calado.
+    if (sourcesError(sourceChoice)) {
+      setContextOpen(true);
+      return;
+    }
+    const body = requestBody(trimmed, options, workspace, sourceChoice);
+    const withSources = workspace !== null && sourcesPayload(workspace, sourceChoice) !== undefined;
 
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -268,18 +361,30 @@ export function Generator({ children }: { children?: ReactNode }) {
       const response = await fetch(`${API_URL}/api/user-story/stream`, {
         method: "POST",
         // Com a chave do visitante, ela vai so neste cabecalho (ADR-009).
-        headers: { "Content-Type": "application/json", ...byokHeaders(byok) },
-        body: JSON.stringify({ description: trimmed }),
+        // O token do workspace vai so no cabecalho, e so com fontes escolhidas.
+        headers: {
+          "Content-Type": "application/json",
+          ...byokHeaders(byok),
+          ...(withSources && workspace ? workspaceHeaders(workspace) : {}),
+        },
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
       markAwake();
       // 422, 429 e 503 saem antes do stream abrir, como JSON comum.
       if (!response.ok || !response.body) {
-        const body = await response.json().catch(() => null);
-        const demoBlocked = !ownKey && (response.status === 429 || response.status === 503);
+        const errorBody = await response.json().catch(() => null);
+        const workspaceGone = withSources && response.status === 404;
+        if (workspaceGone) setDocuments({ kind: "missing" });
+        // Com fontes, um 503 pode ser o banco ou a Voyage: a propria chave nao
+        // resolveria, entao nao e oferecida.
+        const demoBlocked =
+          !ownKey && (response.status === 429 || (response.status === 503 && !withSources));
         setState({
           kind: "error",
-          message: errorMessage(response.status, body),
+          message: workspaceGone
+            ? "Your workspace was not found — it may have expired after 7 days without use. Turn off the sources, or start a new workspace on the RAG context page."
+            : errorMessage(response.status, errorBody),
           offerKey: demoBlocked,
         });
         if (demoBlocked) offerOwnKey();
@@ -415,6 +520,21 @@ export function Generator({ children }: { children?: ReactNode }) {
             ))}
           </ul>
 
+          {API_URL && (
+            <ContextPanel
+              open={contextOpen}
+              onToggle={setContextOpen}
+              options={options}
+              onOptionsChange={setOptions}
+              workspace={workspace}
+              documents={documents}
+              onRetryDocuments={() => setDocuments({ kind: "idle" })}
+              choice={sourceChoice}
+              onChoiceChange={setSourceChoice}
+              disabled={busy}
+            />
+          )}
+
           <div className="mt-4 flex flex-wrap items-center gap-4">
             <button
               type="submit"
@@ -519,6 +639,263 @@ function ModeIndicator({ byok, quota }: { byok: ByokSettings; quota: Quota | nul
       />
       {modeText(byok, quota)}
     </p>
+  );
+}
+
+/**
+ * Contexto e campos opcionais (US-054): fontes do workspace e os campos que o
+ * PO ja sabe. Recolhido por padrao; campo vazio nao vai para o modelo.
+ */
+function ContextPanel({
+  open,
+  onToggle,
+  options,
+  onOptionsChange,
+  workspace,
+  documents,
+  onRetryDocuments,
+  choice,
+  onChoiceChange,
+  disabled,
+}: {
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  options: StoryOptions;
+  onOptionsChange: (options: StoryOptions) => void;
+  workspace: WorkspaceCredentials | null;
+  documents: DocumentsState;
+  onRetryDocuments: () => void;
+  choice: SourceChoice;
+  onChoiceChange: (choice: SourceChoice) => void;
+  disabled: boolean;
+}) {
+  const baseId = useId();
+  const filled = filledCount(options);
+  const sourcesOn = choice.use && workspace !== null && documents.kind === "ready";
+  const choiceError = sourcesError(choice);
+  const input =
+    "mt-1.5 block w-full rounded-lg border border-black/15 bg-transparent px-3 py-2 text-sm placeholder:text-black/35 focus-visible:border-black/40 focus-visible:outline-none disabled:opacity-60 dark:border-white/20 dark:placeholder:text-white/35 dark:focus-visible:border-white/50";
+  const hint = "text-xs leading-relaxed text-black/55 dark:text-white/55";
+  const link = "underline underline-offset-4 hover:text-black dark:hover:text-white";
+
+  const summaryParts = [
+    filled > 0 ? `${filled} field${filled === 1 ? "" : "s"} filled` : null,
+    sourcesOn ? "documents as sources" : null,
+  ].filter(Boolean);
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+      className="mt-5 rounded-xl border border-black/10 px-4 py-3 dark:border-white/15"
+    >
+      <summary className="cursor-pointer text-sm font-medium text-black/75 dark:text-white/75">
+        Context and optional fields{" "}
+        <span className="font-normal text-black/50 dark:text-white/50">
+          — {summaryParts.length > 0 ? summaryParts.join(" · ") : "sources, persona, platform, language…"}
+        </span>
+      </summary>
+
+      <div className="mt-4 space-y-6">
+        <fieldset disabled={disabled}>
+          <legend className="text-sm font-medium">Sources</legend>
+          {!workspace && (
+            <p className={`mt-1.5 ${hint}`}>
+              No workspace in this browser.{" "}
+              <Link href="/context" className={link}>
+                Add documents on the RAG context page
+              </Link>{" "}
+              to use them as sources for the story.
+            </p>
+          )}
+          {workspace && documents.kind === "loading" && (
+            <p className={`mt-1.5 ${hint}`}>Loading your documents…</p>
+          )}
+          {workspace && documents.kind === "missing" && (
+            <p className={`mt-1.5 ${hint}`}>
+              Your workspace was not found — it may have expired after 7 days without
+              use.{" "}
+              <Link href="/context" className={link}>
+                Start a new one
+              </Link>
+              .
+            </p>
+          )}
+          {workspace && documents.kind === "error" && (
+            <p className={`mt-1.5 ${hint}`}>
+              Could not load your documents.{" "}
+              <button type="button" onClick={onRetryDocuments} className={link}>
+                Try again
+              </button>
+            </p>
+          )}
+          {workspace && documents.kind === "ready" && documents.documents.length === 0 && (
+            <p className={`mt-1.5 ${hint}`}>
+              Your workspace has no documents yet.{" "}
+              <Link href="/context" className={link}>
+                Add one on the RAG context page
+              </Link>
+              .
+            </p>
+          )}
+          {workspace && documents.kind === "ready" && documents.documents.length > 0 && (
+            <div className="mt-2 space-y-2">
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={choice.use}
+                  onChange={(event) => onChoiceChange({ ...choice, use: event.target.checked })}
+                  className="mt-1"
+                />
+                <span>
+                  Use documents from my workspace as sources
+                  <span className={`block ${hint}`}>
+                    The passages closest to your description are sent with it, as data.
+                    Passages not close enough are left out.
+                  </span>
+                </span>
+              </label>
+              {choice.use && (
+                <div className="ml-6 space-y-1.5">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={choice.all}
+                      onChange={(event) =>
+                        onChoiceChange({ ...choice, all: event.target.checked, documentIds: [] })
+                      }
+                    />
+                    All documents ({documents.documents.length})
+                  </label>
+                  {documents.documents.map((doc) => (
+                    <label key={doc.document_id} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={choice.all || choice.documentIds.includes(doc.document_id)}
+                        onChange={() =>
+                          onChoiceChange(
+                            choice.all
+                              ? // Saindo do "todos": ficam todos menos este.
+                                {
+                                  ...choice,
+                                  all: false,
+                                  documentIds: documents.documents
+                                    .map((d) => d.document_id)
+                                    .filter((id) => id !== doc.document_id),
+                                }
+                              : toggleDocument(choice, doc.document_id),
+                          )
+                        }
+                      />
+                      <span className="min-w-0 truncate">{doc.title}</span>
+                      <span className="shrink-0 font-mono text-xs text-black/45 dark:text-white/45">
+                        {formatSize(doc.size_bytes)}
+                      </span>
+                    </label>
+                  ))}
+                  {choiceError && (
+                    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+                      {choiceError}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </fieldset>
+
+        <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
+          <legend className="mb-1 text-sm font-medium">
+            What you already know{" "}
+            <span className="font-normal text-black/50 dark:text-white/50">
+              — empty fields are not sent
+            </span>
+          </legend>
+          {OPTION_FIELDS.map(({ key, label, placeholder, multiline }) => {
+            const id = `${baseId}-${key}`;
+            const common = {
+              id,
+              value: options[key],
+              placeholder,
+              maxLength: OPTION_LIMITS[key],
+              onChange: (event: { target: { value: string } }) =>
+                onOptionsChange({ ...options, [key]: event.target.value }),
+              className: input,
+            };
+            return (
+              <div key={key} className={multiline ? "sm:col-span-2" : undefined}>
+                <label htmlFor={id} className="text-sm">
+                  {label}
+                </label>
+                {multiline ? <textarea rows={2} {...common} /> : <input type="text" {...common} />}
+              </div>
+            );
+          })}
+          <div>
+            <label htmlFor={`${baseId}-language`} className="text-sm">
+              Output language
+            </label>
+            <select
+              id={`${baseId}-language`}
+              value={options.outputLanguage}
+              onChange={(event) =>
+                onOptionsChange({ ...options, outputLanguage: event.target.value as OutputLanguage })
+              }
+              className={`${input} dark:bg-black`}
+            >
+              {LANGUAGE_OPTIONS.map(({ value, label }) => (
+                <option key={value || "default"} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </fieldset>
+        {filled > 0 && (
+          <button
+            type="button"
+            onClick={() => onOptionsChange(EMPTY_OPTIONS)}
+            disabled={disabled}
+            className="rounded-md border border-black/15 px-2.5 py-1 text-xs transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
+          >
+            Clear fields
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** Os trechos que foram ao modelo com a descricao (US-054). */
+function SourcesUsed({ sources }: { sources: StorySource[] | null | undefined }) {
+  const note = sourcesNote(sources);
+  if (!note) return null;
+  return (
+    <div className="mb-6 rounded-lg border border-black/10 px-4 py-3 text-sm dark:border-white/15">
+      <p className="text-black/70 dark:text-white/70">{note}</p>
+      {sources && sources.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-black/55 dark:text-white/55">
+            Show the passages
+          </summary>
+          <ol className="mt-2 space-y-3">
+            {sources.map((source, index) => (
+              <li key={source.chunk_id} className="text-xs leading-relaxed">
+                <p className="font-medium">
+                  [S{index + 1}] {source.document_title}{" "}
+                  <span className="font-normal text-black/45 dark:text-white/45">
+                    · similarity {Math.round(source.similarity * 100)}%
+                  </span>
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-black/65 dark:text-white/65">
+                  {source.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -751,6 +1128,7 @@ function ResultView({
         browser only
       </p>
 
+      <SourcesUsed sources={result.sources} />
       <CopyActions story={result.story} />
       <div className={outOfDate ? "opacity-60" : undefined}>
         <StoryView story={result.story} copyable />

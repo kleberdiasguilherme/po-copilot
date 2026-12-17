@@ -4,6 +4,7 @@
 //
 // Tudo fica no navegador de quem usa. Nada daqui vai para o servidor.
 
+import type { StorySource } from "./story-options";
 import type { UserStory } from "./types";
 
 export const HISTORY_LIMIT = 10;
@@ -20,6 +21,9 @@ export type SavedGeneration = {
   createdAt: string; // ISO 8601
   input: string; // a descricao exatamente como foi enviada (sem espacos nas pontas)
   story: UserStory;
+  // F2-S1: os trechos que foram ao modelo; null/ausente sem fontes pedidas.
+  // Opcional: o historico gravado antes da F2 continua valendo.
+  sources?: StorySource[] | null;
 };
 
 export type Draft = {

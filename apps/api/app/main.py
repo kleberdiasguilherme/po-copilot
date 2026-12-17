@@ -32,6 +32,13 @@ from app.personal_data import detect_personal_data
 from app.providers.anthropic_provider import AnthropicProvider
 from app.providers.anthropic_provider import estimated_cost_usd as model_cost_usd
 from app.rate_limit import RateLimiter, client_ip
+from app.story_context import (
+    Retrieval,
+    SourceSelection,
+    StoryContext,
+    build_user_message,
+    log_summary,
+)
 from app.user_story import (
     CompletedUserStory,
     GenerationMode,
@@ -131,6 +138,30 @@ class UserStoryRequest(BaseModel):
 
     # O teto limita tambem o custo de uma chamada: o texto vai inteiro ao modelo.
     description: str = Field(min_length=10, max_length=4000)
+    # F2-S1 (US-054): os campos opcionais e as fontes. Ausentes ou vazios, o
+    # modelo recebe so a descricao, como antes.
+    context: StoryContext | None = None
+    sources: SourceSelection | None = None
+
+
+class StorySource(BaseModel):
+    """Um trecho que foi ao modelo como fonte da story."""
+
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_title: str
+    position: int
+    text: str
+    similarity: float
+
+
+@dataclass(frozen=True)
+class StoryInput:
+    """A mensagem ao modelo e o que entrou nela."""
+
+    message: str
+    context_log: str
+    sources: list[StorySource]
 
 
 @lru_cache
@@ -450,6 +481,119 @@ def _provider_error(exc: anthropic.APIError, mode: GenerationMode) -> tuple[int,
     return status.HTTP_502_BAD_GATEWAY, PROVIDER_ERROR_DETAIL
 
 
+@lru_cache
+def get_embedder() -> VoyageEmbedder | None:
+    """O cliente da Voyage, um por processo, ou None sem VOYAGE_API_KEY. Os
+    testes trocam por um que fala com uma Voyage falsa."""
+    if not settings.voyage_api_key:
+        return None
+    return VoyageEmbedder(
+        settings.voyage_api_key,
+        settings.voyage_model,
+        batch_max_tokens=settings.voyage_batch_max_tokens,
+    )
+
+
+# Perguntas a um workspace (F1) e buscas de fonte do gerador (F2-S1): as duas
+# gastam um embedding da Voyage por chamada, por isso o mesmo limite.
+ask_rate_limit = RateLimiter(
+    limit=settings.ask_rate_limit_requests,
+    window_seconds=settings.ask_rate_limit_window_seconds,
+)
+
+
+def get_ask_rate_limit() -> RateLimiter:
+    """O limite de perguntas como dependencia, para os testes trocarem."""
+    return ask_rate_limit
+
+
+def get_rag_min_similarity() -> float:
+    """O limiar como dependencia, para os testes trocarem."""
+    return settings.rag_min_similarity
+
+
+SOURCE_SEARCH_RATE_LIMIT_DETAIL = "Too many source searches from this address. Try again later."
+
+
+def _story_input(
+    request: UserStoryRequest,
+    *,
+    ip: str,
+    server_provider: AnthropicProvider | None,
+    user_key: str | None,
+    user_model: str | None,
+    db: Database | None,
+    embedder: VoyageEmbedder | None,
+    search_limit: RateLimiter,
+    threshold: float,
+    workspace_token: str | None,
+) -> StoryInput:
+    """A mensagem ao modelo: a descricao, os campos preenchidos e, com fontes
+    escolhidas, os trechos que passam do limiar (US-054).
+
+    Roda antes dos limites do demo: um workspace errado ou a Voyage fora dao
+    erro sem gastar a vez de ninguem. Sem fontes, nao toca banco nem Voyage.
+    """
+    selection = request.sources
+    retrieval: Retrieval | None = None
+    if selection is not None:
+        # Os erros que nao dependem do banco, antes de abrir conexao: chave do
+        # visitante malformada e demo sem chave no servidor.
+        if _check_byok_headers(user_key, user_model) is None and server_provider is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
+            )
+        if not workspace_token:
+            raise _not_found()
+        if embedder is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
+            )
+        database_ready = get_database(db)
+        search_limit.enforce(ip, SOURCE_SEARCH_RATE_LIMIT_DETAIL)
+        retrieved: list[rag.RetrievedChunk] = []
+        with database_ready.connect(autocommit=True) as conn:
+            with conn.transaction():
+                workspaces.purge_expired(conn)
+                found = workspaces.authenticate(conn, selection.workspace_id, workspace_token)
+            if found is None:
+                raise _not_found()
+            if workspaces.count_chunks(conn, selection.workspace_id) > 0:
+                try:
+                    vector = embedder.embed([request.description], input_type="query").vectors[0]
+                except EmbeddingError as exc:
+                    logger.warning("story source search failed: %s", exc)
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+                    ) from exc
+                retrieved = rag.search_chunks(
+                    conn, selection.workspace_id, vector, document_ids=selection.document_ids
+                )
+        retrieval = Retrieval(
+            passages=rag.passes_threshold(retrieved, threshold),
+            retrieved=len(retrieved),
+            top_similarity=retrieved[0].similarity if retrieved else None,
+        )
+    passages = retrieval.passages if retrieval else []
+    return StoryInput(
+        message=build_user_message(request.description, request.context, passages),
+        context_log=log_summary(request.context, retrieval),
+        sources=[
+            StorySource(
+                chunk_id=p.id,
+                document_id=p.document_id,
+                document_title=p.document_title,
+                position=p.position,
+                text=p.text,
+                similarity=round(p.similarity, 4),
+            )
+            for p in passages
+        ],
+    )
+
+
 @app.post(
     "/api/user-story",
     # As duas: com o v2_1 no ar, um response_model so de UserStory descartaria
@@ -464,17 +608,36 @@ def create_user_story(
     rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
     quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
     byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    db: Database | None = Depends(get_optional_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    search_limit: RateLimiter = Depends(get_ask_rate_limit),  # noqa: B008
+    threshold: float = Depends(get_rag_min_similarity),  # noqa: B008
     x_user_api_key: str | None = Header(default=None),  # noqa: B008
     x_user_model: str | None = Header(default=None),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
 ) -> UserStory:
     """Gera uma user story a partir da descricao de um problema.
 
     Com `X-User-Api-Key`, gera com a chave do visitante ("Traga sua IA",
-    ADR-009), no modelo de `X-User-Model` ou no padrao do BYOK.
+    ADR-009), no modelo de `X-User-Model` ou no padrao do BYOK. Com `context`
+    e `sources` (e `X-Workspace-Token`), usa os campos opcionais e os trechos
+    dos documentos escolhidos (US-054).
 
     Sincrono de proposito: o SDK e sincrono, e o FastAPI roda endpoints `def`
     num pool de threads, sem travar o event loop.
     """
+    story_input = _story_input(
+        request,
+        ip=ip,
+        server_provider=provider,
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        db=db,
+        embedder=embedder,
+        search_limit=search_limit,
+        threshold=threshold,
+        workspace_token=x_workspace_token,
+    )
     generation = _resolve_generation(
         user_key=x_user_api_key,
         user_model=x_user_model,
@@ -487,7 +650,10 @@ def create_user_story(
     )
     try:
         return generate_user_story(
-            request.description, generation.provider, mode=generation.mode
+            story_input.message,
+            generation.provider,
+            mode=generation.mode,
+            context_log=story_input.context_log,
         ).story
     except InvalidUserStoryError as exc:
         # Resposta do modelo fora do schema (ADR-005): erro do upstream, nao do
@@ -513,8 +679,13 @@ def stream_user_story_endpoint(
     rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
     quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
     byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    db: Database | None = Depends(get_optional_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    search_limit: RateLimiter = Depends(get_ask_rate_limit),  # noqa: B008
+    threshold: float = Depends(get_rag_min_similarity),  # noqa: B008
     x_user_api_key: str | None = Header(default=None),  # noqa: B008
     x_user_model: str | None = Header(default=None),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
 ) -> StreamingResponse:
     """A mesma geracao, em Server-Sent Events (ADR-006).
 
@@ -524,8 +695,24 @@ def stream_user_story_endpoint(
     Rate limit, cota diaria, validacao da entrada, da chave do visitante e do
     modelo, e falta de chave no servidor respondem 429/422/503 antes do stream
     abrir: rodam antes de o primeiro byte sair. Dali em diante o status ja e
-    200, e erro so pode viajar como evento.
+    200, e erro so pode viajar como evento. A busca nas fontes (US-054)
+    tambem: workspace errado e Voyage fora respondem antes do stream.
+
+    O `done` traz `sources`: os trechos que foram ao modelo (lista vazia se
+    nenhum passou do limiar), ou null sem fontes escolhidas.
     """
+    story_input = _story_input(
+        request,
+        ip=ip,
+        server_provider=provider,
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        db=db,
+        embedder=embedder,
+        search_limit=search_limit,
+        threshold=threshold,
+        workspace_token=x_workspace_token,
+    )
     generation = _resolve_generation(
         user_key=x_user_api_key,
         user_model=x_user_model,
@@ -537,7 +724,7 @@ def stream_user_story_endpoint(
         byok_limit=byok_limit,
     )
     return StreamingResponse(
-        _user_story_events(request.description, generation),
+        _user_story_events(story_input, generation, sources_requested=request.sources is not None),
         media_type="text/event-stream",
         # Sem isto, um proxy no caminho (o do Render, ADR-007) pode segurar os
         # eventos e entregar tudo de uma vez no fim.
@@ -545,11 +732,18 @@ def stream_user_story_endpoint(
     )
 
 
-def _user_story_events(description: str, generation: Generation) -> Iterator[str]:
+def _user_story_events(
+    story_input: StoryInput, generation: Generation, *, sources_requested: bool = False
+) -> Iterator[str]:
     # Gerador sincrono: o Starlette o consome num pool de threads. Se o cliente
     # desconecta, ele e fechado, e o provider fecha a conexao com a API.
     try:
-        for event in stream_user_story(description, generation.provider, mode=generation.mode):
+        for event in stream_user_story(
+            story_input.message,
+            generation.provider,
+            mode=generation.mode,
+            context_log=story_input.context_log,
+        ):
             if isinstance(event, CompletedUserStory):
                 completed = event.generation
                 yield _sse(
@@ -559,6 +753,11 @@ def _user_story_events(description: str, generation: Generation) -> Iterator[str
                         # O que o voto de feedback (US-042) manda de volta.
                         "generation_id": completed.generation_id,
                         "prompt_version": completed.prompt_version,
+                        "sources": (
+                            [s.model_dump(mode="json") for s in story_input.sources]
+                            if sources_requested
+                            else None
+                        ),
                     },
                 )
             else:
@@ -775,19 +974,6 @@ def delete_workspace_endpoint(
 
 
 # --- Ingestao (US-050) ------------------------------------------------------
-
-
-@lru_cache
-def get_embedder() -> VoyageEmbedder | None:
-    """O cliente da Voyage, um por processo, ou None sem VOYAGE_API_KEY. Os
-    testes trocam por um que fala com uma Voyage falsa."""
-    if not settings.voyage_api_key:
-        return None
-    return VoyageEmbedder(
-        settings.voyage_api_key,
-        settings.voyage_model,
-        batch_max_tokens=settings.voyage_batch_max_tokens,
-    )
 
 
 document_upload_rate_limit = RateLimiter(
@@ -1085,22 +1271,6 @@ class AskResponse(BaseModel):
     mode: GenerationMode | None
     threshold: float
     retrieval: Literal["semantic"] = "semantic"
-
-
-ask_rate_limit = RateLimiter(
-    limit=settings.ask_rate_limit_requests,
-    window_seconds=settings.ask_rate_limit_window_seconds,
-)
-
-
-def get_ask_rate_limit() -> RateLimiter:
-    """O limite de perguntas como dependencia, para os testes trocarem."""
-    return ask_rate_limit
-
-
-def get_rag_min_similarity() -> float:
-    """O limiar como dependencia, para os testes trocarem."""
-    return settings.rag_min_similarity
 
 
 INVALID_ANSWER_DETAIL = (
