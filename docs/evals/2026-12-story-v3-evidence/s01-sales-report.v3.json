@@ -1,0 +1,152 @@
+{
+  "case": "s01-sales-report",
+  "description": "Our sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+  "context": null,
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5099,
+  "output_tokens": 1074,
+  "latency_ms": 5247,
+  "first_token_ms": 793,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001047,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 2,
+    "from_sources": 0,
+    "assumption_claims": 1,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "Sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "description",
+        "quote": "rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers"
+      }
+    },
+    {
+      "claim": "The manual rebuild is repeated every time finance asks, so the effort recurs each month.",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "description",
+        "quote": "every time finance asks for the numbers"
+      }
+    },
+    {
+      "claim": "The manual rebuild takes meaningful time away from managers, which is the cost of the problem.",
+      "kind": "assumption",
+      "citation": null
+    }
+  ],
+  "output": {
+    "title": "Automate the monthly sales report for sales managers",
+    "as_a": "sales manager",
+    "i_want": "the monthly sales report generated automatically from the sales data",
+    "so_that": "I can answer finance's requests for numbers without rebuilding the spreadsheet by hand each time",
+    "problem_and_evidence": [
+      {
+        "claim": "Sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "description",
+          "quote": "rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers"
+        }
+      },
+      {
+        "claim": "The manual rebuild is repeated every time finance asks, so the effort recurs each month.",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "description",
+          "quote": "every time finance asks for the numbers"
+        }
+      },
+      {
+        "claim": "[confirm] The manual rebuild takes meaningful time away from managers, which is the cost of the problem.",
+        "kind": "assumption",
+        "citation": null
+      }
+    ],
+    "assumptions": [
+      "[confirm] The sales data already exists in a system the report can be generated from.",
+      "[confirm] The report content is the same each month and can be produced from a fixed template.",
+      "[confirm] Finance requests the numbers on a monthly cycle.",
+      "[confirm] The output is a spreadsheet, the same format managers use today.",
+      "[confirm] The manual rebuild takes meaningful time away from managers, which is the cost of the problem."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Manager generates the monthly report",
+        "given": [
+          "the sales data for the month is available"
+        ],
+        "when": [
+          "the sales manager requests the monthly report"
+        ],
+        "then": [
+          "the report is produced with the monthly sales figures without manual rebuilding"
+        ]
+      },
+      {
+        "scenario": "Report matches the manual version",
+        "given": [
+          "a monthly report was previously built by hand for the same month"
+        ],
+        "when": [
+          "the automatic report is generated for that month"
+        ],
+        "then": [
+          "the figures in the automatic report match the figures in the manual report"
+        ]
+      },
+      {
+        "scenario": "Report is available for finance",
+        "given": [
+          "the sales manager has generated the monthly report"
+        ],
+        "when": [
+          "the sales manager shares the report with finance"
+        ],
+        "then": [
+          "finance receives the report in the spreadsheet format they use today"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Monthly report can be generated on demand by a sales manager without manual rebuilding",
+      "Generated figures are verified against a manually built report for at least one past month",
+      "Code reviewed and merged",
+      "Basic usage instructions for sales managers are documented"
+    ],
+    "edge_cases": [
+      "Sales data for the month is incomplete or missing",
+      "A month with no sales activity produces an empty or zero report",
+      "Late corrections to sales data after the report was generated"
+    ],
+    "open_questions": [
+      "Which system holds the sales data the report should draw from?",
+      "Exactly which figures and breakdowns does finance need in the monthly report?",
+      "How often does finance ask, and is the report needed on a fixed day each month?"
+    ],
+    "out_of_scope": [
+      "Changing what figures finance requires or how they are calculated",
+      "Building dashboards or real-time sales views",
+      "Changing the sales data entry process"
+    ],
+    "success_metric": {
+      "metric": "Time managers spend rebuilding the monthly report falls from its current level to near zero within [confirm] 2 months of release",
+      "how_to_measure": "Managers' self-reported or logged time spent building the monthly report, compared before and after release",
+      "baseline": null
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "split_suggestion": []
+    }
+  },
+  "language": "en",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}

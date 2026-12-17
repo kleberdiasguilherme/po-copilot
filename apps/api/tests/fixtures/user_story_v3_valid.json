@@ -1,0 +1,62 @@
+{
+  "title": "Let customers reset their own password after a failed login",
+  "as_a": "customer locked out after a failed login",
+  "i_want": "to reset my password myself",
+  "so_that": "I can get back into my account without opening a support ticket",
+  "problem_and_evidence": [
+    {
+      "claim": "Password reset is the biggest single reason for support tickets",
+      "kind": "evidence",
+      "citation": {"source_id": "S1", "quote": "30% of tickets are about password reset"}
+    },
+    {
+      "claim": "Customers open tickets to reset their password",
+      "kind": "evidence",
+      "citation": {"source_id": "description", "quote": "open support tickets to reset their password"}
+    },
+    {
+      "claim": "Most of these tickets are resolved within an hour",
+      "kind": "evidence",
+      "citation": {"source_id": "S1", "quote": "most tickets are resolved within an hour"}
+    },
+    {
+      "claim": "Customers give up and churn while waiting",
+      "kind": "assumption",
+      "citation": null
+    }
+  ],
+  "assumptions": [
+    "[confirm] The reset link is sent by email",
+    "Customers already have an account with an email address"
+  ],
+  "acceptance_criteria": [
+    {
+      "scenario": "Customer resets the password",
+      "given": ["a customer who forgot the password"],
+      "when": ["the customer asks for a reset"],
+      "then": ["the customer can set a new password", "the customer can log in with it"]
+    },
+    {
+      "scenario": "Unknown account",
+      "given": ["an address with no account"],
+      "when": ["a reset is requested for it"],
+      "then": ["the same confirmation message is shown"]
+    },
+    {
+      "scenario": "Expired reset",
+      "given": ["a reset request that expired"],
+      "when": ["the customer uses it"],
+      "then": ["the customer is asked to request a new one"]
+    }
+  ],
+  "definition_of_done": ["Unit and end-to-end tests cover the three scenarios"],
+  "edge_cases": ["Two reset requests in a row"],
+  "open_questions": ["How long should a reset request stay valid?"],
+  "out_of_scope": ["Two-factor authentication"],
+  "success_metric": {
+    "metric": "Password-reset tickets drop from 30% to ≤ [confirm] 10% of all tickets within [confirm] 8 weeks",
+    "how_to_measure": "Share of new support tickets tagged as password reset, per week",
+    "baseline": "30% of tickets (S1)"
+  },
+  "size_warning": {"too_big": false, "reason": "", "split_suggestion": []}
+}

@@ -1,0 +1,207 @@
+{
+  "case": "s07-too-big",
+  "description": "Small shop owners need to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report, all in one place.",
+  "context": null,
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5107,
+  "output_tokens": 1883,
+  "latency_ms": 11412,
+  "first_token_ms": 3559,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001452,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 2,
+    "from_sources": 0,
+    "assumption_claims": 1,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "Small shop owners currently rely on several separate tools for inventory, orders, payments, shipping and reporting",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "description",
+        "quote": "all in one place"
+      }
+    },
+    {
+      "claim": "Small shop owners need to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "description",
+        "quote": "Small shop owners need to manage inventory"
+      }
+    },
+    {
+      "claim": "[confirm] Switching between tools costs the owner time and increases the chance of errors between stock, orders and payments",
+      "kind": "assumption",
+      "citation": null
+    }
+  ],
+  "output": {
+    "title": "Single dashboard for small shop owners to manage inventory, orders, card payments, shipping labels and monthly profit reports",
+    "as_a": "small shop owner",
+    "i_want": "to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report in one place",
+    "so_that": "I do not have to juggle several separate tools to run my shop",
+    "problem_and_evidence": [
+      {
+        "claim": "Small shop owners currently rely on several separate tools for inventory, orders, payments, shipping and reporting",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "description",
+          "quote": "all in one place"
+        }
+      },
+      {
+        "claim": "Small shop owners need to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "description",
+          "quote": "Small shop owners need to manage inventory"
+        }
+      },
+      {
+        "claim": "[confirm] Switching between tools costs the owner time and increases the chance of errors between stock, orders and payments",
+        "kind": "assumption",
+        "citation": null
+      }
+    ],
+    "assumptions": [
+      "[confirm] The shop sells physical goods that need inventory tracking and shipping",
+      "[confirm] Owners currently use separate tools for each of these tasks",
+      "[confirm] Card payments are processed through a third-party payment provider",
+      "[confirm] Shipping labels are generated through a carrier integration",
+      "[confirm] Profit is calculated from sales revenue minus cost of goods and fees",
+      "[confirm] Shop owners manage the shop alone or with very few staff, each with the same access",
+      "[confirm] Online orders come from the shop's own online storefront",
+      "[confirm] Switching between tools costs the owner time and increases the chance of errors between stock, orders and payments"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Owner views all core shop functions from one dashboard",
+        "given": [
+          "the owner is logged in to the dashboard"
+        ],
+        "when": [
+          "the owner opens the dashboard"
+        ],
+        "then": [
+          "the inventory, orders, payments, shipping and monthly profit report sections are all reachable from it"
+        ]
+      },
+      {
+        "scenario": "Owner takes an online order and accepts a card payment",
+        "given": [
+          "a customer has placed an online order for a product in stock"
+        ],
+        "when": [
+          "the customer pays by card"
+        ],
+        "then": [
+          "the payment is recorded against the order",
+          "the order appears in the owner's order list",
+          "the stock level for the product is reduced"
+        ]
+      },
+      {
+        "scenario": "Owner prints a shipping label for an order",
+        "given": [
+          "an order has been paid and is awaiting shipment"
+        ],
+        "when": [
+          "the owner chooses to print a shipping label for the order"
+        ],
+        "then": [
+          "a shipping label for that order is produced",
+          "the order status changes to shipped"
+        ]
+      },
+      {
+        "scenario": "Owner sees the monthly profit report",
+        "given": [
+          "the shop has recorded sales and costs for the month"
+        ],
+        "when": [
+          "the owner opens the monthly profit report for that month"
+        ],
+        "then": [
+          "the report shows revenue, costs and profit for the month"
+        ]
+      },
+      {
+        "scenario": "Owner tries to sell more stock than is available",
+        "given": [
+          "a product has zero units in stock"
+        ],
+        "when": [
+          "a customer tries to order that product"
+        ],
+        "then": [
+          "the order is not accepted",
+          "the owner can see the product is out of stock"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Each of the five functions is reachable from the single dashboard",
+      "Automated tests cover the order, payment, shipping label and profit report flows",
+      "Stock levels update correctly after each paid order",
+      "Owner documentation explains how to use each function from the dashboard",
+      "Code has been reviewed and merged to the main branch"
+    ],
+    "edge_cases": [
+      "Card payment fails after the order is placed",
+      "Shipping label is requested for an order that is cancelled or refunded",
+      "Stock runs out between the moment a customer adds an item to the cart and the moment they pay",
+      "A refund is issued after the monthly profit report has already been shown",
+      "Monthly report is requested for a month with no sales",
+      "Two orders for the last unit of a product are placed at the same time"
+    ],
+    "open_questions": [
+      "Which payment provider should be used, and does the shop already have an account with one?",
+      "Which shipping carriers must be supported for label printing?",
+      "How is cost of goods entered: per product by the owner, or imported from another system?",
+      "Should the profit report include payment processing fees and shipping costs?",
+      "Is the online storefront already built, or is it part of this story?"
+    ],
+    "out_of_scope": [
+      "Building the online storefront itself",
+      "Multi-user roles and permissions for staff",
+      "Supplier purchase orders and automatic restocking",
+      "Tax calculation and tax filing",
+      "Integration with accounting software"
+    ],
+    "success_metric": {
+      "metric": "Owners complete an order from payment to shipping label inside the dashboard, without opening another tool, in at least [confirm] 80% of orders within [confirm] 3 months of launch",
+      "how_to_measure": "Count of orders where payment, shipping label and status update all happen inside the dashboard, divided by total orders, tracked weekly",
+      "baseline": null
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles five independent capabilities (inventory, online orders, card payments, shipping labels and profit reporting), each of which would need its own integrations and sprint of work.",
+      "split_suggestion": [
+        {
+          "title": "Track inventory and stock levels per product",
+          "reason": "Inventory stands alone and is needed by orders, so it can be delivered first.",
+          "description": "Small shop owners need to see and update how many units of each product they have in stock, so they know what they can sell."
+        },
+        {
+          "title": "Take online orders and accept card payments",
+          "reason": "Order capture and payment acceptance form one checkout flow that delivers value on its own.",
+          "description": "Small shop owners need customers to place online orders and pay by card, with each paid order recorded in one place."
+        },
+        {
+          "title": "Print shipping labels and see a monthly profit report",
+          "reason": "Shipping and reporting both work on existing orders and can be delivered after orders exist.",
+          "description": "Small shop owners need to print a shipping label for each paid order and see a monthly report of revenue, costs and profit."
+        }
+      ]
+    }
+  },
+  "language": "en",
+  "mentions_friday_or_approved": false,
+  "too_big": true,
+  "splits": 3
+}

@@ -4,6 +4,7 @@
 // So recebe UserStory, nunca PartialUserStory: copiar o parcial entregaria uma
 // story que ainda pode falhar na validacao (ADR-006).
 
+import { claimMarkdown } from "./evidence.ts";
 import type { AcceptanceCriterion, UserStory } from "./types";
 
 /**
@@ -25,6 +26,7 @@ export function toMarkdown(story: UserStory): string {
 
 /** As partes da story que a tela deixa copiar uma a uma (US-041). */
 export type StorySection =
+  | "problem_and_evidence"
   | "assumptions"
   | "acceptance_criteria"
   | "definition_of_done"
@@ -34,6 +36,7 @@ export type StorySection =
   | "success_metric";
 
 export const SECTION_TITLES: Record<StorySection, string> = {
+  problem_and_evidence: "Problem and evidence",
   assumptions: "Assumptions to confirm",
   acceptance_criteria: "Acceptance criteria",
   definition_of_done: "Definition of done",
@@ -43,9 +46,11 @@ export const SECTION_TITLES: Record<StorySection, string> = {
   success_metric: "Success metric",
 };
 
-// A ordem da tela e do Markdown. As premissas vem antes dos criterios: e o
-// que precisa de confirmacao antes de qualquer criterio valer (ADR-008).
+// A ordem da tela e do Markdown. O problema com evidencia (v3) abre; as
+// premissas vem antes dos criterios: e o que precisa de confirmacao antes de
+// qualquer criterio valer (ADR-008).
 export const SECTION_ORDER: StorySection[] = [
+  "problem_and_evidence",
   "assumptions",
   "acceptance_criteria",
   "definition_of_done",
@@ -75,11 +80,17 @@ function sectionBody(story: UserStory, section: StorySection): string {
       return story.acceptance_criteria.length > 0
         ? gherkinBlock(story.acceptance_criteria)
         : "";
-    case "success_metric":
+    case "success_metric": {
+      const baseline = story.success_metric.baseline?.trim();
       return (
         `- **Metric:** ${oneLine(story.success_metric.metric)}\n` +
-        `- **How to measure:** ${oneLine(story.success_metric.how_to_measure)}`
+        `- **How to measure:** ${oneLine(story.success_metric.how_to_measure)}` +
+        (baseline ? `\n- **Baseline:** ${oneLine(baseline)}` : "")
       );
+    }
+    case "problem_and_evidence":
+      // Stories salvas antes do v3 nao tem a secao.
+      return (story.problem_and_evidence ?? []).map((claim) => claimMarkdown(claim)).join("\n");
     default:
       return bulletList(story[section]);
   }
@@ -95,6 +106,16 @@ export function toJson(story: UserStory): string {
     as_a: story.as_a,
     i_want: story.i_want,
     so_that: story.so_that,
+    // v3: so quando a story tem (as salvas antes dele nao tem).
+    ...(story.problem_and_evidence && {
+      problem_and_evidence: story.problem_and_evidence.map((claim) => ({
+        claim: claim.claim,
+        kind: claim.kind,
+        citation: claim.citation
+          ? { source_id: claim.citation.source_id, quote: claim.citation.quote }
+          : null,
+      })),
+    }),
     assumptions: story.assumptions,
     acceptance_criteria: story.acceptance_criteria.map((criterion) => ({
       scenario: criterion.scenario,
@@ -109,10 +130,20 @@ export function toJson(story: UserStory): string {
     success_metric: {
       metric: story.success_metric.metric,
       how_to_measure: story.success_metric.how_to_measure,
+      ...(story.success_metric.baseline !== undefined
+        ? { baseline: story.success_metric.baseline }
+        : {}),
     },
     size_warning: {
       too_big: story.size_warning.too_big,
       reason: story.size_warning.reason,
+      ...(story.size_warning.split_suggestion && {
+        split_suggestion: story.size_warning.split_suggestion.map((split) => ({
+          title: split.title,
+          reason: split.reason,
+          description: split.description,
+        })),
+      }),
     },
   };
   return JSON.stringify(clean, null, 2) + "\n";

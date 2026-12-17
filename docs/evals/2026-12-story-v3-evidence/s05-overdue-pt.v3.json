@@ -1,0 +1,141 @@
+{
+  "case": "s05-overdue-pt",
+  "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.",
+  "context": null,
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5100,
+  "output_tokens": 1396,
+  "latency_ms": 7716,
+  "first_token_ms": 2051,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001208,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 1,
+    "from_sources": 0,
+    "assumption_claims": 1,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "Vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "description",
+        "quote": "não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido"
+      }
+    },
+    {
+      "claim": "[confirm] Pedidos são feitos a clientes que já estão inadimplentes, gerando perdas ou retrabalho para a empresa",
+      "kind": "assumption",
+      "citation": null
+    }
+  ],
+  "output": {
+    "title": "Mostrar situação de pagamento do cliente antes de fechar novo pedido",
+    "as_a": "vendedor",
+    "i_want": "ver se o cliente tem pagamento atrasado antes de fechar um novo pedido",
+    "so_that": "eu não feche vendas com clientes inadimplentes sem perceber",
+    "problem_and_evidence": [
+      {
+        "claim": "Vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "description",
+          "quote": "não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido"
+        }
+      },
+      {
+        "claim": "[confirm] Pedidos são feitos a clientes que já estão inadimplentes, gerando perdas ou retrabalho para a empresa",
+        "kind": "assumption",
+        "citation": null
+      }
+    ],
+    "assumptions": [
+      "[confirm] Existe uma fonte de dados de contas a receber ou títulos em aberto que indica atraso de pagamento por cliente",
+      "[confirm] Os vendedores fecham pedidos por um sistema ou canal em que a consulta pode ser exibida",
+      "[confirm] Há uma regra definida do que conta como pagamento atrasado (número de dias de atraso ou valor mínimo)",
+      "[confirm] Pedidos são feitos a clientes que já estão inadimplentes, gerando perdas ou retrabalho para a empresa"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Vendedor consulta cliente com pagamento atrasado",
+        "given": [
+          "o vendedor está preparando um novo pedido",
+          "o cliente selecionado possui pelo menos um pagamento em atraso"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "o sistema exibe um aviso de pagamento atrasado antes de confirmar o pedido",
+          "o aviso informa a quantidade de títulos em atraso e o valor total"
+        ]
+      },
+      {
+        "scenario": "Vendedor consulta cliente sem pagamentos em atraso",
+        "given": [
+          "o vendedor está preparando um novo pedido",
+          "o cliente selecionado não possui pagamentos em atraso"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "o sistema não exibe aviso de atraso",
+          "o pedido pode ser confirmado normalmente"
+        ]
+      },
+      {
+        "scenario": "Vendedor decide prosseguir com cliente em atraso",
+        "given": [
+          "o sistema exibiu aviso de pagamento atrasado para o cliente"
+        ],
+        "when": [
+          "o vendedor tenta confirmar o pedido"
+        ],
+        "then": [
+          "o sistema exige uma confirmação explícita antes de registrar o pedido",
+          "o pedido é registrado somente após essa confirmação"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Aviso de atraso exibido no fluxo de criação de pedido",
+      "Testes automatizados cobrindo cliente com e sem atraso",
+      "Revisão de código e validação pelo PO",
+      "Regra de atraso documentada e aprovada pelo financeiro"
+    ],
+    "edge_cases": [
+      "Cliente com atraso de apenas um dia versus atraso de muitos dias",
+      "Cliente com títulos em atraso já quitados no mesmo momento da consulta",
+      "Falha ao consultar a fonte de dados financeira durante o pedido",
+      "Cliente novo sem histórico de pagamento"
+    ],
+    "open_questions": [
+      "Qual o critério de atraso: quantos dias, e a partir de qual valor?",
+      "Quem pode prosseguir com um pedido para cliente em atraso: qualquer vendedor ou apenas gestor?",
+      "Os dados de inadimplência já existem em algum sistema acessível ao time de vendas?"
+    ],
+    "out_of_scope": [
+      "Bloqueio automático de pedidos para clientes inadimplentes",
+      "Cobrança ou negociação de dívidas",
+      "Gestão de limite de crédito"
+    ],
+    "success_metric": {
+      "metric": "Número de pedidos fechados para clientes com pagamento em atraso cai de linha de base para ≤ [confirm] 5% dos pedidos em até [confirm] 3 meses",
+      "how_to_measure": "Contagem mensal de pedidos confirmados para clientes com títulos em atraso no momento da venda, comparada ao mesmo período anterior",
+      "baseline": null
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "split_suggestion": []
+    }
+  },
+  "language": "pt",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}

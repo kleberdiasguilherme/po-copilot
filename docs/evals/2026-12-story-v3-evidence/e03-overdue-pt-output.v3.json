@@ -1,0 +1,186 @@
+{
+  "case": "e03-overdue-pt-output",
+  "description": "Sales reps close new orders for customers who are already behind on their payments.",
+  "context": {
+    "output_language": "pt-BR"
+  },
+  "retrieval": [
+    {
+      "document": "billing-ops-notes.md",
+      "similarity": 0.564,
+      "sent": true
+    }
+  ],
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5460,
+  "output_tokens": 1662,
+  "latency_ms": 7747,
+  "first_token_ms": 1533,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001377,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 4,
+    "from_sources": 4,
+    "assumption_claims": 0,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "No último trimestre, 64 pedidos novos foram fechados para clientes que já estavam com pagamento atrasado.",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "64 pedidos novos foram fechados para clientes que já estavam com pagamento atrasado"
+      }
+    },
+    {
+      "claim": "Em 22 desses casos a mercadoria foi entregue e a fatura nova também atrasou.",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "Em 22 desses casos a mercadoria foi entregue e a fatura nova também atrasou"
+      }
+    },
+    {
+      "claim": "O vendedor só descobre o atraso quando o financeiro bloqueia o faturamento, em média 2 dias depois de fechar o pedido.",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "em média 2 dias depois de fechar o pedido"
+      }
+    },
+    {
+      "claim": "A lista de clientes em atraso chega ao vendedor por planilha, uma vez por semana, o que deixa a informação desatualizada.",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "A lista de clientes em atraso é enviada por planilha uma vez por semana"
+      }
+    }
+  ],
+  "output": {
+    "title": "Alertar o vendedor sobre clientes com pagamento atrasado antes de fechar o pedido",
+    "as_a": "vendedor",
+    "i_want": "ver, no momento em que vou fechar um pedido, se o cliente está com pagamento atrasado",
+    "so_that": "eu não feche pedidos para clientes inadimplentes e evite entregas e faturas que não serão pagas",
+    "problem_and_evidence": [
+      {
+        "claim": "No último trimestre, 64 pedidos novos foram fechados para clientes que já estavam com pagamento atrasado.",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "64 pedidos novos foram fechados para clientes que já estavam com pagamento atrasado"
+        }
+      },
+      {
+        "claim": "Em 22 desses casos a mercadoria foi entregue e a fatura nova também atrasou.",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "Em 22 desses casos a mercadoria foi entregue e a fatura nova também atrasou"
+        }
+      },
+      {
+        "claim": "O vendedor só descobre o atraso quando o financeiro bloqueia o faturamento, em média 2 dias depois de fechar o pedido.",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "em média 2 dias depois de fechar o pedido"
+        }
+      },
+      {
+        "claim": "A lista de clientes em atraso chega ao vendedor por planilha, uma vez por semana, o que deixa a informação desatualizada.",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "A lista de clientes em atraso é enviada por planilha uma vez por semana"
+        }
+      }
+    ],
+    "assumptions": [
+      "[confirm] O vendedor tem acesso ao sistema de pedidos onde o status de pagamento do cliente pode ser exibido.",
+      "[confirm] O status de atraso é mantido pelo financeiro e está disponível em tempo quase real para consulta.",
+      "[confirm] Pedidos para clientes em atraso podem ser bloqueados ou exigir aprovação, não apenas sinalizados."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Vendedor vê alerta ao abrir pedido de cliente em atraso",
+        "given": [
+          "o vendedor está criando um pedido novo",
+          "o cliente selecionado está com pagamento atrasado"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "o sistema exibe um alerta de pagamento atrasado antes da confirmação do pedido"
+        ]
+      },
+      {
+        "scenario": "Vendedor vê situação de cliente em dia sem alerta",
+        "given": [
+          "o vendedor está criando um pedido novo",
+          "o cliente selecionado não está com pagamento atrasado"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "nenhum alerta de atraso é exibido"
+        ]
+      },
+      {
+        "scenario": "Informação de atraso é atualizada",
+        "given": [
+          "um cliente passa a ter pagamento atrasado"
+        ],
+        "when": [
+          "o vendedor consulta esse cliente em um novo pedido"
+        ],
+        "then": [
+          "o alerta de atraso já aparece, sem depender da lista semanal em planilha"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Alerta de atraso implementado na criação de pedidos",
+      "Regra de exibição validada com o time de financeiro",
+      "Testes automatizados cobrindo cliente em atraso e cliente em dia",
+      "Revisão de código concluída"
+    ],
+    "edge_cases": [
+      "Cliente com atraso parcial (apenas uma fatura vencida)",
+      "Cliente que regularizou o pagamento minutos antes de o pedido ser fechado",
+      "Dados de atraso indisponíveis no momento da consulta",
+      "Vendedor tenta confirmar pedido de cliente em atraso mesmo após o alerta"
+    ],
+    "open_questions": [
+      "Quais critérios definem um cliente como 'em atraso' (número de dias, valor mínimo)?",
+      "O alerta apenas informa ou deve bloquear a confirmação do pedido?",
+      "Pedidos de clientes em atraso podem ser aprovados por um gestor? Quem aprova?",
+      "Com que frequência o financeiro atualiza a informação de atraso?"
+    ],
+    "out_of_scope": [
+      "Cobrança automática ou envio de lembretes ao cliente",
+      "Mudança no processo de bloqueio de faturamento do financeiro",
+      "Análise de risco de crédito para novos clientes",
+      "Substituição da lista semanal enviada ao financeiro"
+    ],
+    "success_metric": {
+      "metric": "Pedidos fechados para clientes já em atraso caem de 64 por trimestre para no máximo [confirm] 10 por trimestre em até [confirm] 3 meses",
+      "how_to_measure": "Contagem trimestral de pedidos novos cujo cliente já estava em atraso no momento do fechamento, comparada com o trimestre anterior",
+      "baseline": "64 pedidos por trimestre (fonte S1)"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "split_suggestion": []
+    }
+  },
+  "language": "pt",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}
