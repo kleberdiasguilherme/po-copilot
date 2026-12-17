@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 from app.db import Database
 from tests import test_backlog_api as base
-from tests.test_backlog_ai import GOOD, SUGGESTION, completion, rationale_payload
+from tests.test_backlog_ai import GOOD as GOOD_WITH_THEME
+from tests.test_backlog_ai import SUGGESTION, completion, rationale_payload
 from tests.test_backlog_api import add, url
 from tests.test_feedback_themes_api import create
 from tests.test_opportunity_story_api import Env
@@ -56,6 +57,24 @@ def three_items(client: TestClient, workspace_id: str, token: dict[str, str]) ->
 
 
 PLAIN = {"model": "rice", "risk_penalty": False, "dependencies_block": False}
+
+# Aqui os itens nao tem oportunidade ligada: o "theme with 42 rows" do texto
+# dos testes sem banco nao esta na tabela, e a conferencia o recusaria.
+GOOD = dict(
+    GOOD_WITH_THEME,
+    R1="#1: Reach 800, Impact 2, Confidence 80% and Effort 2 give the top score, 640.",
+)
+
+
+def test_a_number_from_evidence_that_is_not_linked_is_refused(client: TestClient, env: Env) -> None:
+    workspace_id, token = create(client)
+    three_items(client, workspace_id, token)
+    env.provider.complete.side_effect = None
+    env.provider.complete.return_value = completion(rationale_payload(GOOD_WITH_THEME))
+    body = client.post(url(workspace_id, "/ranking/rationale"), json=PLAIN, headers=token).json()
+    first = body["rows"][0]["rationale"]
+    assert first["verified"] is False
+    assert "cited 42, which is not in the table" in first["problems"]
 
 
 def test_ranking_is_computed_in_code_without_a_model_call(client: TestClient, env: Env) -> None:
