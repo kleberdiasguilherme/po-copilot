@@ -107,6 +107,15 @@ class Settings(BaseSettings):
     # max_tokens do provider, o pior caso no Haiku e ~US$0,04/dia.
     daily_generation_quota: int = 20
 
+    # Temas de feedback no demo (F3-S3, ADR-012): uma geracao faz ate 12
+    # chamadas pequenas ao modelo (~US$0,004 no Haiku; pior caso ~US$0,007),
+    # por isso um limite proprio, separado do gerador de story: 2 por IP por
+    # hora e 5 por dia somando todos os visitantes (pior caso ~US$0,035/dia).
+    # Com a chave do visitante vale o limite do BYOK.
+    theme_rate_limit_requests: int = 2
+    theme_rate_limit_window_seconds: int = 3600
+    daily_theme_quota: int = 5
+
     # Origens liberadas no CORS, separadas por virgula. Em producao recebe a
     # URL da Vercel. E uma string, e nao uma lista, porque o painel do Render
     # so aceita texto — uma lista JSON teria de ser digitada com aspas.

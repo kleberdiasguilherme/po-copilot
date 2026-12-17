@@ -24,6 +24,9 @@ venv/
 .ruff_cache/
 .mypy_cache/
 
+# Vetores de calibracao (scripts/feedback_theme_eval.py --embed)
+evals/fixtures/**/.cache/
+
 # Testes e cobertura
 coverage/
 .coverage
