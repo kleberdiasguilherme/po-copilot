@@ -1,0 +1,993 @@
+{
+  "found": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7",
+    "T8"
+  ],
+  "found_count": 8,
+  "themes": [
+    {
+      "position": 1,
+      "rows": 44,
+      "unique": 40,
+      "majority": "T1",
+      "purity": 0.977,
+      "recall": 0.782,
+      "matched": true,
+      "labels": {
+        "T1": 43,
+        "T5": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 28,
+        "previous": 16,
+        "direction": "rising"
+      },
+      "strength": "strong",
+      "name": "Slow dashboard loading",
+      "summary": "Customers report that the dashboard and reports pages take a very long time to load, sometimes close to a minute, and say it has gotten worse since a recent update.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 19,
+        "mid-market": 16,
+        "enterprise": 9
+      },
+      "sources": {
+        "ticket": 22,
+        "nps": 14,
+        "review": 8
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "44 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0245",
+          "quote": "Dashboard is painfully slow since the last update.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0164",
+          "quote": "The dashboard takes almost a minute to load every morning.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0177",
+          "quote": "Our managers complain the dashboard is too slow to present in meetings.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Speed up dashboard load time",
+          "hypothesis": "If we optimize dashboard and chart loading, then users will reach their data faster and complaints about slowness will drop, because many samples describe minute-long or 30-second loads and charts loading one by one."
+        },
+        {
+          "title": "Investigate regression since last update",
+          "hypothesis": "If we identify and roll back the performance change introduced in the last update, then dashboard load times will return to previous levels, because several customers link the slowdown to that update."
+        }
+      ],
+      "samples": [
+        "FB-0245",
+        "FB-0164",
+        "FB-0100",
+        "FB-0137",
+        "FB-0026",
+        "FB-0142",
+        "FB-0177",
+        "FB-0219",
+        "FB-0197",
+        "FB-0206",
+        "FB-0288",
+        "FB-0070"
+      ],
+      "input_tokens": 2409,
+      "output_tokens": 362,
+      "latency_ms": 3715,
+      "estimated_cost_usd": 0.000422
+    },
+    {
+      "position": 2,
+      "rows": 42,
+      "unique": 39,
+      "majority": "T2",
+      "purity": 1.0,
+      "recall": 0.913,
+      "matched": true,
+      "labels": {
+        "T2": 42
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 20,
+        "previous": 22,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "Billing and invoice discrepancies",
+      "summary": "Customers report incorrect or unexpected charges, including duplicate billing, charges for removed seats, currency errors, unauthorized plan charges, and invoices that do not clearly explain what is billed.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 22,
+        "mid-market": 15,
+        "enterprise": 5
+      },
+      "sources": {
+        "ticket": 30,
+        "review": 7,
+        "nps": 5
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "42 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0138",
+          "quote": "Fui cobrado duas vezes na mesma fatura.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0107",
+          "quote": "My card was billed for seats we removed last month.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0050",
+          "quote": "The checkout charged us in dollars instead of reais.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Clearer invoice line items",
+          "hypothesis": "If we itemize invoices by user, seat, tax and proration, then fewer customers will question their charges, because samples say invoices do not show which users are paid for and prorated charges make no sense."
+        },
+        {
+          "title": "Pre-charge notifications for renewals and trials",
+          "hypothesis": "If we send a reminder before trial ends and before annual plan renewals, then unexpected charge complaints will drop, because customers were charged without a reminder or without authorizing the annual plan."
+        }
+      ],
+      "samples": [
+        "FB-0084",
+        "FB-0138",
+        "FB-0292",
+        "FB-0270",
+        "FB-0222",
+        "FB-0186",
+        "FB-0107",
+        "FB-0050",
+        "FB-0295",
+        "FB-0034",
+        "FB-0025",
+        "FB-0264"
+      ],
+      "input_tokens": 2364,
+      "output_tokens": 389,
+      "latency_ms": 3708,
+      "estimated_cost_usd": 0.000431
+    },
+    {
+      "position": 3,
+      "rows": 38,
+      "unique": 36,
+      "majority": "T3",
+      "purity": 0.947,
+      "recall": 0.947,
+      "matched": true,
+      "labels": {
+        "T3": 36,
+        "T7": 2
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 18,
+        "previous": 20,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "Mobile app crashes and sync failures",
+      "summary": "Customers report the mobile app crashing on opening, rotation, notifications or after updates, and failing to sync data with the web version or integrations.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 17,
+        "mid-market": 12,
+        "enterprise": 9
+      },
+      "sources": {
+        "review": 27,
+        "ticket": 7,
+        "nps": 4
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "38 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0043",
+          "quote": "Mobile app is unusable, it crashes several times a day.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0085",
+          "quote": "The phone app crashes whenever I rotate the screen.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0188",
+          "quote": "O app no celular não sincroniza com a versão web.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Fix mobile crash on launch",
+          "hypothesis": "If we prioritise fixing the mobile app crashes on open and after updates, then crash-related complaints and one-star reviews will drop, because many samples describe the app closing or failing to open."
+        },
+        {
+          "title": "Improve mobile sync reliability",
+          "hypothesis": "If we make the mobile app sync reliably with the web version and integrations, then users will stop needing to reinstall to see current data, because samples report stale data and nothing syncing."
+        }
+      ],
+      "samples": [
+        "FB-0085",
+        "FB-0014",
+        "FB-0089",
+        "FB-0097",
+        "FB-0043",
+        "FB-0064",
+        "FB-0188",
+        "FB-0254",
+        "FB-0296",
+        "FB-0148",
+        "FB-0180",
+        "FB-0076"
+      ],
+      "input_tokens": 2371,
+      "output_tokens": 365,
+      "latency_ms": 3799,
+      "estimated_cost_usd": 0.00042
+    },
+    {
+      "position": 4,
+      "rows": 30,
+      "unique": 28,
+      "majority": "T4",
+      "purity": 0.9,
+      "recall": 0.871,
+      "matched": true,
+      "labels": {
+        "T4": 27,
+        "T6": 3
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 15,
+        "previous": 15,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "CSV export data problems",
+      "summary": "Customers report that CSV and Excel exports lose or corrupt data, including custom fields, dates, accents, filters, time tracking columns and row limits.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "mid-market": 16,
+        "smb": 8,
+        "enterprise": 6
+      },
+      "sources": {
+        "ticket": 14,
+        "review": 11,
+        "nps": 5
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "30 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0150",
+          "quote": "A exportação em CSV não traz os campos personalizados.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0279",
+          "quote": "CSV export has the wrong encoding for Excel on Windows.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0096",
+          "quote": "Excel splits the columns.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Fix CSV encoding and delimiters",
+          "hypothesis": "If we make CSV exports open cleanly in Excel with correct encoding and quoted fields, then fewer customers will report broken columns and accents, because several samples describe Excel splitting columns and broken accents."
+        },
+        {
+          "title": "Export all fields and applied filters",
+          "hypothesis": "If we include custom and time tracking fields and respect applied filters in exports, then customers will get complete data from one export, because samples report missing custom fields, time tracking columns and ignored filters."
+        }
+      ],
+      "samples": [
+        "FB-0150",
+        "FB-0211",
+        "FB-0279",
+        "FB-0152",
+        "FB-0087",
+        "FB-0007",
+        "FB-0112",
+        "FB-0173",
+        "FB-0028",
+        "FB-0096",
+        "FB-0199",
+        "FB-0271"
+      ],
+      "input_tokens": 2374,
+      "output_tokens": 384,
+      "latency_ms": 3861,
+      "estimated_cost_usd": 0.000429
+    },
+    {
+      "position": 5,
+      "rows": 22,
+      "unique": 21,
+      "majority": "T5",
+      "purity": 0.955,
+      "recall": 0.84,
+      "matched": true,
+      "labels": {
+        "T5": 21,
+        "other": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 12,
+        "previous": 10,
+        "direction": "stable"
+      },
+      "strength": "weak",
+      "name": "Mixed SSO and 2FA login issues",
+      "summary": "Enterprise customers report recurring login problems with SSO for new users and 2FA codes or backup codes being rejected, alongside requests for a guest role and SSO on their current plan.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "enterprise": 15,
+        "mid-market": 5,
+        "smb": 2
+      },
+      "sources": {
+        "ticket": 16,
+        "nps": 4,
+        "review": 2
+      },
+      "evidence": {
+        "strength": "weak",
+        "reason": "22 rows, 3 sources; mixed rows, no single theme"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0111",
+          "quote": "SSO login loops back to the login page.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0129",
+          "quote": "Backup codes for 2FA are not accepted.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0220",
+          "quote": "New hires cannot join because SSO assigns the wrong role.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0215",
+        "FB-0190",
+        "FB-0221",
+        "FB-0111",
+        "FB-0129",
+        "FB-0220",
+        "FB-0224",
+        "FB-0212",
+        "FB-0002",
+        "FB-0058",
+        "FB-0078",
+        "FB-0082"
+      ],
+      "input_tokens": 2362,
+      "output_tokens": 219,
+      "latency_ms": 1720,
+      "estimated_cost_usd": 0.000346
+    },
+    {
+      "position": 6,
+      "rows": 18,
+      "unique": 18,
+      "majority": "other",
+      "purity": 0.556,
+      "recall": 0.0,
+      "matched": false,
+      "labels": {
+        "other": 10,
+        "T6": 4,
+        "T4": 2,
+        "T1": 1,
+        "T3": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 8,
+        "previous": 10,
+        "direction": "stable"
+      },
+      "strength": "weak",
+      "name": "Mixed feature requests",
+      "summary": "These customers mostly ask for separate, unrelated features such as templates, dependencies, a Gantt chart, export options and archiving, with no single shared problem.",
+      "sentiment": "mixed",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 8,
+        "enterprise": 6,
+        "mid-market": 4
+      },
+      "sources": {
+        "nps": 6,
+        "review": 6,
+        "ticket": 6
+      },
+      "evidence": {
+        "strength": "weak",
+        "reason": "18 rows, 3 sources; mixed rows, no single theme"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0141",
+          "quote": "I wish there were templates for common project types.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0269",
+          "quote": "Can you add a Gantt chart?",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0218",
+          "quote": "Add a way to archive many tasks at once.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0003",
+        "FB-0141",
+        "FB-0133",
+        "FB-0228",
+        "FB-0015",
+        "FB-0153",
+        "FB-0195",
+        "FB-0011",
+        "FB-0269",
+        "FB-0218",
+        "FB-0281",
+        "FB-0182"
+      ],
+      "input_tokens": 2347,
+      "output_tokens": 196,
+      "latency_ms": 1563,
+      "estimated_cost_usd": 0.000333
+    },
+    {
+      "position": 7,
+      "rows": 13,
+      "unique": 13,
+      "majority": "T7",
+      "purity": 1.0,
+      "recall": 0.867,
+      "matched": true,
+      "labels": {
+        "T7": 13
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 2,
+        "previous": 11,
+        "direction": "falling"
+      },
+      "strength": "weak",
+      "name": "Broken calendar and Slack integrations",
+      "summary": "Customers report that calendar and Slack integrations delete, duplicate or misplace events, stop sending notifications, or disconnect, and that Zapier and Outlook syncing also fail.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "mid-market": 7,
+        "enterprise": 3,
+        "smb": 3
+      },
+      "sources": {
+        "ticket": 10,
+        "review": 2,
+        "nps": 1
+      },
+      "evidence": {
+        "strength": "weak",
+        "reason": "13 rows, 3 sources; mixed rows, no single theme"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0065",
+          "quote": "Reconnecting the calendar integration deletes old events.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0136",
+          "quote": "Google Calendar integration disconnects every few days.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0061",
+          "quote": "Slack notifications stopped arriving last week.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0065",
+        "FB-0136",
+        "FB-0061",
+        "FB-0071",
+        "FB-0013",
+        "FB-0004",
+        "FB-0099",
+        "FB-0048",
+        "FB-0266",
+        "FB-0127",
+        "FB-0223",
+        "FB-0051"
+      ],
+      "input_tokens": 2366,
+      "output_tokens": 220,
+      "latency_ms": 1475,
+      "estimated_cost_usd": 0.000347
+    },
+    {
+      "position": 8,
+      "rows": 13,
+      "unique": 13,
+      "majority": "T8",
+      "purity": 0.615,
+      "recall": 0.8,
+      "matched": true,
+      "labels": {
+        "T8": 8,
+        "other": 5
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 8,
+        "previous": 5,
+        "direction": "rising"
+      },
+      "strength": "weak",
+      "name": "Mixed display and feature requests",
+      "summary": "Customers ask for a dark mode, adjustable colours and font size, better contrast, and a few unrelated features such as a Spanish version, a Linux app and email attachments.",
+      "sentiment": "mixed",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 5,
+        "enterprise": 4,
+        "mid-market": 4
+      },
+      "sources": {
+        "review": 9,
+        "nps": 3,
+        "ticket": 1
+      },
+      "evidence": {
+        "strength": "weak",
+        "reason": "13 rows, 3 sources; mixed rows, no single theme"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0131",
+          "quote": "add a dark mode, the white screen hurts at night",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0299",
+          "quote": "Low contrast gray text is hard to read.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0102",
+          "quote": "Text is too small and there is no way to increase it.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0131",
+        "FB-0236",
+        "FB-0257",
+        "FB-0179",
+        "FB-0240",
+        "FB-0052",
+        "FB-0299",
+        "FB-0027",
+        "FB-0246",
+        "FB-0283",
+        "FB-0172",
+        "FB-0102"
+      ],
+      "input_tokens": 2355,
+      "output_tokens": 210,
+      "latency_ms": 1690,
+      "estimated_cost_usd": 0.00034
+    },
+    {
+      "position": 9,
+      "rows": 12,
+      "unique": 12,
+      "majority": "T1",
+      "purity": 0.75,
+      "recall": 0.164,
+      "matched": false,
+      "labels": {
+        "T1": 9,
+        "T8": 2,
+        "T3": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 9,
+        "previous": 3,
+        "direction": "rising"
+      },
+      "strength": "medium",
+      "name": "Slow task views and loading",
+      "summary": "Customers report that opening, filtering, saving and dragging tasks in large projects and views is slow or freezes the browser.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 5,
+        "mid-market": 4,
+        "enterprise": 3
+      },
+      "sources": {
+        "nps": 5,
+        "review": 5,
+        "ticket": 2
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "12 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0256",
+          "quote": "Opening a project with 200 tasks freezes the browser tab.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0261",
+          "quote": "Filtering the task list takes 10 seconds each time I change a filter.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0191",
+          "quote": "Our account has a lot of projects and every page is slow now.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Speed up large project loading",
+          "hypothesis": "If we optimise how projects with many tasks are loaded and rendered, then customers will see views open without freezing, because several samples describe freezes and long waits when opening or filtering large projects."
+        },
+        {
+          "title": "Make filtering responsive",
+          "hypothesis": "If we make task list filtering update without long delays, then customers will stop waiting seconds after each filter change, because samples report filter changes taking around 10 seconds or 40 seconds in filtered views."
+        }
+      ],
+      "samples": [
+        "FB-0256",
+        "FB-0237",
+        "FB-0286",
+        "FB-0261",
+        "FB-0277",
+        "FB-0044",
+        "FB-0248",
+        "FB-0298",
+        "FB-0175",
+        "FB-0042",
+        "FB-0191",
+        "FB-0091"
+      ],
+      "input_tokens": 2383,
+      "output_tokens": 363,
+      "latency_ms": 2985,
+      "estimated_cost_usd": 0.00042
+    },
+    {
+      "position": 10,
+      "rows": 11,
+      "unique": 11,
+      "majority": "other",
+      "purity": 1.0,
+      "recall": 0.0,
+      "matched": false,
+      "labels": {
+        "other": 11
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 3,
+        "previous": 8,
+        "direction": "falling"
+      },
+      "strength": "weak",
+      "name": "Mixed positive comments",
+      "summary": "These customers leave scattered praise covering ease of use, visuals, shortcuts, documentation and value, with no single shared problem or request.",
+      "sentiment": "positive",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 7,
+        "enterprise": 2,
+        "mid-market": 2
+      },
+      "sources": {
+        "nps": 7,
+        "review": 2,
+        "ticket": 2
+      },
+      "evidence": {
+        "strength": "weak",
+        "reason": "11 rows, 3 sources; mixed rows, no single theme"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0080",
+          "quote": "Easy to use, my team adopted it in a day.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0274",
+          "quote": "Love the keyboard shortcuts.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0145",
+          "quote": "Bom custo-benefício para equipes pequenas.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0134",
+        "FB-0080",
+        "FB-0274",
+        "FB-0144",
+        "FB-0031",
+        "FB-0297",
+        "FB-0145",
+        "FB-0079",
+        "FB-0290",
+        "FB-0126",
+        "FB-0009"
+      ],
+      "input_tokens": 2312,
+      "output_tokens": 196,
+      "latency_ms": 1421,
+      "estimated_cost_usd": 0.000329
+    },
+    {
+      "position": 11,
+      "rows": 11,
+      "unique": 10,
+      "majority": "T6",
+      "purity": 1.0,
+      "recall": 0.55,
+      "matched": true,
+      "labels": {
+        "T6": 11
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 6,
+        "previous": 5,
+        "direction": "stable"
+      },
+      "strength": "medium",
+      "name": "Confusing first-time setup",
+      "summary": "New customers find the initial setup and first access confusing, with no guidance on where to start or which settings to choose.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 6,
+        "mid-market": 3,
+        "enterprise": 2
+      },
+      "sources": {
+        "nps": 7,
+        "review": 2,
+        "ticket": 2
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "11 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0095",
+          "quote": "Setting up the first project was confusing, no guide at all.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0046",
+          "quote": "Too many settings on day one, I did not know what to choose.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0024",
+          "quote": "Não entendi como começar, falta um tutorial.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Guided first-run setup",
+          "hypothesis": "If we add a guided setup flow that walks new users through the first project with sensible defaults, then more new accounts will complete setup, because several samples say they do not know where to start or which settings to pick."
+        },
+        {
+          "title": "Next-step prompts after signup",
+          "hypothesis": "If we show clear next-step prompts on the empty dashboard and keep the setup checklist visible until it is finished, then new users will reach their first successful use faster, because samples report an empty dashboard with no direction and a checklist that disappears too early."
+        }
+      ],
+      "samples": [
+        "FB-0095",
+        "FB-0046",
+        "FB-0238",
+        "FB-0024",
+        "FB-0101",
+        "FB-0273",
+        "FB-0282",
+        "FB-0204",
+        "FB-0213",
+        "FB-0267"
+      ],
+      "input_tokens": 2307,
+      "output_tokens": 368,
+      "latency_ms": 2222,
+      "estimated_cost_usd": 0.000415
+    },
+    {
+      "position": 12,
+      "rows": 6,
+      "unique": 6,
+      "majority": "other",
+      "purity": 0.333,
+      "recall": 0.0,
+      "matched": false,
+      "labels": {
+        "other": 2,
+        "T1": 2,
+        "T2": 1,
+        "T6": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 1,
+        "previous": 5,
+        "direction": "falling"
+      },
+      "strength": "weak",
+      "name": "Mixed support and performance feedback",
+      "summary": "Customers mention a mix of fast support, slow billing support, slow workspace setup, and long dashboard or project load times, without a single shared problem.",
+      "sentiment": "mixed",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 3,
+        "mid-market": 2,
+        "enterprise": 1
+      },
+      "sources": {
+        "nps": 3,
+        "ticket": 2,
+        "review": 1
+      },
+      "evidence": {
+        "strength": "weak",
+        "reason": "6 rows, 3 sources; mixed rows, no single theme"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0016",
+          "quote": "Billing support took five days to answer a simple question.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0036",
+          "quote": "Time to first paint on the dashboard is over 20 seconds for us.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0056",
+          "quote": "Abrir um projeto grande leva quase um minuto.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0057",
+        "FB-0016",
+        "FB-0022",
+        "FB-0036",
+        "FB-0056",
+        "FB-0156"
+      ],
+      "input_tokens": 2191,
+      "output_tokens": 213,
+      "latency_ms": 2069,
+      "estimated_cost_usd": 0.000326
+    }
+  ],
+  "unclustered": 10,
+  "prompt": "feedback_theme_v1",
+  "model": "claude-haiku-5-5",
+  "threshold": 0.1,
+  "calls": 12,
+  "wall_seconds": 8.3,
+  "estimated_cost_usd": 0.004557
+}

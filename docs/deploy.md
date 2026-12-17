@@ -56,6 +56,9 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 | `RAG_MIN_SIMILARITY` | `0.35` | similaridade mínima do melhor trecho para chamar o modelo na pergunta com fontes (F1-S4); abaixo, "not enough evidence" sem custo. Medida em `docs/evals/2026-12-rag-threshold.md` |
 | `ASK_RATE_LIMIT_REQUESTS` | `60` | perguntas por IP na janela (as que chamam o modelo também contam no limite e na cota do demo) |
 | `ASK_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
+| `THEME_RATE_LIMIT_REQUESTS` | `2` | gerações de temas de feedback por IP na janela, no demo (F3-S3, [ADR-012](adr/ADR-012-feedback-themes-clustered-in-code.md)); separado do gerador de story |
+| `THEME_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
+| `DAILY_THEME_QUOTA` | `5` | gerações de temas por dia, somando todos os visitantes (cada uma faz até 12 chamadas pequenas ao Haiku; pior caso ~US$0,035/dia) |
 
 **Banco (F1).** `DATABASE_URL` (Neon) já está no painel desde a F1-S1. As migrações em `apps/api/migrations/` rodam sozinhas no startup e não apagam nada. Sem `DATABASE_URL`, a API sobe igual e só as rotas `/api/workspaces` respondem 503. O `/health` mostra o estado sem consultar o banco: `"database": "ready"` (migrações aplicadas), `"pending"` (ainda não; a próxima requisição ao banco tenta de novo) ou `"not_configured"`. O upload de documentos (`POST /api/workspaces/{id}/documents`) usa também `VOYAGE_API_KEY`, no painel desde a F1-S1; sem ela, só essa rota responde 503.
 

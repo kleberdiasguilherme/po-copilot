@@ -6,6 +6,7 @@ import math
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ from functools import lru_cache
 from typing import Any, Literal
 
 import anthropic
+import numpy as np
 import psycopg
 from fastapi import (
     Depends,
@@ -33,6 +35,8 @@ from starlette.concurrency import run_in_threadpool
 from app import (
     feedback_import,
     feedback_items,
+    feedback_theme_store,
+    feedback_themes,
     ingestion,
     rag,
     rag_queries,
@@ -2171,6 +2175,412 @@ def delete_feedback_endpoint(
     if found is None:
         raise _not_found()
     logger.info("feedback cleared workspace=%s", workspace_id)
+
+
+# --- Feedback: temas e oportunidades (F3, US-062, US-063) --------------------
+
+# Limite proprio do demo para os temas (ADR-012): por IP e por dia, separado do
+# gerador de story. Com a chave do visitante vale o limite do BYOK.
+theme_rate_limit = RateLimiter(
+    limit=settings.theme_rate_limit_requests,
+    window_seconds=settings.theme_rate_limit_window_seconds,
+)
+theme_daily_quota = RateLimiter(limit=settings.daily_theme_quota, window_seconds=24 * 3600)
+
+
+def get_theme_rate_limit() -> RateLimiter:
+    return theme_rate_limit
+
+
+def get_theme_daily_quota() -> RateLimiter:
+    return theme_daily_quota
+
+
+# Chamadas ao modelo em paralelo numa geracao: ~4 s cada no Haiku, entao 12
+# temas levam ~12 s em vez de ~50 s.
+THEME_WORKERS = 4
+
+THEME_RATE_LIMIT_DETAIL = (
+    "Free demo limit reached: {limit} theme generations per {minutes} minutes. Try again later, "
+    "or use your own Anthropic key: it is not limited by the demo quota."
+)
+THEME_DAILY_QUOTA_DETAIL = (
+    "Demo quota for themes reached for today ({limit} theme generations across all visitors). "
+    "Try again tomorrow, or use your own Anthropic key."
+)
+THEMES_NOT_CONFIGURED_DETAIL = (
+    "Themes are not configured on the server (the embeddings key is missing)."
+)
+THEMES_TOO_FEW_DETAIL = (
+    f"Import at least {feedback_themes.MIN_THEME_ITEMS} feedback rows that are not noise "
+    "before generating themes."
+)
+
+
+class TrendOut(BaseModel):
+    current_period: str
+    previous_period: str
+    current: int
+    previous: int
+    direction: str
+
+
+class FeedbackRowOut(BaseModel):
+    item_id: uuid.UUID
+    original_id: str | None
+    row_number: int
+    text: str
+    date: str | None
+    source: str | None
+    segment: str | None
+    duplicate_of: uuid.UUID | None
+
+
+class ThemeQuoteOut(BaseModel):
+    quote: str
+    # model: citacao do modelo, conferida contra a linha; central: o comeco da
+    # linha mais central do tema, quando nenhuma citacao do modelo conferiu.
+    origin: str
+    row: FeedbackRowOut
+
+
+class OpportunityOut(BaseModel):
+    opportunity_id: uuid.UUID
+    title: str
+    hypothesis: str
+    # A mesma do tema: calculada no codigo a partir das linhas e das fontes.
+    strength: str
+    strength_reason: str
+
+
+class ThemeOut(BaseModel):
+    theme_id: uuid.UUID
+    position: int
+    name: str
+    summary: str
+    sentiment: str | None
+    named: bool
+    coherent: bool
+    row_count: int
+    unique_count: int
+    segments: dict[str, int]
+    sources: dict[str, int]
+    trend: TrendOut | None
+    strength: str
+    strength_reason: str
+    quotes: list[ThemeQuoteOut]
+    quotes_removed: int
+    opportunities: list[OpportunityOut]
+
+
+class ThemeRunOut(BaseModel):
+    run_id: uuid.UUID
+    created_at: datetime
+    prompt_version: str
+    model: str | None
+    mode: str | None
+    cluster_threshold: float
+    total_rows: int
+    clustered_rows: int
+    unclustered_items: int
+    current_period: str | None
+    previous_period: str | None
+    estimated_cost_usd: float | None
+    themes: list[ThemeOut]
+
+
+class ThemesResponse(BaseModel):
+    run: ThemeRunOut | None
+    # Linhas de feedback no workspace agora. Diferente de run.total_rows: houve
+    # importacao depois dos temas, e eles estao desatualizados.
+    current_total_rows: int
+    stale: bool
+    notice: str = workspaces.UPLOAD_NOTICE
+
+
+def _row_out(row: feedback_theme_store.RowRef) -> FeedbackRowOut:
+    return FeedbackRowOut(
+        item_id=row.item_id,
+        original_id=row.original_id,
+        row_number=row.row_number,
+        text=row.text,
+        date=row.feedback_date.isoformat() if row.feedback_date else None,
+        source=row.source,
+        segment=row.segment,
+        duplicate_of=row.duplicate_of,
+    )
+
+
+def _themes_response(conn: psycopg.Connection, workspace_id: uuid.UUID) -> ThemesResponse:
+    run = feedback_theme_store.get_run(conn, workspace_id)
+    total = feedback_items.summarize(conn, workspace_id).total
+    if run is None:
+        return ThemesResponse(run=None, current_total_rows=total, stale=False)
+    return ThemesResponse(
+        run=ThemeRunOut(
+            run_id=run.id,
+            created_at=run.created_at,
+            prompt_version=run.prompt_version,
+            model=run.model,
+            mode=run.mode,
+            cluster_threshold=run.cluster_threshold,
+            total_rows=run.total_rows,
+            clustered_rows=run.clustered_rows,
+            unclustered_items=run.unclustered_items,
+            current_period=run.current_period,
+            previous_period=run.previous_period,
+            estimated_cost_usd=run.estimated_cost_usd,
+            themes=[
+                ThemeOut(
+                    theme_id=t.id,
+                    position=t.position,
+                    name=t.name,
+                    summary=t.summary,
+                    sentiment=t.sentiment,
+                    named=t.named,
+                    coherent=t.coherent,
+                    row_count=t.row_count,
+                    unique_count=t.unique_count,
+                    segments=t.segments,
+                    sources=t.sources,
+                    trend=TrendOut(**t.trend) if t.trend else None,
+                    strength=t.strength,
+                    strength_reason=t.strength_reason,
+                    quotes=[
+                        ThemeQuoteOut(quote=q.quote, origin=q.origin, row=_row_out(q.row))
+                        for q in t.quotes
+                    ],
+                    quotes_removed=t.quotes_removed,
+                    opportunities=[
+                        OpportunityOut(
+                            opportunity_id=o.id,
+                            title=o.title,
+                            hypothesis=o.hypothesis,
+                            strength=t.strength,
+                            strength_reason=t.strength_reason,
+                        )
+                        for o in t.opportunities
+                    ],
+                )
+                for t in run.themes
+            ],
+        ),
+        current_total_rows=total,
+        stale=total != run.total_rows,
+    )
+
+
+def _theme_generation(
+    *,
+    user_key: str | None,
+    user_model: str | None,
+    ip: str,
+    server_provider: AnthropicProvider | None,
+    byok_factory: ByokProviderFactory,
+    rate_limit: RateLimiter,
+    byok_limit: RateLimiter,
+) -> Generation:
+    """Quem paga os temas. O limite por IP conta ja aqui (antes dos vetores,
+    que tambem gastam); a cota do dia so quando o modelo vai ser chamado."""
+    byok = _check_byok_headers(user_key, user_model)
+    if byok is None:
+        if server_provider is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
+            )
+        rate_limit.enforce(
+            ip,
+            THEME_RATE_LIMIT_DETAIL.format(
+                limit=rate_limit.limit, minutes=round(rate_limit.window_seconds / 60)
+            ),
+        )
+        return Generation(server_provider, "demo")
+    key, model = byok
+    byok_limit.enforce(
+        ip,
+        RATE_LIMIT_DETAIL.format(
+            limit=byok_limit.limit, minutes=round(byok_limit.window_seconds / 60)
+        ),
+    )
+    return Generation(byok_factory(key, model), "byok")
+
+
+@app.post("/api/workspaces/{workspace_id}/feedback/themes", response_model=ThemesResponse)
+def generate_themes_endpoint(
+    workspace_id: uuid.UUID,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_theme_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_theme_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> ThemesResponse:
+    """Agrupa o feedback do workspace em temas, com oportunidades.
+
+    Vetores da Voyage para as linhas limpas (sem ruido e sem as copias de
+    duplicata), clusterizacao no codigo, e uma chamada ao modelo por tema
+    (no maximo 12) com 8 a 12 amostras. As citacoes sao conferidas contra as
+    linhas; a forca da evidencia e calculada no codigo. Gerar de novo troca a
+    geracao anterior. O texto do feedback nunca vai para o log.
+    """
+    if not x_workspace_token:
+        raise _not_found()
+    _check_byok_headers(x_user_api_key, x_user_model)
+    if embedder is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=THEMES_NOT_CONFIGURED_DETAIL,
+        )
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            workspaces.purge_expired(conn)
+            found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is None:
+            raise _not_found()
+        rows = feedback_theme_store.load_rows(conn, workspace_id)
+        total_rows = feedback_items.summarize(conn, workspace_id).total
+    canon, _ = feedback_themes.canonical_rows(rows)
+    if len(canon) < feedback_themes.MIN_THEME_ITEMS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=THEMES_TOO_FEW_DETAIL
+        )
+    generation = _theme_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        byok_limit=byok_limit,
+    )
+    started = time.perf_counter()
+    try:
+        embedded = embedder.embed([r.text for r in canon], input_type="document")
+    except EmbeddingError as exc:
+        logger.warning("feedback themes failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+        ) from exc
+    plan = feedback_themes.plan_themes(rows, np.asarray(embedded.vectors, dtype=np.float32))
+    del embedded.vectors[:]
+    if plan.themes and generation.mode == "demo":
+        try:
+            quota.enforce(DAILY_QUOTA_KEY, THEME_DAILY_QUOTA_DETAIL.format(limit=quota.limit))
+        except HTTPException:
+            rate_limit.release(ip)
+            raise
+    by_key = {r.key: r for r in rows}
+    prompt = feedback_themes.load_prompt()
+    try:
+        with ThreadPoolExecutor(max_workers=THEME_WORKERS) as pool:
+            list(
+                pool.map(
+                    lambda t: feedback_themes.name_theme(t, by_key, generation.provider, prompt),
+                    plan.themes,
+                )
+            )
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    themes = feedback_themes.order_themes(plan.themes)
+    completions = [t.completion for t in themes if t.completion is not None]
+    costs = [model_cost_usd(c.model, c.input_tokens, c.output_tokens) for c in completions]
+    cost = None if any(c is None for c in costs) else sum(c or 0.0 for c in costs)
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    meta = feedback_theme_store.RunMeta(
+        prompt_version=feedback_themes.PROMPT_NAME,
+        model=completions[0].model if completions else None,
+        mode=generation.mode if completions else None,
+        cluster_threshold=feedback_themes.CLUSTER_THRESHOLD,
+        total_rows=total_rows,
+        clustered_rows=plan.clustered_rows,
+        unclustered_items=plan.unclustered,
+        current_period=plan.window[0] if plan.window else None,
+        previous_period=plan.window[1] if plan.window else None,
+        input_tokens=sum(c.input_tokens for c in completions) if completions else None,
+        output_tokens=sum(c.output_tokens for c in completions) if completions else None,
+        estimated_cost_usd=cost,
+        latency_ms=latency_ms,
+    )
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            # O workspace pode ter sumido (Delete workspace noutra aba) durante as chamadas.
+            if workspaces.authenticate(conn, workspace_id, x_workspace_token) is None:
+                raise _not_found()
+            feedback_theme_store.save_run(conn, workspace_id, meta, themes)
+        response = _themes_response(conn, workspace_id)
+    # So contagens no log: o texto e do visitante.
+    logger.info(
+        "feedback themes workspace=%s rows=%d canonical=%d themes=%d unclustered=%d"
+        " named=%d incoherent=%d quotes_removed=%d mode=%s model=%s input_tokens=%s"
+        " output_tokens=%s embedding_tokens=%d estimated_cost_usd=%s latency_ms=%d",
+        workspace_id,
+        len(rows),
+        len(canon),
+        len(themes),
+        plan.unclustered,
+        sum(t.named for t in themes),
+        sum(not t.coherent for t in themes),
+        sum(t.quotes_removed for t in themes),
+        meta.mode,
+        meta.model,
+        meta.input_tokens,
+        meta.output_tokens,
+        embedded.tokens,
+        f"{cost:.6f}" if cost is not None else "unknown",
+        latency_ms,
+    )
+    return response
+
+
+@app.get("/api/workspaces/{workspace_id}/feedback/themes", response_model=ThemesResponse)
+def get_themes_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ThemesResponse:
+    """Os temas gerados por ultimo (sem chamar nada), ou run null."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        if workspaces.authenticate(conn, workspace_id, x_workspace_token) is None:
+            raise _not_found()
+        return _themes_response(conn, workspace_id)
+
+
+class ThemeRowsResponse(BaseModel):
+    theme_id: uuid.UUID
+    rows: list[FeedbackRowOut]
+
+
+@app.get(
+    "/api/workspaces/{workspace_id}/feedback/themes/{theme_id}/rows",
+    response_model=ThemeRowsResponse,
+)
+def theme_rows_endpoint(
+    workspace_id: uuid.UUID,
+    theme_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ThemeRowsResponse:
+    """Todas as linhas originais de um tema (as copias de duplicata inclusas)."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        if workspaces.authenticate(conn, workspace_id, x_workspace_token) is None:
+            raise _not_found()
+        rows = feedback_theme_store.theme_rows(conn, workspace_id, theme_id)
+    if rows is None:
+        raise _not_found()
+    return ThemeRowsResponse(theme_id=theme_id, rows=[_row_out(r) for r in rows])
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:

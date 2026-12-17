@@ -250,6 +250,8 @@ def list_items(
 
 
 def delete_all(conn: psycopg.Connection, workspace_id: uuid.UUID) -> int:
-    """Apaga todo o feedback do workspace (as linhas saem em cascata)."""
+    """Apaga todo o feedback do workspace (as linhas saem em cascata) e os
+    temas gerados a partir dele."""
+    conn.execute("DELETE FROM feedback_theme_runs WHERE workspace_id = %s", (workspace_id,))
     cur = conn.execute("DELETE FROM feedback_imports WHERE workspace_id = %s", (workspace_id,))
     return cur.rowcount
