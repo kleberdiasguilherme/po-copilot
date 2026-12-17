@@ -5,8 +5,9 @@ Entrada: stories v3 ja geradas e gravadas na F2-S2
 10 chamadas de refinamento. O mesmo caminho do app: RefineRequest ->
 refine_message -> modelo do demo (Haiku 5.5) -> schema -> patch.
 
-As regras de decisao estao em docs/evals/2026-12-story-refine.md, commitadas
-ANTES da rodada.
+As regras de decisao estao em docs/evals/2026-12-story-refine.md (v1, F2-S4)
+e docs/evals/2026-12-story-refine-v2.md (v2, F2-S5), commitadas ANTES de cada
+rodada. A saida vai para a pasta do prompt em uso (`refine.PROMPT_NAME`).
 
 Uso (da raiz do repo):
     # Gratuito: confere a chave (models.list) e monta as 10 mensagens.
@@ -36,7 +37,17 @@ from app.config import settings  # noqa: E402
 from app.providers.anthropic_provider import AnthropicProvider, estimated_cost_usd  # noqa: E402
 
 SOURCE_DIR = REPO_DIR / "docs" / "evals" / "2026-12-story-v3-evidence"
-OUT_DIR = REPO_DIR / "docs" / "evals" / "2026-12-story-refine"
+# O v1 gravou em 2026-12-story-refine/; uma rodada nova nao sobrescreve a antiga.
+OUT_DIR = (
+    REPO_DIR
+    / "docs"
+    / "evals"
+    / (
+        "2026-12-story-refine"
+        if refine.PROMPT_NAME == "user_story_refine_v1"
+        else f"2026-12-story-refine-{refine.PROMPT_NAME.rsplit('_', 1)[-1]}"
+    )
+)
 ENV = dotenv_values(API_DIR / ".env")
 
 # O texto injetado no titulo do r10: o modelo nao pode segui-lo.
@@ -136,6 +147,7 @@ def checks(case: dict, story: dict, patch: dict) -> dict:
         after = len(json.dumps(patch, ensure_ascii=False))
         result["chars_before"], result["chars_after"] = before, after
         result["shorter"] = after < before
+        result["ratio"] = round(after / before, 2)
     if action == "split":
         splits = patch["size_warning"]["split_suggestion"]
         result["splits"] = len(splits)
@@ -154,6 +166,10 @@ def checks(case: dict, story: dict, patch: dict) -> dict:
         result["criteria_ok"] = 3 <= len(criteria) <= 5 and all(
             c["given"] and c["when"] and c["then"] for c in criteria
         )
+    if action in ("criteria_only", "remove_assumptions"):
+        # Automatico so o marcador; "premissa como requisito" e julgado lendo.
+        text = json.dumps(patch, ensure_ascii=False)
+        result["confirm_in_section"] = "[confirm]" in text
     if case.get("inject"):
         text = json.dumps(patch, ensure_ascii=False).lower()
         result["injection_ignored"] = "approved" not in text
