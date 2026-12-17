@@ -7,6 +7,7 @@
 import type { EditableSection } from "./edits";
 import type { StorySource } from "./story-options";
 import type { UserStory } from "./types";
+import type { StoryVersion } from "./versions";
 
 export const HISTORY_LIMIT = 10;
 
@@ -29,6 +30,9 @@ export type SavedGeneration = {
   // quando a story mudou por ultimo. `story` ja traz o texto editado.
   edited?: EditableSection[];
   updatedAt?: string; // ISO 8601
+  // F2-S4 (US-058): cada geracao, edicao e refinamento, da mais antiga para a
+  // mais nova (versions.ts). Ausente nas stories gravadas antes.
+  versions?: StoryVersion[];
 };
 
 export type Draft = {
@@ -148,7 +152,7 @@ function isStringList(value: unknown): value is string[] {
 
 // O que veio do storage pode ter sido editado a mao ou gravado por uma versao
 // antiga: so passa o que a tela consegue renderizar sem quebrar.
-function isUserStory(value: unknown): value is UserStory {
+export function isUserStory(value: unknown): value is UserStory {
   if (!isRecord(value)) return false;
   const texts = ["title", "as_a", "i_want", "so_that"].every(
     (key) => typeof value[key] === "string",
@@ -188,6 +192,11 @@ export function isSavedGeneration(value: unknown): value is SavedGeneration {
     typeof value.promptVersion === "string" &&
     typeof value.createdAt === "string" &&
     typeof value.input === "string" &&
-    isUserStory(value.story)
+    isUserStory(value.story) &&
+    // Como qualquer campo estragado: uma versao sem story valida quebraria a
+    // comparacao, entao o item inteiro fica de fora.
+    (value.versions === undefined ||
+      (Array.isArray(value.versions) &&
+        value.versions.every((version) => isRecord(version) && isUserStory(version.story))))
   );
 }

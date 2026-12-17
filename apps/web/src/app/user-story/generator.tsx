@@ -62,6 +62,26 @@ import {
   type SectionDraft,
 } from "./edits";
 import {
+  actionsFor,
+  applyRefinement,
+  editsAtRisk,
+  parseRefinement,
+  REFINE_ACTIONS,
+  refinePayload,
+  type RefineAction,
+  type Refinement,
+} from "./refine";
+import {
+  compareStories,
+  defaultPair,
+  latestVersion,
+  versionLabel,
+  versionsOf,
+  withVersion,
+  type DiffLine,
+  type StoryVersion,
+} from "./versions";
+import {
   addToHistory,
   browserStorage,
   isOutOfDate,
@@ -142,6 +162,17 @@ type DoneEvent = {
 // workspace do visitante.
 type StoreState = "browser" | "saving" | "workspace" | "failed";
 
+// O refinamento dirigido (US-057): em andamento, esperando o usuario decidir
+// sobre uma edicao dele, ou o resultado da ultima acao.
+type RefineState =
+  | { kind: "idle" }
+  | { kind: "running"; action: RefineAction; section: EditableSection }
+  | { kind: "confirm"; refinement: Refinement; atRisk: EditableSection[] }
+  | { kind: "done"; tone: "ok" | "info" | "error"; message: string; offerKey?: boolean };
+
+// Um refinamento e uma chamada curta, sem streaming: alem disto, cancela.
+const REFINE_TIMEOUT_MS = 45000;
+
 type DocumentsState =
   | { kind: "idle" }
   | { kind: "loading" }
@@ -180,6 +211,7 @@ export function Generator({ children }: { children?: ReactNode }) {
   const [sourceChoice, setSourceChoice] = useState<SourceChoice>(NO_SOURCES);
   const [documents, setDocuments] = useState<DocumentsState>({ kind: "idle" });
   const [storeState, setStoreState] = useState<StoreState>("browser");
+  const [refineState, setRefineState] = useState<RefineState>({ kind: "idle" });
   const controllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
@@ -311,7 +343,10 @@ export function Generator({ children }: { children?: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, workspaceId]);
 
-  /** Grava a story no workspace, se houver um; senao ela fica so no navegador. */
+  /**
+   * Grava a story no workspace, se houver um; senao ela fica so no navegador.
+   * Toda gravacao daqui cria uma versao (US-058): vai junto a mais nova.
+   */
   async function storeInWorkspace(saved: SavedGeneration) {
     if (!API_URL || !workspace || !canStoreInWorkspace(saved)) {
       setStoreState("browser");
@@ -324,7 +359,7 @@ export function Generator({ children }: { children?: ReactNode }) {
         {
           method: "PUT",
           headers: { "Content-Type": "application/json", ...workspaceHeaders(workspace) },
-          body: JSON.stringify(storyRecordPayload(saved)),
+          body: JSON.stringify(storyRecordPayload(saved, latestVersion(saved))),
         },
       );
       setStoreState(response.ok ? "workspace" : "failed");
@@ -333,20 +368,125 @@ export function Generator({ children }: { children?: ReactNode }) {
     }
   }
 
-  // Uma secao editada (US-056): a story na tela, o historico e o workspace
-  // recebem a mesma versao.
-  function saveSectionEdit(section: EditableSection, story: UserStory) {
-    if (!result) return;
-    const next = saveEdit(result, section, story);
-    if (next === result) return;
+  /** A story mudou: tela, historico e workspace recebem a mesma versao. */
+  function commit(next: SavedGeneration) {
     setResult(next);
     setHistory((current) => updateInHistory(current, next));
     void storeInWorkspace(next);
   }
 
+  // Uma secao editada (US-056) vira uma versao do usuario (US-058).
+  function saveSectionEdit(section: EditableSection, story: UserStory) {
+    if (!result) return;
+    const next = saveEdit(result, section, story);
+    if (next === result) return;
+    setRefineState({ kind: "idle" });
+    commit(withVersion(next, "user", "edit", section));
+  }
+
+  // O patch do refinamento na story. `replace`: as secoes editadas que o
+  // usuario confirmou trocar.
+  function applyRefined(refinement: Refinement, replace: EditableSection[]) {
+    if (!result) return;
+    const outcome = applyRefinement(result, refinement, replace);
+    const what = REFINE_ACTIONS[refinement.action].label;
+    const where = EDITABLE_TITLES[refinement.section].toLowerCase();
+    if (!outcome.changed) {
+      setRefineState({
+        kind: "done",
+        tone: "info",
+        message:
+          outcome.kept.length > 0
+            ? `Kept your edits in ${where} — nothing changed.`
+            : `${what} on ${where}: the AI returned the same text — nothing changed.`,
+      });
+      return;
+    }
+    commit(outcome.saved);
+    const version = latestVersion(outcome.saved);
+    setRefineState({
+      kind: "done",
+      tone: "ok",
+      message: `${what} on ${where}${version ? ` — saved as v${version.number}` : ""}. Compare it with the previous version below.`,
+    });
+  }
+
+  // Refinamento dirigido (US-057): so o resumo e a secao vao ao modelo.
+  async function refineSection(action: RefineAction, section: EditableSection) {
+    if (!API_URL || !result || busy) return;
+    if (byok.apiKey.trim() && !isKeyFormat(byok.apiKey)) {
+      offerOwnKey();
+      return;
+    }
+    const ownKey = usingOwnKey(byok);
+    setRefineState({ kind: "running", action, section });
+    const controller = new AbortController();
+    const awake = await wakeApi(API_URL, { signal: controller.signal });
+    if (!awake) {
+      setRefineState({
+        kind: "done",
+        tone: "error",
+        message: "The demo server did not wake up in time. Try again shortly.",
+      });
+      return;
+    }
+    const timer = setTimeout(() => controller.abort(), REFINE_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${API_URL}/api/user-story/refine`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...byokHeaders(byok) },
+        body: JSON.stringify(refinePayload(result.story, action, section)),
+        signal: controller.signal,
+      });
+      markAwake();
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        const demoBlocked = !ownKey && (response.status === 429 || response.status === 503);
+        setRefineState({
+          kind: "done",
+          tone: "error",
+          message: errorMessage(response.status, body),
+          offerKey: demoBlocked,
+        });
+        return;
+      }
+      const refinement = parseRefinement(body, action, section);
+      if (!refinement) {
+        setRefineState({
+          kind: "done",
+          tone: "error",
+          message: "The API returned an unexpected answer. Try again.",
+        });
+        return;
+      }
+      // Secao editada pelo usuario: pergunta antes de trocar (US-056).
+      const atRisk = editsAtRisk(result, refinement);
+      if (atRisk.length > 0) {
+        setRefineState({ kind: "confirm", refinement, atRisk });
+        return;
+      }
+      applyRefined(refinement, []);
+    } catch {
+      setRefineState({
+        kind: "done",
+        tone: "error",
+        message: controller.signal.aborted
+          ? "The refinement took too long and was cancelled. Try again."
+          : "Could not reach the API. Try again.",
+      });
+    } finally {
+      clearTimeout(timer);
+      if (!ownKey) void refreshQuota();
+    }
+  }
+
   const trimmed = description.trim();
   const busy =
-    state.kind === "waking" || state.kind === "loading" || state.kind === "streaming";
+    state.kind === "waking" ||
+    state.kind === "loading" ||
+    state.kind === "streaming" ||
+    refineState.kind === "running";
+  const generating = busy && refineState.kind !== "running";
   const inputDisabled = !API_URL || busy;
   // O botao fica clicavel com entrada curta: desabilitado, a falha era muda.
   // O clique mostra o porque e nao envia nada.
@@ -366,6 +506,7 @@ export function Generator({ children }: { children?: ReactNode }) {
     setResult(item);
     setAttempted(false);
     setState({ kind: "idle" });
+    setRefineState({ kind: "idle" });
     setStoreState(workspace && canStoreInWorkspace(item) ? "workspace" : "browser");
   }
 
@@ -382,18 +523,25 @@ export function Generator({ children }: { children?: ReactNode }) {
 
   function finish(done: DoneEvent, input: string) {
     const generationId = done.generation_id ?? "";
-    const saved: SavedGeneration = {
-      // Sem id da API (versao anterior), um id local so para o historico.
-      generationId: GENERATION_ID.test(generationId) ? generationId : `local-${Date.now()}`,
-      promptVersion: done.prompt_version ?? "",
-      createdAt: new Date().toISOString(),
-      input,
-      story: done.story,
-      sources: parseStorySources(done.sources),
-    };
+    // A geracao e a versao 1 (US-058).
+    const saved = withVersion(
+      {
+        // Sem id da API (versao anterior), um id local so para o historico.
+        generationId: GENERATION_ID.test(generationId) ? generationId : `local-${Date.now()}`,
+        promptVersion: done.prompt_version ?? "",
+        createdAt: new Date().toISOString(),
+        input,
+        story: done.story,
+        sources: parseStorySources(done.sources),
+      },
+      "ai",
+      "generate",
+      null,
+    );
     setResult(saved);
     setHistory((current) => addToHistory(current, saved));
     setState({ kind: "idle" });
+    setRefineState({ kind: "idle" });
     void storeInWorkspace(saved);
   }
 
@@ -640,13 +788,13 @@ export function Generator({ children }: { children?: ReactNode }) {
               disabled={inputDisabled}
               className="inline-flex items-center gap-2 rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
             >
-              {busy && (
+              {generating && (
                 <span
                   aria-hidden="true"
                   className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
                 />
               )}
-              {busy ? "Generating…" : "Generate"}
+              {generating ? "Generating…" : "Generate"}
             </button>
             <span
               className="font-mono text-xs text-black/45 dark:text-white/45"
@@ -715,6 +863,17 @@ export function Generator({ children }: { children?: ReactNode }) {
               }
               onSaveEdit={saveSectionEdit}
               storeText={storeText(storeState, workspace !== null)}
+              refine={{
+                state: refineState,
+                disabled: busy,
+                onRefine: (action, section) => void refineSection(action, section),
+                onConfirm: (replace) => {
+                  if (refineState.kind !== "confirm") return;
+                  applyRefined(refineState.refinement, replace ? refineState.atRisk : []);
+                },
+                onDismiss: () => setRefineState({ kind: "idle" }),
+                onOfferKey: offerOwnKey,
+              }}
             />
           )}
         </div>
@@ -1213,6 +1372,7 @@ function ResultView({
   onAnswerQuestions,
   onSaveEdit,
   storeText,
+  refine,
 }: {
   result: SavedGeneration;
   outOfDate: boolean;
@@ -1221,6 +1381,7 @@ function ResultView({
   onAnswerQuestions: () => void;
   onSaveEdit: (section: EditableSection, story: UserStory) => void;
   storeText: string;
+  refine: RefineControls;
 }) {
   const edited = editedSections(result);
   return (
@@ -1255,25 +1416,322 @@ function ResultView({
       <p className="mb-4 text-xs text-black/50 dark:text-white/50">
         {edited.length > 0
           ? `You edited ${edited.length} section${edited.length === 1 ? "" : "s"}. Generating again creates a new story — this one stays in Recent stories.`
-          : "Every section has an Edit button: fix it in place, no need to generate again."}
+          : "Every section has an Edit button: fix it in place, no need to generate again. The story and the acceptance criteria also have Refine: the AI changes just that section."}
       </p>
 
       <SourcesUsed sources={result.sources} />
       <CopyActions story={result.story} />
+      <RefineStatus refine={refine} />
       <div className={outOfDate ? "opacity-60" : undefined}>
         <StoryView
           story={result.story}
           copyable
           sources={result.sources}
-          edit={{ edited, onSave: onSaveEdit }}
+          edit={{ edited, onSave: onSaveEdit, refine }}
         />
       </div>
+
+      {/* Uma versao nova volta a comparacao para "anterior x atual". */}
+      <VersionsPanel key={latestVersion(result)?.number ?? 0} versions={versionsOf(result)} />
 
       <NextSteps
         result={result}
         onUseSplit={onUseSplit}
         onAnswerQuestions={onAnswerQuestions}
       />
+    </div>
+  );
+}
+
+/** O que a tela passa para cada secao poder ser refinada (US-057). */
+type RefineControls = {
+  state: RefineState;
+  disabled: boolean;
+  onRefine: (action: RefineAction, section: EditableSection) => void;
+  /** Resposta a "replace your edits?": true troca, false mantem a do usuario. */
+  onConfirm: (replace: boolean) => void;
+  onDismiss: () => void;
+  onOfferKey: () => void;
+};
+
+/**
+ * O estado do refinamento, acima da story: em andamento, a pergunta antes de
+ * trocar uma edicao do usuario (US-056), ou o resultado.
+ */
+function RefineStatus({ refine }: { refine: RefineControls }) {
+  const { state } = refine;
+  if (state.kind === "idle") return null;
+  if (state.kind === "running") {
+    return (
+      <p
+        role="status"
+        aria-busy="true"
+        className="mb-6 flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/5 px-4 py-3 text-sm text-black/75 dark:text-white/75"
+      >
+        <span
+          aria-hidden="true"
+          className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+        />
+        {REFINE_ACTIONS[state.action].label}: {EDITABLE_TITLES[state.section].toLowerCase()}… only
+        this section and the story summary go to the AI.
+      </p>
+    );
+  }
+  if (state.kind === "confirm") {
+    const sections = state.atRisk.map((s) => EDITABLE_TITLES[s].toLowerCase()).join(", ");
+    return (
+      <div
+        role="alertdialog"
+        aria-label="Replace your edits?"
+        className="mb-6 rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75"
+      >
+        <p>
+          <span className="font-semibold">You edited {sections}.</span> The AI has a new
+          version of it. Replace your edits with the AI version?
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => refine.onConfirm(false)}
+            autoFocus
+            className="rounded-lg bg-black px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
+          >
+            Keep my edits
+          </button>
+          <button
+            type="button"
+            onClick={() => refine.onConfirm(true)}
+            className="rounded-lg border border-black/15 px-3 py-1.5 text-sm transition-colors hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+          >
+            Replace with the AI version
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const tones = {
+    ok: "border-emerald-500/40 bg-emerald-500/10",
+    info: "border-black/15 bg-black/5 dark:border-white/20 dark:bg-white/5",
+    error: "border-red-500/40 bg-red-500/10",
+  };
+  return (
+    <div
+      role={state.tone === "error" ? "alert" : "status"}
+      className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm text-black/75 dark:text-white/75 ${tones[state.tone]}`}
+    >
+      <span>
+        {state.message}
+        {state.offerKey && (
+          <>
+            {" "}
+            <button
+              type="button"
+              onClick={refine.onOfferKey}
+              className="font-medium underline underline-offset-4"
+            >
+              Use your own Anthropic key
+            </button>
+          </>
+        )}
+      </span>
+      <button
+        type="button"
+        onClick={refine.onDismiss}
+        aria-label="Dismiss"
+        className="rounded px-1.5 text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+/** O menu de acoes de uma secao. Escolher dispara; o select volta ao rotulo. */
+function RefineMenu({
+  section,
+  name,
+  refine,
+}: {
+  section: EditableSection;
+  name: string;
+  refine: RefineControls;
+}) {
+  const actions = actionsFor(section);
+  if (actions.length === 0) return null;
+  return (
+    <select
+      value=""
+      disabled={refine.disabled}
+      aria-label={`Refine ${name} with AI`}
+      onChange={(event) => {
+        const action = event.target.value as RefineAction;
+        if (action) refine.onRefine(action, section);
+      }}
+      className="shrink-0 rounded-md border border-black/15 bg-transparent px-2 py-1 text-xs font-medium tracking-normal text-black/60 normal-case transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10 dark:focus-visible:outline-white"
+    >
+      <option value="">Refine…</option>
+      {actions.map((action) => (
+        <option key={action} value={action} title={REFINE_ACTIONS[action].hint}>
+          {REFINE_ACTIONS[action].label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * As versoes da story e a comparacao lado a lado (US-058): so as secoes que
+ * mudaram ficam destacadas, com o que saiu a esquerda e o que entrou a direita.
+ */
+function VersionsPanel({ versions }: { versions: StoryVersion[] }) {
+  const pair = defaultPair(versions);
+  const [left, setLeft] = useState<number | null>(null);
+  const [right, setRight] = useState<number | null>(null);
+  const [showSame, setShowSame] = useState(false);
+  if (versions.length === 0) return null;
+
+  const latestNumber = versions[versions.length - 1].number;
+  // A escolha do usuario vale enquanto a versao existir; senao, o par padrao.
+  const exists = (n: number | null) => n !== null && versions.some((v) => v.number === n);
+  const a = exists(left) ? left : (pair?.[0] ?? null);
+  const b = exists(right) ? right : (pair?.[1] ?? null);
+  const before = versions.find((v) => v.number === a);
+  const after = versions.find((v) => v.number === b);
+  const diffs = before && after ? compareStories(before.story, after.story) : [];
+  const changed = diffs.filter((d) => d.changed);
+  const same = diffs.filter((d) => !d.changed);
+  const select =
+    "rounded-md border border-black/15 bg-transparent px-2 py-1 text-sm dark:border-white/20";
+
+  return (
+    <section className="mt-12 border-t border-black/10 pt-8 dark:border-white/15">
+      <h3 className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50">
+        Versions ({versions.length})
+      </h3>
+      <ol className="mt-3 space-y-1 text-sm text-black/65 dark:text-white/65">
+        {versions.map((version) => (
+          <li key={version.number}>
+            {versionLabel(version)}
+            {version.number === latestNumber && (
+              <span className="ml-2 text-xs text-black/45 dark:text-white/45">(current)</span>
+            )}
+            {version.createdAt && (
+              <span className="ml-2 text-xs text-black/45 dark:text-white/45">
+                <LocalDate iso={version.createdAt} />
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      {versions.length < 2 ? (
+        <p className="mt-3 text-sm text-black/55 dark:text-white/55">
+          Edit or refine a section to create a second version and compare them.
+        </p>
+      ) : (
+        <>
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="compare-left">Compare</label>
+            <select
+              id="compare-left"
+              value={a ?? ""}
+              onChange={(event) => setLeft(Number(event.target.value))}
+              className={select}
+            >
+              {versions.map((v) => (
+                <option key={v.number} value={v.number}>
+                  v{v.number}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="compare-right">with</label>
+            <select
+              id="compare-right"
+              value={b ?? ""}
+              onChange={(event) => setRight(Number(event.target.value))}
+              className={select}
+            >
+              {versions.map((v) => (
+                <option key={v.number} value={v.number}>
+                  v{v.number}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {before && after && (
+            <div className="mt-5">
+              <p className="text-sm text-black/60 dark:text-white/60">
+                {changed.length === 0
+                  ? "These two versions are identical."
+                  : `${changed.length} section${changed.length === 1 ? "" : "s"} changed: ${changed.map((d) => d.title.toLowerCase()).join(", ")}.`}
+              </p>
+              <div className="mt-4 hidden grid-cols-2 gap-4 text-xs font-medium tracking-wide text-black/50 uppercase sm:grid dark:text-white/50">
+                <p>{versionLabel(before)}</p>
+                <p>{versionLabel(after)}</p>
+              </div>
+              {[...changed, ...(showSame ? same : [])].map((diff) => (
+                <div key={diff.section} className="mt-4">
+                  <h4 className="text-sm font-semibold">
+                    {diff.title}
+                    {diff.changed && (
+                      <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                        changed
+                      </span>
+                    )}
+                  </h4>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 sm:gap-4">
+                    <DiffColumn label={`v${before.number}`} lines={diff.before} />
+                    <DiffColumn label={`v${after.number}`} lines={diff.after} />
+                  </div>
+                </div>
+              ))}
+              {same.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowSame(!showSame)}
+                  className="mt-4 text-sm underline underline-offset-4 text-black/60 dark:text-white/60"
+                >
+                  {showSame
+                    ? "Hide the unchanged sections"
+                    : `Show the ${same.length} unchanged section${same.length === 1 ? "" : "s"}`}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function DiffColumn({ label, lines }: { label: string; lines: DiffLine[] }) {
+  const styles: Record<DiffLine["kind"], string> = {
+    same: "text-black/65 dark:text-white/65",
+    removed: "bg-red-500/10 text-red-900 line-through decoration-red-500/50 dark:text-red-200",
+    added: "bg-emerald-500/10 text-emerald-900 dark:text-emerald-200",
+  };
+  const marks: Record<DiffLine["kind"], string> = { same: " ", removed: "−", added: "+" };
+  return (
+    <div className="rounded-lg border border-black/10 p-3 dark:border-white/15">
+      <p className="mb-1 text-xs text-black/45 sm:hidden dark:text-white/45">{label}</p>
+      {lines.length === 0 ? (
+        <p className="text-sm text-black/40 dark:text-white/40">(empty)</p>
+      ) : (
+        <ul className="space-y-0.5 font-mono text-xs leading-relaxed">
+          {lines.map((line, index) => (
+            <li key={index} className={`rounded px-1 ${styles[line.kind]}`}>
+              <span aria-hidden="true" className="mr-1 select-none">
+                {marks[line.kind]}
+              </span>
+              <span className="sr-only">
+                {line.kind === "removed" ? "Removed: " : line.kind === "added" ? "Added: " : ""}
+              </span>
+              {line.text}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -1784,6 +2242,13 @@ function StoryView(
               }}
             />
           ),
+          refineMenu: controls.refine && (
+            <RefineMenu
+              section={section}
+              name={EDITABLE_TITLES[section].toLowerCase()}
+              refine={controls.refine}
+            />
+          ),
         }
       : undefined;
   const scenarios = (story.acceptance_criteria ?? []).filter(
@@ -1811,6 +2276,7 @@ function StoryView(
           </h2>
           <div className="flex shrink-0 gap-2">
             {storyEdit && <EditButton name="story" onClick={storyEdit.onEdit} />}
+            {storyEdit?.refineMenu}
             {full && <CopySection text={storyMarkdown(full)} name="story" />}
           </div>
         </div>
@@ -2070,6 +2536,7 @@ function Scenario({ criterion }: { criterion: Partial<AcceptanceCriterion> }) {
 type EditControls = {
   edited: EditableSection[];
   onSave: (section: EditableSection, story: UserStory) => void;
+  refine?: RefineControls;
 };
 
 /** O estado de edicao de uma secao. */
@@ -2078,6 +2545,8 @@ type SectionEdit = {
   editing: boolean;
   onEdit: () => void;
   editor: ReactNode;
+  /** O menu "Refine…" (US-057), se a secao tem acoes. */
+  refineMenu?: ReactNode;
 };
 
 function Section({
@@ -2101,6 +2570,7 @@ function Section({
         {!edit?.editing && (
           <div className="flex gap-2">
             {edit && <EditButton name={title.toLowerCase()} onClick={edit.onEdit} />}
+            {edit?.refineMenu}
             {copy?.text && <CopySection text={copy.text} name={copy.name} />}
           </div>
         )}
