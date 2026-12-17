@@ -104,19 +104,30 @@ def vector_literal(vector: list[float]) -> str:
 
 
 def search_chunks(
-    conn: psycopg.Connection, workspace_id: uuid.UUID, vector: list[float], k: int = TOP_K
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    vector: list[float],
+    k: int = TOP_K,
+    document_ids: list[uuid.UUID] | None = None,
 ) -> list[RetrievedChunk]:
     """Os k trechos do workspace mais proximos do vetor, do mais proximo ao
-    menos. Varredura filtrada, sem indice (ADR-001): exata nesta escala."""
+    menos. Varredura filtrada, sem indice (ADR-001): exata nesta escala.
+
+    `document_ids`: so os trechos desses documentos (o seletor de fontes do
+    gerador, F2-S1). None e o workspace inteiro."""
     literal = vector_literal(vector)
+    only = " AND c.document_id = ANY(%s)" if document_ids is not None else ""
+    params: tuple[Any, ...] = (literal, workspace_id)
+    if document_ids is not None:
+        params += (list(document_ids),)
     rows = conn.execute(
         "SELECT c.id, c.document_id, c.source_title, c.position, c.text,"
         " 1 - (c.embedding <=> %s::vector) AS similarity"
         " FROM chunks c"
-        " WHERE c.workspace_id = %s AND c.embedding IS NOT NULL"
+        f" WHERE c.workspace_id = %s AND c.embedding IS NOT NULL{only}"
         " ORDER BY c.embedding <=> %s::vector, c.id"
         " LIMIT %s",
-        (literal, workspace_id, literal, k),
+        (*params, literal, k),
     ).fetchall()
     return [RetrievedChunk(r[0], r[1], r[2], int(r[3]), r[4], float(r[5])) for r in rows]
 
