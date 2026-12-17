@@ -97,6 +97,7 @@ Architecture decisions are documented in `docs/adr/`:
 - **ADR-006** — Stream the user story as partial JSON snapshots, parsed on the server *(written)*
 - **ADR-007** to **ADR-009** — Free hosting and cost guards; story separates facts, assumptions and questions; demo model and bring-your-own-key *(written)*
 - **ADR-010** — Generations run with thinking disabled; the demo moves to Haiku 5.5 *(written)*
+- **ADR-011** — Anonymous workspaces, 7-day retention and limits *(written; the API exists, the RAG screen is in progress, F1)*
 
 ## Running locally
 

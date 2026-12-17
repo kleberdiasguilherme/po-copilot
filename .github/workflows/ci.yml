@@ -20,6 +20,26 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
+    # Postgres + pgvector para os testes de integracao (F1, US-048). Mesma
+    # versao maior do Neon em producao (18), como fixa o ADR-001. Gratuito, e
+    # a CI nunca chama Voyage nem Anthropic: embeddings e modelo sao mock.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: po_copilot
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: po_copilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U po_copilot -d po_copilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://po_copilot:ci-only-password@localhost:5432/po_copilot_test
+      REQUIRE_DATABASE_TESTS: '1'
     steps:
       - uses: actions/checkout@v4
 
