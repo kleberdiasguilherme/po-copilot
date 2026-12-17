@@ -89,7 +89,7 @@ Every planned module already has a page on the site with its done criterion, so 
 Architecture decisions are documented in `docs/adr/`:
 
 - **ADR-000** — Base architecture *(written)*
-- **ADR-001** — pgvector vs. Pinecone for retrieval *(planned, M2)*
+- **ADR-001** — Retrieval: pgvector on Neon + Voyage embeddings, vs. Pinecone *(written; RAG itself is in progress, F1)*
 - **ADR-002** — LLMOps: observability, guardrails, cost control *(planned, M3)*
 - **ADR-003** — Fine-tuned classifier vs. LLM classification *(planned, M4)*
 - **ADR-004** — Update the model identifier to Claude Sonnet 5 *(written)*
