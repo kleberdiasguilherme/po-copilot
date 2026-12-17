@@ -4,6 +4,7 @@
 //
 // Tudo fica no navegador de quem usa. Nada daqui vai para o servidor.
 
+import type { EditableSection } from "./edits";
 import type { StorySource } from "./story-options";
 import type { UserStory } from "./types";
 
@@ -24,6 +25,10 @@ export type SavedGeneration = {
   // F2-S1: os trechos que foram ao modelo; null/ausente sem fontes pedidas.
   // Opcional: o historico gravado antes da F2 continua valendo.
   sources?: StorySource[] | null;
+  // F2-S3 (US-056): as secoes que o usuario editou a mao (proveniencia) e
+  // quando a story mudou por ultimo. `story` ja traz o texto editado.
+  edited?: EditableSection[];
+  updatedAt?: string; // ISO 8601
 };
 
 export type Draft = {
@@ -81,6 +86,20 @@ export function addToHistory(
     generation,
     ...history.filter((item) => item.generationId !== generation.generationId),
   ].slice(0, HISTORY_LIMIT);
+}
+
+/**
+ * Troca a geracao no lugar dela (uma edicao): a ordem do historico nao muda.
+ * Se ela nao esta no historico, entra no topo.
+ */
+export function updateInHistory(
+  history: SavedGeneration[],
+  generation: SavedGeneration,
+): SavedGeneration[] {
+  if (!history.some((item) => item.generationId === generation.generationId)) {
+    return addToHistory(history, generation);
+  }
+  return history.map((item) => (item.generationId === generation.generationId ? generation : item));
 }
 
 export function removeFromHistory(

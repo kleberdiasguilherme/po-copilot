@@ -52,16 +52,33 @@ import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./in
 import { isTooBig, reviewStage, splitOptions, withKnownFacts } from "./next-steps";
 import { citationLabel, evidenceSummary, evidenceSummaryText } from "./evidence";
 import {
+  applyDraft,
+  EDITABLE_TITLES,
+  EDITOR_FIELDS,
+  editedSections,
+  saveEdit,
+  sectionDraft,
+  type EditableSection,
+  type SectionDraft,
+} from "./edits";
+import {
   addToHistory,
   browserStorage,
   isOutOfDate,
   readDraft,
   readHistory,
   removeFromHistory,
+  updateInHistory,
   writeDraft,
   writeHistory,
   type SavedGeneration,
 } from "./saved";
+import {
+  canStoreInWorkspace,
+  mergeHistories,
+  parseStoredStories,
+  storyRecordPayload,
+} from "./story-store";
 import {
   EMPTY_OPTIONS,
   filledCount,
@@ -121,6 +138,10 @@ type DoneEvent = {
   sources?: unknown;
 };
 
+// Onde a story na tela esta guardada (US-056): so no navegador, ou tambem no
+// workspace do visitante.
+type StoreState = "browser" | "saving" | "workspace" | "failed";
+
 type DocumentsState =
   | { kind: "idle" }
   | { kind: "loading" }
@@ -158,6 +179,7 @@ export function Generator({ children }: { children?: ReactNode }) {
   const [workspace, setWorkspace] = useState<WorkspaceCredentials | null>(null);
   const [sourceChoice, setSourceChoice] = useState<SourceChoice>(NO_SOURCES);
   const [documents, setDocuments] = useState<DocumentsState>({ kind: "idle" });
+  const [storeState, setStoreState] = useState<StoreState>("browser");
   const controllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
@@ -255,6 +277,73 @@ export function Generator({ children }: { children?: ReactNode }) {
     if (restored) writeHistory(browserStorage(), history);
   }, [restored, history]);
 
+  // Com workspace, as stories guardadas nele entram no historico (US-056): a
+  // edicao feita antes de limpar o navegador, ou noutra aba, volta. Uma vez por
+  // visita; sem workspace, nada e pedido e o banco gratuito continua dormindo.
+  const workspaceId = workspace?.id;
+  useEffect(() => {
+    if (!API_URL || !restored || !workspace) return;
+    let cancelled = false;
+    fetch(`${API_URL}/api/workspaces/${workspace.id}/stories`, {
+      headers: workspaceHeaders(workspace),
+    })
+      .then(async (response) => {
+        if (cancelled || !response.ok) return;
+        const remote = parseStoredStories(await response.json());
+        if (remote.length === 0) return;
+        setHistory((current) => mergeHistories(current, remote));
+        // A story na tela pode ter uma edicao mais nova no workspace.
+        setResult((current) => {
+          if (!current) return current;
+          const [newest] = mergeHistories([current], remote.filter(
+            (item) => item.generationId === current.generationId,
+          ));
+          return newest ?? current;
+        });
+      })
+      .catch(() => {
+        // Servidor dormindo ou fora: o historico local continua valendo.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // So o id importa: o mesmo workspace nao e pedido de novo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, workspaceId]);
+
+  /** Grava a story no workspace, se houver um; senao ela fica so no navegador. */
+  async function storeInWorkspace(saved: SavedGeneration) {
+    if (!API_URL || !workspace || !canStoreInWorkspace(saved)) {
+      setStoreState("browser");
+      return;
+    }
+    setStoreState("saving");
+    try {
+      const response = await fetch(
+        `${API_URL}/api/workspaces/${workspace.id}/stories/${saved.generationId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", ...workspaceHeaders(workspace) },
+          body: JSON.stringify(storyRecordPayload(saved)),
+        },
+      );
+      setStoreState(response.ok ? "workspace" : "failed");
+    } catch {
+      setStoreState("failed");
+    }
+  }
+
+  // Uma secao editada (US-056): a story na tela, o historico e o workspace
+  // recebem a mesma versao.
+  function saveSectionEdit(section: EditableSection, story: UserStory) {
+    if (!result) return;
+    const next = saveEdit(result, section, story);
+    if (next === result) return;
+    setResult(next);
+    setHistory((current) => updateInHistory(current, next));
+    void storeInWorkspace(next);
+  }
+
   const trimmed = description.trim();
   const busy =
     state.kind === "waking" || state.kind === "loading" || state.kind === "streaming";
@@ -277,10 +366,18 @@ export function Generator({ children }: { children?: ReactNode }) {
     setResult(item);
     setAttempted(false);
     setState({ kind: "idle" });
+    setStoreState(workspace && canStoreInWorkspace(item) ? "workspace" : "browser");
   }
 
   function deleteSaved(generationId: string) {
     setHistory((current) => removeFromHistory(current, generationId));
+    // Apagada aqui, apagada no workspace: senao ela voltaria na proxima visita.
+    if (API_URL && workspace && /^[0-9a-f]{32}$/.test(generationId)) {
+      void fetch(`${API_URL}/api/workspaces/${workspace.id}/stories/${generationId}`, {
+        method: "DELETE",
+        headers: workspaceHeaders(workspace),
+      }).catch(() => undefined);
+    }
   }
 
   function finish(done: DoneEvent, input: string) {
@@ -297,6 +394,7 @@ export function Generator({ children }: { children?: ReactNode }) {
     setResult(saved);
     setHistory((current) => addToHistory(current, saved));
     setState({ kind: "idle" });
+    void storeInWorkspace(saved);
   }
 
   async function generate(event?: FormEvent) {
@@ -615,6 +713,8 @@ export function Generator({ children }: { children?: ReactNode }) {
               onAnswerQuestions={() =>
                 fillDescription(withKnownFacts(description, result.story.open_questions))
               }
+              onSaveEdit={saveSectionEdit}
+              storeText={storeText(storeState, workspace !== null)}
             />
           )}
         </div>
@@ -1092,19 +1192,37 @@ function Waking({ startedAt }: { startedAt: number }) {
  * A story concluida (US-040, US-041, US-042): o aviso de desatualizada, as
  * acoes de copiar no topo e no fim, e o voto.
  */
+function storeText(state: StoreState, hasWorkspace: boolean): string {
+  switch (state) {
+    case "saving":
+      return "saving to your workspace…";
+    case "workspace":
+      return "saved in this browser and in your workspace (deleted after 7 days without use)";
+    case "failed":
+      return "saved in this browser only — could not save to your workspace";
+    default:
+      return hasWorkspace ? "saved in this browser" : "saved in this browser only";
+  }
+}
+
 function ResultView({
   result,
   outOfDate,
   onRegenerate,
   onUseSplit,
   onAnswerQuestions,
+  onSaveEdit,
+  storeText,
 }: {
   result: SavedGeneration;
   outOfDate: boolean;
   onRegenerate: () => void;
   onUseSplit: (text: string) => void;
   onAnswerQuestions: () => void;
+  onSaveEdit: (section: EditableSection, story: UserStory) => void;
+  storeText: string;
 }) {
+  const edited = editedSections(result);
   return (
     <div>
       {outOfDate && (
@@ -1125,14 +1243,30 @@ function ResultView({
 
       <p className="mb-4 text-xs text-black/50 dark:text-white/50">
         Generated <LocalDate iso={result.createdAt} />
-        {result.promptVersion && ` · prompt ${result.promptVersion}`} · saved in this
-        browser only
+        {result.promptVersion && ` · prompt ${result.promptVersion}`}
+        {result.updatedAt && (
+          <>
+            {" "}
+            · edited <LocalDate iso={result.updatedAt} />
+          </>
+        )}{" "}
+        · {storeText}
+      </p>
+      <p className="mb-4 text-xs text-black/50 dark:text-white/50">
+        {edited.length > 0
+          ? `You edited ${edited.length} section${edited.length === 1 ? "" : "s"}. Generating again creates a new story — this one stays in Recent stories.`
+          : "Every section has an Edit button: fix it in place, no need to generate again."}
       </p>
 
       <SourcesUsed sources={result.sources} />
       <CopyActions story={result.story} />
       <div className={outOfDate ? "opacity-60" : undefined}>
-        <StoryView story={result.story} copyable sources={result.sources} />
+        <StoryView
+          story={result.story}
+          copyable
+          sources={result.sources}
+          edit={{ edited, onSave: onSaveEdit }}
+        />
       </div>
 
       <NextSteps
@@ -1598,42 +1732,91 @@ function CopyFallback({ text, onClose }: { text: string; onClose: () => void }) 
  * aparece quando o primeiro trecho dela chega, e cresce dali.
  *
  * `copyable` so com a story validada: cada secao ganha o proprio "Copy".
+ * `edit` (US-056) so com a story validada: cada secao ganha "Edit", e a que o
+ * usuario mudou mostra "edited by you".
  */
 function StoryView(
   props:
-    | { story: PartialUserStory; provisional: true; copyable?: never; sources?: never }
+    | {
+        story: PartialUserStory;
+        provisional: true;
+        copyable?: never;
+        sources?: never;
+        edit?: never;
+      }
     | {
         story: UserStory;
         copyable: true;
         provisional?: never;
         sources?: StorySource[] | null;
+        edit?: EditControls;
       },
 ) {
   const { story } = props;
+  const [editing, setEditing] = useState<EditableSection | null>(null);
   const sources = props.sources ?? null;
   const claims = (story.problem_and_evidence ?? []).filter((claim) => claim.claim);
   const provisional = props.provisional === true;
   const full = props.copyable ? props.story : null;
+  const controls = props.copyable ? props.edit : undefined;
+  // Editando, a secao vazia tambem aparece: e onde se acrescenta o primeiro item.
+  const editable = full !== null && controls !== undefined;
   const copyOf = (section: StorySection) =>
     full
       ? { text: sectionMarkdown(full, section), name: SECTION_TITLES[section].toLowerCase() }
       : undefined;
+  const editOf = (section: EditableSection): SectionEdit | undefined =>
+    full && controls
+      ? {
+          edited: controls.edited.includes(section),
+          editing: editing === section,
+          // Uma secao por vez: abrir outra fecha a anterior sem salvar.
+          onEdit: () => setEditing(section),
+          editor: (
+            <SectionEditor
+              key={section}
+              section={section}
+              story={full}
+              onCancel={() => setEditing(null)}
+              onSave={(next) => {
+                controls.onSave(section, next);
+                setEditing(null);
+              }}
+            />
+          ),
+        }
+      : undefined;
   const scenarios = (story.acceptance_criteria ?? []).filter(
     (criterion) => criterion.scenario,
   );
+  const storyEdit = editOf("story");
+  const shows = (items: string[] | undefined) => (items?.length ?? 0) > 0 || editable;
 
   return (
     <article>
-      {story.title && (
+      {storyEdit?.editing && (
+        <section>
+          <h2 className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50">
+            Editing the story
+          </h2>
+          <div className="mt-4">{storyEdit.editor}</div>
+        </section>
+      )}
+
+      {!storyEdit?.editing && story.title && (
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-2xl font-semibold tracking-tight text-balance">
             {story.title}
+            {storyEdit?.edited && <EditedBadge />}
           </h2>
-          {full && <CopySection text={storyMarkdown(full)} name="story" />}
+          <div className="flex shrink-0 gap-2">
+            {storyEdit && <EditButton name="story" onClick={storyEdit.onEdit} />}
+            {full && <CopySection text={storyMarkdown(full)} name="story" />}
+          </div>
         </div>
       )}
 
-      {story.as_a !== undefined && (
+      {!storyEdit?.editing && story.as_a !== undefined && (
         <p className="mt-4 max-w-3xl text-lg leading-relaxed text-black/75 text-pretty dark:text-white/75">
           <Keyword>As a</Keyword> {story.as_a}
           {story.i_want !== undefined && (
@@ -1705,17 +1888,25 @@ function StoryView(
 
       {/* Antes dos criterios: o que precisa de confirmacao antes de qualquer
           criterio valer (ADR-008). */}
-      {story.assumptions && story.assumptions.length > 0 && (
-        <Section title="Assumptions to confirm" copy={copyOf("assumptions")}>
+      {shows(story.assumptions) && (
+        <Section
+          title="Assumptions to confirm"
+          copy={copyOf("assumptions")}
+          edit={editOf("assumptions")}
+        >
           <p className="mb-3 text-sm text-black/55 dark:text-white/55">
             Not in your description. Confirm or correct before using the story.
           </p>
-          <BulletList items={story.assumptions} />
+          <BulletList items={story.assumptions ?? []} />
         </Section>
       )}
 
-      {scenarios.length > 0 && (
-        <Section title="Acceptance criteria" copy={copyOf("acceptance_criteria")}>
+      {(scenarios.length > 0 || editable) && (
+        <Section
+          title="Acceptance criteria"
+          copy={copyOf("acceptance_criteria")}
+          edit={editOf("acceptance_criteria")}
+        >
           <ol className="space-y-4">
             {scenarios.map((criterion, index) => (
               <li key={index}>
@@ -1726,32 +1917,44 @@ function StoryView(
         </Section>
       )}
 
-      {story.definition_of_done && story.definition_of_done.length > 0 && (
-        <Section title="Definition of done" copy={copyOf("definition_of_done")}>
-          <BulletList items={story.definition_of_done} />
+      {shows(story.definition_of_done) && (
+        <Section
+          title="Definition of done"
+          copy={copyOf("definition_of_done")}
+          edit={editOf("definition_of_done")}
+        >
+          <BulletList items={story.definition_of_done ?? []} />
         </Section>
       )}
 
-      {story.edge_cases && story.edge_cases.length > 0 && (
-        <Section title="Edge cases" copy={copyOf("edge_cases")}>
-          <BulletList items={story.edge_cases} />
+      {shows(story.edge_cases) && (
+        <Section title="Edge cases" copy={copyOf("edge_cases")} edit={editOf("edge_cases")}>
+          <BulletList items={story.edge_cases ?? []} />
         </Section>
       )}
 
-      {story.open_questions && story.open_questions.length > 0 && (
-        <Section title="Open questions" copy={copyOf("open_questions")}>
-          <BulletList items={story.open_questions} />
+      {shows(story.open_questions) && (
+        <Section
+          title="Open questions"
+          copy={copyOf("open_questions")}
+          edit={editOf("open_questions")}
+        >
+          <BulletList items={story.open_questions ?? []} />
         </Section>
       )}
 
-      {story.out_of_scope && story.out_of_scope.length > 0 && (
-        <Section title="Out of scope" copy={copyOf("out_of_scope")}>
-          <BulletList items={story.out_of_scope} />
+      {shows(story.out_of_scope) && (
+        <Section title="Out of scope" copy={copyOf("out_of_scope")} edit={editOf("out_of_scope")}>
+          <BulletList items={story.out_of_scope ?? []} />
         </Section>
       )}
 
       {story.success_metric?.metric && (
-        <Section title="Success metric" copy={copyOf("success_metric")}>
+        <Section
+          title="Success metric"
+          copy={copyOf("success_metric")}
+          edit={editOf("success_metric")}
+        >
           <dl className="space-y-2 text-sm leading-relaxed text-black/70 dark:text-white/70">
             <div>
               <dt className="inline font-semibold text-black dark:text-white">Metric: </dt>
@@ -1863,13 +2066,29 @@ function Scenario({ criterion }: { criterion: Partial<AcceptanceCriterion> }) {
   );
 }
 
+/** O que a tela passa para a story poder ser editada (US-056). */
+type EditControls = {
+  edited: EditableSection[];
+  onSave: (section: EditableSection, story: UserStory) => void;
+};
+
+/** O estado de edicao de uma secao. */
+type SectionEdit = {
+  edited: boolean;
+  editing: boolean;
+  onEdit: () => void;
+  editor: ReactNode;
+};
+
 function Section({
   title,
   copy,
+  edit,
   children,
 }: {
   title: string;
   copy?: { text: string; name: string };
+  edit?: SectionEdit;
   children: ReactNode;
 }) {
   return (
@@ -1877,15 +2096,150 @@ function Section({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50">
           {title}
+          {edit?.edited && <EditedBadge />}
         </h3>
-        {copy?.text && <CopySection text={copy.text} name={copy.name} />}
+        {!edit?.editing && (
+          <div className="flex gap-2">
+            {edit && <EditButton name={title.toLowerCase()} onClick={edit.onEdit} />}
+            {copy?.text && <CopySection text={copy.text} name={copy.name} />}
+          </div>
+        )}
       </div>
-      <div className="mt-4">{children}</div>
+      <div className="mt-4">{edit?.editing ? edit.editor : children}</div>
     </section>
   );
 }
 
+/** Proveniencia: esta secao e do usuario, nao da IA (US-056). */
+function EditedBadge() {
+  return (
+    <span className="ml-2 inline-block rounded bg-sky-500/15 px-1.5 py-0.5 align-middle text-xs font-medium tracking-normal text-sky-800 normal-case dark:text-sky-300">
+      edited by you
+    </span>
+  );
+}
+
+function EditButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Edit ${name}`}
+      className="shrink-0 rounded-md border border-black/15 px-2.5 py-1 text-xs font-medium tracking-normal text-black/60 normal-case transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10 dark:focus-visible:outline-white"
+    >
+      Edit
+    </button>
+  );
+}
+
+/**
+ * O formulario de uma secao (US-056). Comeca com o texto atual; "Save" so
+ * muda esta secao, e um rascunho que nao forma a secao (um cenario sem Then,
+ * uma lista de DoD vazia) mostra o porque e nao grava nada.
+ */
+function SectionEditor({
+  section,
+  story,
+  onSave,
+  onCancel,
+}: {
+  section: EditableSection;
+  story: UserStory;
+  onSave: (story: UserStory) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<SectionDraft>(() => sectionDraft(story, section));
+  const [error, setError] = useState<string | null>(null);
+  const baseId = useId();
+  const errorId = `${baseId}-error`;
+  const input =
+    "mt-1.5 block w-full rounded-lg border border-black/15 bg-transparent px-3 py-2 text-sm leading-relaxed focus-visible:border-black/40 focus-visible:outline-none aria-[invalid=true]:border-red-500/60 dark:border-white/20 dark:focus-visible:border-white/50";
+  const fields = EDITOR_FIELDS[section];
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    const result = applyDraft(story, section, draft);
+    if ("error" in result) {
+      setError(result.error);
+      return;
+    }
+    onSave(result.story);
+  }
+
+  return (
+    <form
+      onSubmit={save}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onCancel();
+      }}
+      aria-label={`Edit ${EDITABLE_TITLES[section].toLowerCase()}`}
+      className="space-y-4 rounded-xl border border-sky-500/40 bg-sky-500/5 p-4"
+    >
+      {fields.map((field, index) => {
+        const id = `${baseId}-${field.key}`;
+        const common = {
+          id,
+          value: draft[field.key] ?? "",
+          onChange: (event: { target: { value: string } }) => {
+            setDraft({ ...draft, [field.key]: event.target.value });
+            setError(null);
+          },
+          autoFocus: index === 0,
+          "aria-invalid": error ? true : undefined,
+          "aria-describedby": [field.hint ? `${id}-hint` : "", error ? errorId : ""]
+            .filter(Boolean)
+            .join(" ") || undefined,
+          className: `${input} ${section === "acceptance_criteria" ? "font-mono" : ""}`,
+        };
+        return (
+          <div key={field.key}>
+            <label htmlFor={id} className="text-sm font-medium">
+              {field.label}
+            </label>
+            {field.multiline ? (
+              <textarea rows={field.rows ?? 3} {...common} />
+            ) : (
+              <input type="text" {...common} />
+            )}
+            {field.hint && (
+              <p id={`${id}-hint`} className="mt-1 text-xs text-black/55 dark:text-white/55">
+                {field.hint}
+              </p>
+            )}
+          </div>
+        );
+      })}
+      {error && (
+        <p id={errorId} role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="submit"
+          className="rounded-lg bg-black px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-black/15 px-3 py-1.5 text-sm transition-colors hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+        >
+          Cancel
+        </button>
+        <span className="text-xs text-black/50 dark:text-white/50">
+          Only this section changes. The AI will not overwrite it without asking you.
+        </span>
+      </div>
+    </form>
+  );
+}
+
 function BulletList({ items }: { items: string[] }) {
+  if (items.length === 0) {
+    return <p className="text-sm text-black/45 dark:text-white/45">None yet.</p>;
+  }
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-black/70 marker:text-black/30 dark:text-white/70 dark:marker:text-white/30">
       {items.map((item, index) => (

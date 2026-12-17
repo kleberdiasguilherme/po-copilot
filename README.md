@@ -32,7 +32,7 @@ Each module of the site shows the same status in its navigation; the single sour
 | F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
 | F0B | Cost control and "bring your own AI key" | 🚧 In progress |
 | F1 | RAG context: answers from your documents, with the source passage cited | ✅ Live (`/context`; [seed evals](docs/evals/2026-12-rag-seed.md): 10/10) |
-| F2 | Stories with evidence: every statement sourced or marked as an assumption | 🚧 In progress (sources, optional fields and checked citations live; inline editing next) |
+| F2 | Stories with evidence: every statement sourced or marked as an assumption | 🚧 In progress (sources, optional fields, checked citations and inline editing live; refinement and versions next) |
 | F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
 | F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |
 | F5 | Connected roadmap: every item tied to an objective or a metric | 🔨 Planned |
