@@ -19,6 +19,7 @@ from app.user_story import (
     CompletedUserStory,
     InvalidUserStoryError,
     UserStory,
+    UserStoryV21,
     generate_user_story,
     stream_user_story,
 )
@@ -156,7 +157,9 @@ def health() -> dict[str, str]:
 
 @app.post(
     "/api/user-story",
-    response_model=UserStory,
+    # As duas: com o v2_1 no ar, um response_model so de UserStory descartaria
+    # os campos novos (suggested_splits) na serializacao.
+    response_model=UserStoryV21 | UserStory,
 )
 def create_user_story(
     request: UserStoryRequest,
@@ -275,8 +278,9 @@ class FeedbackRequest(BaseModel):
     generation_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     vote: Literal["useful", "not_useful"]
     reasons: list[FeedbackReason] = Field(default_factory=list, max_length=5)
-    # O nome do arquivo do prompt, que e a versao (US-008).
-    prompt_version: str = Field(pattern=r"^user_story_v\d+$")
+    # O nome do arquivo do prompt, que e a versao (US-008): user_story_v2,
+    # user_story_v2_1...
+    prompt_version: str = Field(pattern=r"^user_story_v\d+(_\d+)?$")
 
 
 # Feedback nao gasta API, mas cada voto vira uma linha de log: o limite so

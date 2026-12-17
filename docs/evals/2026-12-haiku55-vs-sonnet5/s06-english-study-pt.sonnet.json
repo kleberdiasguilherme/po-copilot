@@ -1,0 +1,119 @@
+{
+  "case": "s06-english-study-pt",
+  "description": "estudar para teste de ingles",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3427,
+  "output_tokens": 2480,
+  "latency_ms": 26627,
+  "first_token_ms": 13840,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.03165,
+  "schema_valid": true,
+  "output": {
+    "title": "Practice Tool for English Test Preparation",
+    "as_a": "student preparing for an English test",
+    "i_want": "practice targeted exercises and see my progress toward being ready for the test",
+    "so_that": "I feel confident and prepared when I take the test",
+    "assumptions": [
+      "[confirm] The test is a specific exam (e.g., a school exam, TOEFL, or IELTS) rather than general English practice",
+      "[confirm] Students access this feature through a mobile or web app",
+      "[confirm] Students have individual accounts so their progress can be saved and resumed",
+      "[confirm] Practice content covers specific skill areas such as grammar, vocabulary, reading, or listening",
+      "[confirm] The student can set a target test date within the tool",
+      "[confirm] Reminders or notifications are sent to encourage regular study",
+      "[confirm] Progress history persists across sessions and devices"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Student starts a practice session",
+        "given": [
+          "the student is on the practice feature's home screen"
+        ],
+        "when": [
+          "the student selects a topic and starts a practice session"
+        ],
+        "then": [
+          "a set of exercises for that topic is presented one at a time"
+        ]
+      },
+      {
+        "scenario": "Student completes a practice session",
+        "given": [
+          "the student has answered all exercises in a session"
+        ],
+        "when": [
+          "the student submits the last answer"
+        ],
+        "then": [
+          "the student sees a score for that session",
+          "the result is saved to the student's progress history"
+        ]
+      },
+      {
+        "scenario": "Student resumes an interrupted session",
+        "given": [
+          "the student started a practice session but left before finishing"
+        ],
+        "when": [
+          "the student returns to the practice feature"
+        ],
+        "then": [
+          "the student is offered the option to continue the unfinished session from where they left off"
+        ]
+      },
+      {
+        "scenario": "Student reviews progress over time",
+        "given": [
+          "the student has completed at least one practice session"
+        ],
+        "when": [
+          "the student opens the progress view"
+        ],
+        "then": [
+          "the student sees their scores from past sessions in chronological order"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Practice exercises and scoring logic are covered by automated tests",
+      "Content for at least one topic has been reviewed for accuracy by a subject-matter reviewer",
+      "The practice session and progress views meet the team's accessibility standard",
+      "Feature has been tested on the supported platform(s)",
+      "Documentation describing how to add new practice content is written"
+    ],
+    "edge_cases": [
+      "Student starts a practice session with no exercises available for the selected topic",
+      "Student has not completed any sessions yet and opens the progress view",
+      "Student's set target test date has already passed",
+      "Student submits a session with some exercises left unanswered",
+      "Student loses connectivity mid-session [confirm if offline support is required]"
+    ],
+    "open_questions": [
+      "What specific test or exam format should the practice content target?",
+      "Which skill areas (grammar, vocabulary, listening, reading, speaking) are in scope for this story?",
+      "Is a target test date and countdown a required part of this story, or a separate feature?",
+      "Should reminders/notifications be part of this story or handled separately?"
+    ],
+    "out_of_scope": [
+      "Live tutoring or teacher-led sessions",
+      "Official test registration or administration",
+      "Video or audio-based speaking practice",
+      "Certification or proof of completion for external use"
+    ],
+    "success_metric": {
+      "metric": "Average practice session score rises from the current baseline to ≥ [confirm] 75% within [confirm] 6 weeks of regular use",
+      "how_to_measure": "Compare the average score of a student's first three practice sessions against their most recent three sessions"
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "The request bundles several independent capabilities (practice content delivery, progress tracking, scheduling/reminders, and test-date goal setting) that each represent a separate deliverable.",
+      "suggested_splits": [
+        "Permitir que o aluno pratique exercícios de gramática e vocabulário em inglês e veja sua pontuação ao final de cada sessão.",
+        "Mostrar ao aluno um histórico de progresso com as pontuações de sessões de estudo anteriores ao longo do tempo.",
+        "Enviar lembretes periódicos para o aluno estudar, com base em uma data-alvo de teste definida por ele."
+      ]
+    }
+  }
+}

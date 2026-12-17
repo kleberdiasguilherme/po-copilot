@@ -49,7 +49,7 @@ class AnthropicProvider:
 
     def __init__(self, client: anthropic.Anthropic | None = None, model: str | None = None):
         self._client = client or anthropic.Anthropic(api_key=settings.anthropic_api_key or None)
-        self.model = model or settings.anthropic_model
+        self.model = model or settings.demo_model
 
     def complete(
         self,

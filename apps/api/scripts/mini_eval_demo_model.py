@@ -32,10 +32,10 @@ from dotenv import dotenv_values  # noqa: E402
 from app.config import ENV_FILE, settings  # noqa: E402
 from app.providers.anthropic_provider import AnthropicProvider, Completion  # noqa: E402
 from app.user_story import (  # noqa: E402
-    USER_STORY_SCHEMA,
     InvalidUserStoryError,
     load_prompt,
     parse_user_story,
+    schema_for,
 )
 
 SEED_FILE = REPO_DIR / "evals" / "cases" / "user_story_seed.jsonl"
@@ -65,9 +65,9 @@ def list_models() -> None:
         print(model.id)
 
 
-def run(models: dict[str, str]) -> None:
+def run(models: dict[str, str], prompt_name: str) -> None:
     api = client()
-    prompt = load_prompt()
+    prompt = load_prompt(prompt_name)
     cases = load_cases()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -86,7 +86,7 @@ def run(models: dict[str, str]) -> None:
                 for chunk in provider.stream(
                     system=prompt.text,
                     messages=[{"role": "user", "content": case["description"]}],
-                    output_schema=USER_STORY_SCHEMA,
+                    output_schema=schema_for(prompt.version),
                 ):
                     if isinstance(chunk, Completion):
                         completion = chunk
@@ -111,7 +111,7 @@ def run(models: dict[str, str]) -> None:
                 )
                 # "Schema valido de primeira": o parse do app, sem retry.
                 try:
-                    story = parse_user_story(completion.text)
+                    story = parse_user_story(completion.text, prompt.version)
                     record["schema_valid"] = True
                     record["output"] = story.model_dump()
                 except InvalidUserStoryError as exc:
@@ -139,6 +139,8 @@ def main() -> None:
     mode.add_argument("--run", action="store_true")
     parser.add_argument("--haiku")
     parser.add_argument("--sonnet")
+    # A rodada de 16/12 usou user_story_v2_1 (com o schema dele).
+    parser.add_argument("--prompt", default="user_story_v2_1")
     args = parser.parse_args()
 
     if args.list_models:
@@ -146,7 +148,7 @@ def main() -> None:
         return
     if not (args.haiku and args.sonnet):
         sys.exit("--run needs --haiku and --sonnet (confirm the IDs with --list-models)")
-    run({"haiku": args.haiku, "sonnet": args.sonnet})
+    run({"haiku": args.haiku, "sonnet": args.sonnet}, args.prompt)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,120 @@
+{
+  "case": "s08-with-constraint",
+  "description": "Warehouse pickers on the night shift scan items with handheld scanners. When the Wi-Fi drops, scans are lost and they have to redo the picking list. The fix must work offline for at least a full 8-hour shift.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3491,
+  "output_tokens": 2475,
+  "latency_ms": 12975,
+  "first_token_ms": 6622,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00159,
+  "schema_valid": true,
+  "output": {
+    "title": "Keep picking scans when Wi-Fi drops on night-shift handhelds",
+    "as_a": "night-shift warehouse picker using a handheld scanner",
+    "i_want": "my scans to be recorded and kept on the scanner when the Wi-Fi connection drops, and to keep picking through a full 8-hour shift without a connection",
+    "so_that": "I do not have to redo the picking list after every connection drop and can finish my shift's picks",
+    "assumptions": [
+      "[confirm] The picking list is downloaded to the scanner before the shift starts, so picking can continue without a connection",
+      "[confirm] Scans recorded offline are sent to the server automatically once Wi-Fi returns, without the picker taking action",
+      "[confirm] The scanner has enough local storage for at least one full 8-hour shift of scans",
+      "[confirm] Scanners are the only devices in scope; no phones or tablets are involved in picking",
+      "[confirm] Picking list changes made on the server during an outage are not expected during a shift, or are handled by the existing process"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Scans are kept while Wi-Fi is down",
+        "given": [
+          "a picking list is loaded on the scanner",
+          "the Wi-Fi connection is unavailable"
+        ],
+        "when": [
+          "the picker scans several items from the list"
+        ],
+        "then": [
+          "each scan is recorded on the scanner",
+          "the scanned items show as picked on the scanner screen",
+          "the picker does not have to restart the picking list"
+        ]
+      },
+      {
+        "scenario": "Picking continues through a full offline shift",
+        "given": [
+          "the Wi-Fi connection is unavailable for the whole 8-hour shift"
+        ],
+        "when": [
+          "the picker keeps scanning items for the full shift"
+        ],
+        "then": [
+          "every scan made during the shift is still recorded on the scanner",
+          "no scan is lost or overwritten"
+        ]
+      },
+      {
+        "scenario": "Offline scans reach the server after reconnection",
+        "given": [
+          "scans were recorded while Wi-Fi was unavailable"
+        ],
+        "when": [
+          "the Wi-Fi connection is restored"
+        ],
+        "then": [
+          "the recorded scans are sent to the server",
+          "the server shows those items as picked",
+          "the picker does not have to re-scan any item"
+        ]
+      },
+      {
+        "scenario": "Scans survive a scanner restart",
+        "given": [
+          "scans were recorded while Wi-Fi was unavailable",
+          "the scanner has not yet sent them to the server"
+        ],
+        "when": [
+          "the scanner is restarted or its battery is replaced"
+        ],
+        "then": [
+          "the recorded scans are still on the scanner after restart",
+          "the picking list shows those items as picked"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Scan recording works with Wi-Fi off for a full 8-hour test shift on a real scanner",
+      "Recorded scans are sent to the server after reconnection and checked against the server record",
+      "Behaviour after restart is tested with unsent scans on the device",
+      "Code is reviewed and merged",
+      "Picker-facing behaviour is confirmed with one night-shift picker on a test run"
+    ],
+    "edge_cases": [
+      "Scanner restarts or runs out of battery while holding unsent scans",
+      "Scanner storage fills up before the shift ends",
+      "Wi-Fi returns while a sync is already in progress, causing duplicate or partial uploads",
+      "Connection drops again during the upload of offline scans",
+      "The same item is scanned twice while offline",
+      "Server picking list changed during the outage, so an offline scan no longer matches an open line"
+    ],
+    "open_questions": [
+      "What happens when a scan made offline does not match the server's picking list after reconnection: is it rejected, flagged, or accepted?",
+      "Does the picker need to see whether scans are still waiting to be sent to the server?",
+      "What is the maximum number of scans per shift, so the team can confirm the storage size?"
+    ],
+    "out_of_scope": [
+      "Offline support for functions other than picking scans, such as returns, put-away or stock counts",
+      "Changes to how the picking list is built or prioritised",
+      "Replacing or upgrading scanner hardware",
+      "Real-time stock updates to other pickers while offline"
+    ],
+    "success_metric": {
+      "metric": "Picking lists restarted because of lost scans fall from the current baseline to 0 per night shift within [confirm] 4 weeks of release",
+      "how_to_measure": "Count of picking lists restarted after a connection drop per night shift, compared with the baseline from the last [confirm] 4 weeks of shift records"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

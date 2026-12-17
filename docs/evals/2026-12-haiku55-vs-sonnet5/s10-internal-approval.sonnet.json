@@ -1,0 +1,16 @@
+{
+  "case": "s10-internal-approval",
+  "description": "Managers approve team expense claims by replying to emails, and finance can't tell which claims were approved, rejected or are still waiting.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3458,
+  "output_tokens": 3000,
+  "latency_ms": 33955,
+  "first_token_ms": 29211,
+  "stop_reason": "max_tokens",
+  "cost_usd": 0.03692,
+  "schema_valid": false,
+  "schema_error": "1 validation error for UserStory\n  Invalid JSON: EOF while parsing a string at line 1 column 1917 [type=json_invalid, input_value='{\"title\":\"Centralize exp...nario\":\"Decision is att', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/json_invalid",
+  "output_raw": "{\"title\":\"Centralize expense claim approval status for finance visibility\",\"as_a\":\"finance team member\",\"i_want\":\"to see whether each submitted expense claim is approved, rejected, or still waiting on a manager's decision\",\"so_that\":\"I can process payments and follow up on claims without digging through email threads\",\"assumptions\":[\"[confirm] Expense claims are submitted and tracked in a system that both managers and finance can access, rather than purely through email.\",\"[confirm] Managers will record their approval or rejection decision using an action in this system instead of replying to email.\",\"[confirm] Each claim has a single manager responsible for the approval decision.\",\"[confirm] There is currently no centralized status field for claims; status only exists implicitly in email replies.\",\"[confirm] Finance needs to see the status of individual claims, not just aggregated totals.\"],\"acceptance_criteria\":[{\"scenario\":\"Manager approves a claim\",\"given\":[\"a submitted expense claim awaiting a decision\"],\"when\":[\"the manager approves the claim\"],\"then\":[\"the claim's status changes to \\\"approved\\\"\",\"finance can see the status as \\\"approved\\\" when viewing the claim\"]},{\"scenario\":\"Manager rejects a claim\",\"given\":[\"a submitted expense claim awaiting a decision\"],\"when\":[\"the manager rejects the claim\"],\"then\":[\"the claim's status changes to \\\"rejected\\\"\",\"finance can see the status as \\\"rejected\\\" when viewing the claim\"]},{\"scenario\":\"Claim still awaiting a decision\",\"given\":[\"a submitted expense claim\"],\"when\":[\"no manager has approved or rejected it yet\"],\"then\":[\"the claim's status is shown as \\\"waiting for approval\\\"\"]},{\"scenario\":\"Finance filters claims by status\",\"given\":[\"a list of expense claims with a mix of statuses\"],\"when\":[\"finance filters the list by \\\"waiting for approval\\\"\"],\"then\":[\"only claims without a recorded decision are shown\"]},{\"scenario\":\"Decision is att"
+}

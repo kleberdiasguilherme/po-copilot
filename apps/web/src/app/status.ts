@@ -181,6 +181,8 @@ export const YOU_ARE_HERE = {
     why: "The story is only as good as the problem statement behind it.",
     doneWhen:
       "You reviewed the acceptance criteria and copied the story you will use.",
+    // Com uma story na tela, o gerador troca para o passo 2
+    // (user-story/next-steps.ts, reviewStage).
     progress: { current: 1, total: 2, label: "Step 1 of 2: describe, then review" },
   },
 } satisfies Record<string, YouAreHere>;

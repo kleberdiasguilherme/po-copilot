@@ -1,0 +1,111 @@
+{
+  "case": "s02-abandoned-cart",
+  "description": "Customers forget to come back to the items they left in their cart.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3437,
+  "output_tokens": 2145,
+  "latency_ms": 11321,
+  "first_token_ms": 6880,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00142,
+  "schema_valid": true,
+  "output": {
+    "title": "Help customers return to items left in their cart",
+    "as_a": "customer who has added items to my cart but not checked out",
+    "i_want": "to easily find and continue with the items I left in my cart",
+    "so_that": "I can complete the purchase I intended without having to search for those products again",
+    "assumptions": [
+      "[confirm] The shop is an online store where customers add items to a cart before checkout",
+      "[confirm] Customers are recognised when they return, through an account or a saved cart",
+      "[confirm] Carts left unpurchased are kept for a period long enough for the customer to come back",
+      "[confirm] Customers can opt out of reminders about their cart"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Returning customer finds the items they left",
+        "given": [
+          "a customer has items in their cart and has not checked out"
+        ],
+        "when": [
+          "the customer returns to the shop"
+        ],
+        "then": [
+          "the items they left are still shown in their cart",
+          "the customer can proceed to checkout with those items"
+        ]
+      },
+      {
+        "scenario": "Customer is reminded of an unpurchased cart",
+        "given": [
+          "a customer has items in their cart and has not checked out"
+        ],
+        "when": [
+          "the customer has left the cart unpurchased for the reminder period"
+        ],
+        "then": [
+          "the customer receives a reminder about the items in their cart"
+        ]
+      },
+      {
+        "scenario": "Customer resumes checkout from the reminder",
+        "given": [
+          "a customer has received a reminder about items in their cart"
+        ],
+        "when": [
+          "the customer follows the reminder"
+        ],
+        "then": [
+          "the customer lands on their cart with the items they left",
+          "the customer can complete checkout"
+        ]
+      },
+      {
+        "scenario": "No reminder after purchase",
+        "given": [
+          "a customer has received no reminder yet about their cart"
+        ],
+        "when": [
+          "the customer completes checkout of those items before the reminder is due"
+        ],
+        "then": [
+          "no reminder about those items is sent"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Acceptance criteria are covered by automated or manual tests and pass",
+      "Code is reviewed and merged",
+      "Product owner has accepted the behaviour in a test environment",
+      "Behaviour is described for customer support in the team's usual documentation"
+    ],
+    "edge_cases": [
+      "Some items left in the cart are no longer available or have been removed from the shop when the customer returns",
+      "The customer completes the purchase on another device before the reminder is sent",
+      "The customer has left items in the cart several times and has several unpurchased carts",
+      "The customer has opted out of reminders but still returns to the shop and finds the cart",
+      "The cart contains items whose price has changed since they were added"
+    ],
+    "open_questions": [
+      "How long after leaving the cart should the reminder be sent?",
+      "Should the reminder be sent through a channel the shop already uses, and which one?",
+      "Do customers always need to be logged in for their cart to be kept, or can guests also be reminded?"
+    ],
+    "out_of_scope": [
+      "Discounts or promotions offered to encourage purchase",
+      "Product recommendations in the reminder or on the cart page",
+      "Changes to the checkout or payment process",
+      "Reasons customers abandon carts and the reduction of those causes beyond the reminder"
+    ],
+    "success_metric": {
+      "metric": "Share of abandoned carts that are completed within 7 days rises from the current baseline to at least [confirm] 15% within [confirm] 3 months",
+      "how_to_measure": "Count of carts left with items unpurchased that are later completed within 7 days, divided by all abandoned carts, compared with the figure before the change"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "case": "s04-shift-handover",
+  "description": "Night-shift nurses hand over patient notes to the morning team in a paper notebook, and sometimes the notebook goes missing.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3461,
+  "output_tokens": 2303,
+  "latency_ms": 12326,
+  "first_token_ms": 7389,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0015,
+  "schema_valid": true,
+  "output": {
+    "title": "Digital night-to-morning nurse handover notes that survive a lost notebook",
+    "as_a": "night-shift nurse handing over patients to the morning team",
+    "i_want": "to record my handover notes for each patient in a shared digital place that the morning team can open",
+    "so_that": "handover information is not lost when the paper notebook goes missing",
+    "assumptions": [
+      "[confirm] Handover notes are recorded per patient at the end of the night shift and read by the morning team at the start of their shift.",
+      "[confirm] Nurses and the morning team can access a shared digital tool on ward devices during handover.",
+      "[confirm] Each nurse has a personal login so that the author of each note is known.",
+      "[confirm] Handover notes are handled under the hospital's existing patient data policy, so only staff on the same ward can view them."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Night nurse records handover notes for a patient",
+        "given": [
+          "a night-shift nurse is logged in on a ward device",
+          "the nurse has handover information for patient A"
+        ],
+        "when": [
+          "the nurse saves the handover notes for patient A"
+        ],
+        "then": [
+          "the notes are stored in the shared handover place",
+          "the notes show the nurse's name and the time they were saved"
+        ]
+      },
+      {
+        "scenario": "Morning team reads handover after the notebook is gone",
+        "given": [
+          "the night nurse has saved handover notes for patients on the ward",
+          "the paper notebook cannot be found"
+        ],
+        "when": [
+          "a morning nurse opens the handover for the ward"
+        ],
+        "then": [
+          "the morning nurse can read every saved handover note for the ward",
+          "no paper notebook is needed to see the notes"
+        ]
+      },
+      {
+        "scenario": "Patient has no handover notes",
+        "given": [
+          "a night-shift nurse has not saved any notes for patient B",
+          "a morning nurse opens the handover for the ward"
+        ],
+        "when": [
+          "the morning nurse views patient B's handover"
+        ],
+        "then": [
+          "the handover for patient B clearly shows that no notes were recorded"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Handover notes can be saved and read by staff on the ward, tested on the ward devices used at handover",
+      "Acceptance criteria are checked and pass in a test environment",
+      "Code is reviewed and merged",
+      "Night and morning nurse representatives have reviewed the handover view and confirmed it matches how handover is done"
+    ],
+    "edge_cases": [
+      "Nurse saves notes with empty fields or no information for a patient",
+      "Two nurses edit the notes for the same patient at the same time",
+      "A patient is moved to another ward or discharged during the shift, so their notes must still be visible or clearly marked",
+      "The ward device or shared tool is unavailable at handover time",
+      "A nurse opens notes they are not assigned to or who are on a different ward"
+    ],
+    "open_questions": [
+      "Which fields must every handover note contain, such as patient condition, pending tasks or medication times?",
+      "Should the paper notebook be replaced completely, or kept as a backup during the first weeks?",
+      "How long must handover notes be kept before they can be removed?"
+    ],
+    "out_of_scope": [
+      "Replacing the patient's full clinical record",
+      "Handover between day and evening shifts",
+      "Buying new ward devices or hardware",
+      "Alerts or reminders to nurses about handover"
+    ],
+    "success_metric": {
+      "metric": "Handovers where the morning team cannot find the night notes drop from the current baseline to at most [confirm] 1% of shifts within [confirm] 8 weeks",
+      "how_to_measure": "Count the shifts per month where the morning team reports missing handover notes, compared with the baseline counted from the ward's handover log before the change"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -30,7 +30,7 @@ Each module of the site shows the same status in its navigation; the single sour
 |---|---|---|
 | M1 | User Story Generator | ✅ Live |
 | F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
-| F0B | Cost control and "bring your own AI key" | 🔨 Planned |
+| F0B | Cost control and "bring your own AI key" | 🚧 In progress |
 | F1 | RAG context: answers from your documents, with the source passage cited | 🔨 Planned |
 | F2 | Stories with evidence: every statement sourced or marked as an assumption | 🔨 Planned |
 | F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
@@ -57,7 +57,7 @@ Every planned module already has a page on the site with its done criterion, so 
 |---|---|---|
 | Frontend | Next.js 16 (App Router) + TypeScript + Tailwind | Fast to ship, familiar from prior work |
 | Backend | Python 3.13 + FastAPI + Pydantic | The retrieval and fine-tuning ecosystem is native to Python |
-| LLM | Claude 3.5 Sonnet via Anthropic API | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
+| LLM | Claude Sonnet 5 via Anthropic API (demo model, chosen by the [mini-eval](docs/evals/2026-12-haiku55-vs-sonnet5.md)) | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
 | RAG *(planned, F1)* | LangChain + pgvector (on Neon) | Low cost and full control over chunking, indexing, and retrieval |
 | Storage *(planned, F1)* | PostgreSQL | Vectors and application data in one system to reason about |
 | Deploy | Vercel (front) + Render free plan (API) | Zero added spend. Render's free plan runs a single instance, which keeps the in-memory cost limits valid; the price is a ~1 min cold start after 15 idle minutes (ADR-007) |

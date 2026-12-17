@@ -105,7 +105,7 @@ def test_post_logs_prompt_version_model_tokens_and_latency(
 
     line = next(r.getMessage() for r in caplog.records if r.name == "app.user_story")
     for field in (
-        "prompt=user_story_v2",
+        "prompt=user_story_v2 ",
         "model=claude-sonnet-5",
         "input_tokens=812",
         "output_tokens=433",
