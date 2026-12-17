@@ -3,8 +3,9 @@
 // cada edicao salva, e ao abrir junta o que esta la com o historico local.
 // Logica pura, sem React e sem fetch: roda no `node --test`.
 
-import { HISTORY_LIMIT, isSavedGeneration, type SavedGeneration } from "./saved.ts";
+import { HISTORY_LIMIT, isSavedGeneration, isUserStory, type SavedGeneration } from "./saved.ts";
 import { editedSections } from "./edits.ts";
+import { parseVersions, versionPayload, type StoryVersion } from "./versions.ts";
 
 // O formato do generation_id da API: so uma story com ele vai para o banco. A
 // de id local (API antiga) fica so no navegador.
@@ -14,14 +15,19 @@ export function canStoreInWorkspace(saved: SavedGeneration): boolean {
   return GENERATION_ID.test(saved.generationId) && saved.promptVersion.length > 0;
 }
 
-/** O corpo do PUT /api/workspaces/{id}/stories/{generation_id}. */
-export function storyRecordPayload(saved: SavedGeneration) {
+/**
+ * O corpo do PUT /api/workspaces/{id}/stories/{generation_id}. Com `version`
+ * (a versao que esta gravacao cria, US-058), o servidor a acrescenta a
+ * story_versions; sem ela, so troca a story gravada.
+ */
+export function storyRecordPayload(saved: SavedGeneration, version?: StoryVersion | null) {
   return {
     prompt_version: saved.promptVersion,
     input: saved.input,
     story: saved.story,
     sources: saved.sources ?? null,
     edited_sections: editedSections(saved),
+    ...(version ? { version: versionPayload(version) } : {}),
   };
 }
 
@@ -47,6 +53,7 @@ export function parseStoredStories(body: unknown): SavedGeneration[] {
       sources: Array.isArray(item.sources) ? (item.sources as SavedGeneration["sources"]) : null,
       edited: editedSections({ edited: item.edited_sections as SavedGeneration["edited"] }),
       updatedAt: typeof item.updated_at === "string" ? item.updated_at : undefined,
+      versions: parseVersions(item.versions, isUserStory),
     };
     if (GENERATION_ID.test(candidate.generationId) && isSavedGeneration(candidate)) {
       parsed.push(candidate);

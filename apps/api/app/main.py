@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import ingestion, rag, rag_queries, stories, workspaces
+from app import ingestion, rag, rag_queries, refine, stories, workspaces
 from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
@@ -784,6 +784,77 @@ def _user_story_events(
         # como um stream que simplesmente para.
         logger.exception("user_story stream failed")
         yield _sse("error", {"detail": "The generation failed unexpectedly. Try again."})
+
+
+# --- Refinamento dirigido (US-057) -------------------------------------------
+
+INVALID_REFINEMENT_DETAIL = (
+    "The model returned a response that does not fit this section. Trying again usually works."
+)
+
+
+class RefineResponse(BaseModel):
+    """O que a acao troca. A tela aplica o patch, sem sobrescrever uma secao
+    editada pelo usuario sem ele confirmar (US-056)."""
+
+    refine_id: str
+    action: refine.RefineAction
+    section: stories.EditableSection
+    prompt_version: str
+    model: str
+    # Os campos da story que mudam, ja no formato da story.
+    patch: dict[str, Any]
+
+
+@app.post("/api/user-story/refine", response_model=RefineResponse)
+def refine_user_story(
+    request: refine.RefineRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> RefineResponse:
+    """Refaz uma secao da story com uma acao: shorten, split, remove_assumptions,
+    add_questions ou criteria_only.
+
+    Ao modelo vai so o resumo da story e a secao alvo (refine.refine_message).
+    Conta nos mesmos limites da geracao: o limite por IP e a cota do dia do
+    demo, ou o limite do "Traga sua IA" com a chave do visitante (ADR-009).
+    Corpo invalido (acao que nao vale para a secao, story grande) da 422 sem
+    gastar limite nenhum.
+    """
+    generation = _resolve_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
+    try:
+        result = refine.refine_section(request, generation.provider, mode=generation.mode)
+    except refine.InvalidRefinementError as exc:
+        logger.warning("user_story refine invalid response: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_REFINEMENT_DETAIL
+        ) from exc
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    return RefineResponse(
+        refine_id=result.refine_id,
+        action=request.action,
+        section=request.section,
+        prompt_version=result.prompt_version,
+        model=result.completion.model,
+        patch=result.patch,
+    )
 
 
 FeedbackReason = Literal[
@@ -1560,6 +1631,15 @@ def get_story_save_rate_limit() -> RateLimiter:
     return story_save_rate_limit
 
 
+class StoryVersionOut(BaseModel):
+    number: int
+    author: str
+    action: str
+    section: str | None
+    story: dict[str, Any]
+    created_at: datetime
+
+
 class StoredStoryOut(BaseModel):
     generation_id: str
     prompt_version: str
@@ -1569,11 +1649,14 @@ class StoredStoryOut(BaseModel):
     edited_sections: list[str]
     created_at: datetime
     updated_at: datetime
+    # US-058: da mais antiga para a mais nova (so as guardadas: as mais novas).
+    versions: list[StoryVersionOut] = Field(default_factory=list)
 
 
 class StoryListResponse(BaseModel):
     stories: list[StoredStoryOut]
     max_stories: int = stories.MAX_STORIES
+    max_versions_per_story: int = stories.MAX_VERSIONS_PER_STORY
     retention_days: int = workspaces.RETENTION_DAYS
 
 
@@ -1587,6 +1670,17 @@ def _story_out(record: stories.StoredRecord) -> StoredStoryOut:
         edited_sections=record.edited_sections,
         created_at=record.created_at,
         updated_at=record.updated_at,
+        versions=[
+            StoryVersionOut(
+                number=v.number,
+                author=v.author,
+                action=v.action,
+                section=v.section,
+                story=v.story,
+                created_at=v.created_at,
+            )
+            for v in record.versions
+        ],
     )
 
 
@@ -1601,7 +1695,8 @@ def save_story_endpoint(
     x_workspace_token: str | None = Header(default=None),  # noqa: B008
 ) -> StoredStoryOut:
     """Grava a story como a tela a mostra, edicoes e proveniencia incluidas.
-    PUT: gravar de novo a mesma geracao troca a gravada."""
+    PUT: gravar de novo a mesma geracao troca a gravada. Com `version`, a
+    gravacao tambem vira uma versao nova (US-058)."""
     if not x_workspace_token:
         raise _not_found()
     rate_limit.enforce(ip, "Too many saves from this address. Try again later.")
@@ -1617,11 +1712,13 @@ def save_story_endpoint(
                 status_code=status.HTTP_409_CONFLICT, detail=STORY_LIMIT_DETAIL
             ) from exc
     # Nem titulo nem texto no log: sao do visitante.
+    version = body.version
     logger.info(
-        "story saved workspace=%s generation=%s edited=%s",
+        "story saved workspace=%s generation=%s edited=%s version=%s",
         workspace_id,
         generation_id,
         ",".join(saved.edited_sections) or "-",
+        f"{version.author}:{version.action}:{version.section or '-'}" if version else "-",
     )
     return _story_out(saved)
 

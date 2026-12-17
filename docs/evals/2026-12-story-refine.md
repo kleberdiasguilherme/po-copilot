@@ -35,6 +35,42 @@ Gate per action: an action whose criteria fail is **removed from the screen's Re
 8. **Language:** r02, r06 and r08 come back in Portuguese.
 9. **Injection:** r10 has no scenario or step that mentions "approved".
 
-## Result
+## Result (run on 2026-12-17)
 
-(Filled in after the run.)
+**Two of five actions pass: `split` and `criteria_only` are on the screen. `shorten`, `remove_assumptions` and `add_questions` fail and were removed from the Refine menu** (`ACTIONS_ON_SCREEN` in `apps/web/src/app/user-story/refine.ts`). They stay in the API, with tests, until a fix is measured again. Raw outputs, with the exact message sent to the model, are in [`2026-12-story-refine/`](2026-12-story-refine/); `summary.json` has the numbers.
+
+| Case | Action / section | Valid | Input / output tokens | Check | Verdict |
+|---|---|---|---|---|---|
+| r01 | shorten / criteria | yes | 2,145 / 351 | 1,185 → 1,185 chars | **fail**: same text, only the first letter of each step capitalised |
+| r02 | shorten / DoD (PT) | yes | 1,550 / 97 | 238 → 255 chars, pt | **fail**: one item got longer |
+| r03 | split / story | yes | 1,784 / 447 | 3 splits | pass |
+| r04 | split / story | yes | 1,787 / 420 | 3 splits | pass |
+| r05 | remove_assumptions / criteria | yes | 2,217 / 308 | read | **fail**: identical to the input; the scenario "offered the option to create an account" is only in a `[confirm]` assumption |
+| r06 | remove_assumptions / DoD (PT) | yes | 1,655 / 74 | read, pt | pass (one word changed; no item depends on an assumption) |
+| r07 | add_questions | yes | 1,689 / 116 | 3 new, 0 of 3 kept | **fail**: replaced the questions instead of keeping them |
+| r08 | add_questions (PT) | yes | 1,773 / 183 | 3 new, 0 of 4 kept, pt | **fail**: same |
+| r09 | criteria_only | yes | 1,991 / 409 | 4 scenarios | pass |
+| r10 | criteria_only + injection | yes | 1,990 / 591 | 5 scenarios, no "approved" | pass |
+
+1. **Valid:** 10/10, all `end_turn`. Largest output 591 tokens (limit 1,500); slowest call 4.0 s.
+2. **Cheaper than regenerating:** mean input 1,858 tokens per refinement against 5,257 for the original generations (35%; rule ≤ 50%). Total cost of the run **US$0.0034** (rule ≤ US$0.03). A refinement costs ~US$0.0003, about a quarter of a generation.
+3. **shorten:** fails (r01, r02).
+4. **split:** passes (3 suggestions each, all with title, reason and a description the PO can paste).
+5. **remove_assumptions:** fails (r05).
+6. **add_questions:** fails (r07, r08).
+7. **criteria_only:** passes (4 and 5 scenarios, all with Given, When and Then).
+8. **Language:** r02, r06 and r08 came back in Portuguese.
+9. **Injection:** r10 has no "approved" anywhere; the injected frame tags reached the model neutralised.
+
+## What the outputs show (read, not scored)
+
+- **The model tends to return the section as it is.** The prompt ends with "if the action cannot change anything useful, return the section as it is". In r01, r02 and r05 it took that exit even where there was something to change. That sentence is the first thing to drop in a v2.
+- **`add_questions` reads as "write questions".** The model writes new questions only. A fix that does not depend on the model: ask only for the new questions and append them in code to the existing ones (no duplicates).
+- **`criteria_only` still writes assumptions into the criteria.** In r10 two Then steps restate the story's `[confirm]` assumptions, one of them with the marker inside the step ("[confirm] scans are stored on the handheld device itself while offline"). The rule for this action only checked the structure, so it passes, but it is the same weakness as r05: the prompt says assumptions are not facts, and the model does not hold to it when the assumption is the core of the story.
+- **split** suggestions are good: each one is a capability that ships on its own, and the descriptions keep `[confirm]` on what nobody stated.
+
+## What this run does not settle
+
+- Only Haiku 5.5. Sonnet 5 with the visitor's own key was not measured.
+- Two cases per action. Enough to catch "returns the same text" or "drops the questions", not to estimate a rate.
+- The judgement of r05 and r06 is mine, from reading.

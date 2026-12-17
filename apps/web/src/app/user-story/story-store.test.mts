@@ -11,6 +11,7 @@ import {
   storyRecordPayload,
 } from "./story-store.ts";
 import type { UserStory } from "./types";
+import { latestVersion, withVersion } from "./versions.ts";
 
 const STORY: UserStory = {
   title: "Export filtered report as CSV",
@@ -60,6 +61,35 @@ test("the payload carries the edited story and its provenance, nothing else", ()
   });
 });
 
+test("a save that creates a version sends it along (US-058)", () => {
+  const saved = withVersion(generation("a", "2026-12-17T10:00:00Z"), "user", "edit", "story");
+  const payload = storyRecordPayload(saved, latestVersion(saved));
+  assert.deepEqual(payload.version, { author: "user", action: "edit", section: "story" });
+  // A lista de versoes nao vai no corpo: o servidor numera e guarda as dele.
+  assert.ok(!("versions" in payload));
+});
+
+test("versions from the workspace come back with the story", () => {
+  const [parsed] = parseStoredStories({
+    stories: [
+      {
+        generation_id: "d".repeat(32),
+        prompt_version: "user_story_v3",
+        input: "x",
+        story: STORY,
+        sources: null,
+        edited_sections: [],
+        created_at: "2026-12-17T10:00:00Z",
+        updated_at: "2026-12-17T10:00:00Z",
+        versions: [
+          { number: 1, author: "ai", action: "generate", section: null, story: STORY, created_at: "t" },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(parsed.versions?.map((v) => v.action), ["generate"]);
+});
+
 test("the stored list becomes saved generations, skipping broken items", () => {
   const body = {
     stories: [
@@ -87,6 +117,7 @@ test("the stored list becomes saved generations, skipping broken items", () => {
       sources: null,
       edited: ["definition_of_done"],
       updatedAt: "2026-12-17T12:00:00Z",
+      versions: [],
     },
   ]);
   assert.deepEqual(parseStoredStories(null), []);

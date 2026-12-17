@@ -1,0 +1,42 @@
+{
+  "case": "r03",
+  "source": "s07-too-big",
+  "action": "split",
+  "section": "story",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Single dashboard for small shop owners to manage inventory, orders, card payments, shipping labels and monthly profit reports\nAs a small shop owner, I want to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report in one place, so that I do not have to juggle several separate tools to run my shop\n</story_summary>\n<action>\nThe story is too big for one sprint. Split it into 2 or 3 smaller stories, one per independent capability, as split suggestions.\n</action>",
+  "generation_input_tokens": 5107,
+  "schema_valid": true,
+  "patch": {
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles five independent capabilities (inventory, orders, card payments, shipping labels, profit reporting) that each could be delivered and tested on their own, so it cannot fit one sprint.",
+      "split_suggestion": [
+        {
+          "title": "Manage product inventory",
+          "reason": "Stock levels can be tracked and updated without any order, payment or shipping functionality.",
+          "description": "As a small shop owner, I want to add products and update their stock levels in one place, so that I always know what I have available to sell. Acceptance: a product can be created and its stock quantity changed, and the current quantity is shown."
+        },
+        {
+          "title": "Take and track online orders",
+          "reason": "Receiving and listing orders is a self-contained capability that delivers value before payments or shipping exist.",
+          "description": "As a small shop owner, I want to receive online orders and see their status, so that I can keep track of what customers have asked me to fulfil. Acceptance: an order placed by a customer appears in the owner's order list with its items and status."
+        },
+        {
+          "title": "Monthly profit report",
+          "reason": "A profit report can be built from recorded sales and costs independently of how payments or labels are handled.",
+          "description": "As a small shop owner, I want to see a report of my profit for each month, so that I can understand how well my shop is performing. Acceptance: the report shows revenue, costs and profit for a selected month, and [confirm] which costs are included."
+        }
+      ]
+    }
+  },
+  "checks": {
+    "splits": 3,
+    "split_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1784,
+  "output_tokens": 447,
+  "latency_ms": 4048,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000402
+}

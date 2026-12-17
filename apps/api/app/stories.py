@@ -15,7 +15,7 @@ refinamento da IA nao sobrescreve essas secoes sem o usuario confirmar
 import json
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, get_args
 
@@ -23,14 +23,27 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-# Quantas stories um workspace guarda. Com o teto de bytes abaixo, o pior caso
-# e ~6 MB por workspace: o teto global de 200 workspaces (ADR-011) continua
-# longe do 0,5 GB do Neon free.
-MAX_STORIES = 50
-# A story editada mais os trechos que foram ao modelo, em JSON. Uma story v3
-# gerada fica em ~6 KB; os 6 trechos de fonte, em ~25 KB no maximo.
-MAX_STORY_JSON_BYTES = 64 * 1024
-MAX_SOURCES_JSON_BYTES = 64 * 1024
+# Os tetos de armazenamento (F2-S4; os da S3 eram 50 stories e 64 KB de trechos,
+# e o pior caso passava de 1 GB com 200 workspaces).
+#
+# Uso real: uma story v3 tem ~6 KB e os 6 trechos de fonte, ~25 KB no maximo;
+# um workspace cheio (20 stories, 30 versoes) fica em ~0,8 MB.
+#
+# Pior caso, so atingido de proposito (cada story e cada versao no teto de
+# bytes): 20 x (32 + 32 KB) + 30 versoes x 32 KB = ~2,2 MB por workspace. Com o
+# teto global de 200 workspaces (ADR-011), ~450 MB de stories, somados aos ~520
+# MB de documentos do ADR-011: o pior caso inteiro NAO cabe no 0,5 GB do Neon
+# free. O que segura e o uso real (ordens de grandeza abaixo) e o teto global;
+# se encher, o Neon recusa a escrita e a API responde 503.
+MAX_STORIES = 20
+# A story editada, em JSON: ~5x uma story v3 gerada.
+MAX_STORY_JSON_BYTES = 32 * 1024
+# Os trechos que foram ao modelo, em JSON.
+MAX_SOURCES_JSON_BYTES = 32 * 1024
+# As versoes (US-058) guardadas: as mais novas de cada story, e as mais novas
+# do workspace. As mais antigas saem quando entra uma nova.
+MAX_VERSIONS_PER_STORY = 10
+MAX_VERSIONS_PER_WORKSPACE = 30
 
 # As secoes que a tela deixa editar. "story" e o titulo com o "As a / I want /
 # so that". O problema com evidencia fica de fora de proposito: as citacoes
@@ -63,6 +76,31 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
 
 class StoryLimitError(Exception):
     """O workspace ja tem MAX_STORIES stories."""
+
+
+# Quem fez a versao e o que fez (US-058). "generate" e "edit" vem da tela; as
+# outras sao as acoes do refinamento (US-057, app/refine.py).
+VersionAuthor = Literal["ai", "user"]
+VersionAction = Literal[
+    "generate",
+    "edit",
+    "shorten",
+    "split",
+    "remove_assumptions",
+    "add_questions",
+    "criteria_only",
+]
+
+
+class VersionIn(BaseModel):
+    """O que a gravacao acrescenta ao historico de versoes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    author: VersionAuthor
+    action: VersionAction
+    # A secao que a acao tocou; null numa geracao.
+    section: EditableSection | None = None
 
 
 # Mais frouxo que o schema do modelo (UserStoryV3): o usuario pode deixar so 2
@@ -110,6 +148,9 @@ class StoryRecordIn(BaseModel):
     story: StoredStory
     sources: list[dict[str, Any]] | None = None
     edited_sections: list[EditableSection] = Field(default_factory=list)
+    # Com `version`, esta gravacao vira uma versao nova (US-058), com a story
+    # como veio. Sem ela, so troca a gravada (a API de antes da S4).
+    version: VersionIn | None = None
 
     @field_validator("story")
     @classmethod
@@ -133,6 +174,16 @@ class StoryRecordIn(BaseModel):
 
 
 @dataclass(frozen=True)
+class StoredVersion:
+    number: int
+    author: str
+    action: str
+    section: str | None
+    story: dict[str, Any]
+    created_at: datetime
+
+
+@dataclass(frozen=True)
 class StoredRecord:
     generation_id: str
     prompt_version: str
@@ -142,23 +193,91 @@ class StoredRecord:
     edited_sections: list[str]
     created_at: datetime
     updated_at: datetime
+    # Da mais antiga para a mais nova.
+    versions: list[StoredVersion] = field(default_factory=list)
 
 
 _COLUMNS = (
-    "generation_id, prompt_version, input, story, sources, edited_sections, created_at, updated_at"
+    "id, generation_id, prompt_version, input, story, sources, edited_sections,"
+    " created_at, updated_at"
 )
 
 
-def _record(row: tuple[Any, ...]) -> StoredRecord:
+def _record(row: tuple[Any, ...], versions: list[StoredVersion] | None = None) -> StoredRecord:
     return StoredRecord(
-        generation_id=row[0],
-        prompt_version=row[1],
-        input=row[2],
-        story=row[3],
-        sources=row[4],
-        edited_sections=list(row[5]),
-        created_at=row[6],
-        updated_at=row[7],
+        generation_id=row[1],
+        prompt_version=row[2],
+        input=row[3],
+        story=row[4],
+        sources=row[5],
+        edited_sections=list(row[6]),
+        created_at=row[7],
+        updated_at=row[8],
+        versions=versions or [],
+    )
+
+
+_VERSION_COLUMNS = "number, author, action, section, story, created_at"
+
+
+def _version(row: tuple[Any, ...]) -> StoredVersion:
+    return StoredVersion(
+        number=row[0],
+        author=row[1],
+        action=row[2],
+        section=row[3],
+        story=row[4],
+        created_at=row[5],
+    )
+
+
+def _versions_of(conn: psycopg.Connection, story_id: uuid.UUID) -> list[StoredVersion]:
+    rows = conn.execute(
+        f"SELECT {_VERSION_COLUMNS} FROM story_versions WHERE story_id = %s ORDER BY number",
+        (story_id,),
+    ).fetchall()
+    return [_version(r) for r in rows]
+
+
+def _add_version(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    story_id: uuid.UUID,
+    version: VersionIn,
+    story: dict[str, Any],
+) -> None:
+    """Acrescenta a versao com o proximo numero da story e apara as antigas.
+
+    Roda com a linha do workspace travada (save_story): duas gravacoes ao
+    mesmo tempo nao pegam o mesmo numero.
+    """
+    conn.execute(
+        "INSERT INTO story_versions (id, story_id, workspace_id, number, author, action,"
+        " section, story) VALUES (%s, %s, %s,"
+        " (SELECT coalesce(max(number), 0) + 1 FROM story_versions WHERE story_id = %s),"
+        " %s, %s, %s, %s)",
+        (
+            uuid.uuid4(),
+            story_id,
+            workspace_id,
+            story_id,
+            version.author,
+            version.action,
+            version.section,
+            Jsonb(story),
+        ),
+    )
+    # As mais novas ficam: primeiro por story, depois no workspace inteiro.
+    conn.execute(
+        "DELETE FROM story_versions WHERE story_id = %s AND id NOT IN"
+        " (SELECT id FROM story_versions WHERE story_id = %s ORDER BY number DESC LIMIT %s)",
+        (story_id, story_id, MAX_VERSIONS_PER_STORY),
+    )
+    conn.execute(
+        "DELETE FROM story_versions WHERE workspace_id = %s AND id NOT IN"
+        " (SELECT id FROM story_versions WHERE workspace_id = %s"
+        " ORDER BY created_at DESC, number DESC LIMIT %s)",
+        (workspace_id, workspace_id, MAX_VERSIONS_PER_WORKSPACE),
     )
 
 
@@ -206,18 +325,28 @@ def save_story(
         ),
     ).fetchone()
     assert saved is not None
-    return _record(saved)
+    story_id = saved[0]
+    if record.version is not None:
+        _add_version(conn, workspace_id, story_id, record.version, record.story.model_dump())
+    return _record(saved, _versions_of(conn, story_id))
 
 
 def list_stories(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[StoredRecord]:
-    """As stories do workspace, da mais recente para a mais antiga. Chame
-    depois de authenticate."""
+    """As stories do workspace, da mais recente para a mais antiga, cada uma
+    com as versoes guardadas. Chame depois de authenticate."""
     rows = conn.execute(
         f"SELECT {_COLUMNS} FROM stories WHERE workspace_id = %s"
         " ORDER BY created_at DESC, generation_id",
         (workspace_id,),
     ).fetchall()
-    return [_record(r) for r in rows]
+    versions: dict[uuid.UUID, list[StoredVersion]] = {}
+    for row in conn.execute(
+        f"SELECT story_id, {_VERSION_COLUMNS} FROM story_versions WHERE workspace_id = %s"
+        " ORDER BY story_id, number",
+        (workspace_id,),
+    ).fetchall():
+        versions.setdefault(row[0], []).append(_version(row[1:]))
+    return [_record(r, versions.get(r[0])) for r in rows]
 
 
 def delete_story(conn: psycopg.Connection, workspace_id: uuid.UUID, generation_id: str) -> bool:
@@ -247,8 +376,8 @@ def protect_edits(
     kept: list[str] = []
     for section in EDITABLE_SECTIONS:
         if section in edited_sections and section not in replace:
-            for field in SECTION_FIELDS[section]:
-                if field in current:
-                    merged[field] = current[field]
+            for name in SECTION_FIELDS[section]:
+                if name in current:
+                    merged[name] = current[name]
             kept.append(section)
     return merged, kept

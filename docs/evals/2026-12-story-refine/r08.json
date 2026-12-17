@@ -1,0 +1,29 @@
+{
+  "case": "r08",
+  "source": "e03-overdue-pt-output",
+  "action": "add_questions",
+  "section": "open_questions",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Alertar o vendedor sobre clientes com pagamento atrasado antes de fechar o pedido\nAs a vendedor, I want ver, no momento em que vou fechar um pedido, se o cliente está com pagamento atrasado, so that eu não feche pedidos para clientes inadimplentes e evite entregas e faturas que não serão pagas\n</story_summary>\n<assumptions>\n- [confirm] O vendedor tem acesso ao sistema de pedidos onde o status de pagamento do cliente pode ser exibido.\n- [confirm] O status de atraso é mantido pelo financeiro e está disponível em tempo quase real para consulta.\n- [confirm] Pedidos para clientes em atraso podem ser bloqueados ou exigir aprovação, não apenas sinalizados.\n</assumptions>\n<section name=\"open_questions\" label=\"open questions\">\n- Quais critérios definem um cliente como 'em atraso' (número de dias, valor mínimo)?\n- O alerta apenas informa ou deve bloquear a confirmação do pedido?\n- Pedidos de clientes em atraso podem ser aprovados por um gestor? Quem aprova?\n- Com que frequência o financeiro atualiza a informação de atraso?\n</section>\n<action>\nKeep the existing questions and add 1 to 3 new ones that the PO must answer before the story is ready, especially about the listed assumptions. No generic questions, no duplicates.\n</action>",
+  "generation_input_tokens": 5460,
+  "schema_valid": true,
+  "patch": {
+    "open_questions": [
+      "Qual é a fonte oficial do status de atraso e quem é o responsável por mantê-la (financeiro, ERP ou outro sistema)?",
+      "O vendedor consegue ver o status de pagamento do cliente diretamente na tela de fechamento do pedido, ou precisa sair do fluxo para consultá-lo?",
+      "Quando o cliente está em atraso e o pedido é bloqueado ou exige aprovação, qual é a mensagem exata que o vendedor vê e qual o próximo passo esperado dele?"
+    ]
+  },
+  "checks": {
+    "kept_all_old": false,
+    "added": 3,
+    "questions_ok": false,
+    "language": "pt",
+    "language_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1773,
+  "output_tokens": 183,
+  "latency_ms": 1805,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000269
+}

@@ -1,0 +1,42 @@
+{
+  "case": "r04",
+  "source": "e04-too-big",
+  "action": "split",
+  "section": "story",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Unified stock, orders, card payments and shipping labels for shop owners\nAs a small shop owner who sells both in a physical store and online, I want one tool to manage stock across the store and the website, take online orders, accept card payments and print shipping labels, so that I can run my shop from a single place instead of juggling several tools and selling items that are already out of stock\n</story_summary>\n<action>\nThe story is too big for one sprint. Split it into 2 or 3 smaller stories, one per independent capability, as split suggestions.\n</action>",
+  "generation_input_tokens": 5388,
+  "schema_valid": true,
+  "patch": {
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles four independent capabilities (stock sync, online orders, card payments, shipping labels) that can each be delivered and valued on their own, so it cannot fit in one sprint.",
+      "split_suggestion": [
+        {
+          "title": "Shared stock levels across store and website",
+          "reason": "Keeping one stock count for the physical store and the website stands on its own and directly stops overselling.",
+          "description": "As a small shop owner who sells in a store and online, I want stock levels shared between the store and the website, so that I stop selling items that are already out of stock."
+        },
+        {
+          "title": "Manage and fulfil online orders",
+          "reason": "Receiving, viewing and updating online orders is a usable capability without payments or labels, as the owner can still process orders manually.",
+          "description": "As a small shop owner who sells online, I want to see and update all incoming online orders in one place, so that I can run my online sales without juggling several tools."
+        },
+        {
+          "title": "Print shipping labels for orders",
+          "reason": "Generating shipping labels for existing orders delivers its own time saving independently of how orders are paid for.",
+          "description": "As a small shop owner who ships online orders, I want to print shipping labels from my order list, so that I can dispatch parcels without using a separate tool. [confirm] labels are printed from the order list only."
+        }
+      ]
+    }
+  },
+  "checks": {
+    "splits": 3,
+    "split_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1787,
+  "output_tokens": 420,
+  "latency_ms": 3215,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000389
+}
