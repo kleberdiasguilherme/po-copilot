@@ -110,6 +110,9 @@ export type Citation = {
 export type NotFoundReason = "no_documents" | "below_threshold" | "model_not_found" | "unverified";
 
 export type AskResponse = {
+  // A linha em rag_queries (US-053): o voto aponta para ela. Null se o
+  // servidor nao conseguiu registrar a pergunta: a resposta vale, sem voto.
+  query_id: string | null;
   not_found: boolean;
   not_found_reason: NotFoundReason | null;
   answer: string;
@@ -128,6 +131,7 @@ export function parseAnswer(value: unknown): AskResponse | null {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Record<string, unknown>;
   const ok =
+    (v.query_id === null || v.query_id === undefined || typeof v.query_id === "string") &&
     typeof v.not_found === "boolean" &&
     typeof v.answer === "string" &&
     Array.isArray(v.citations) &&
@@ -142,7 +146,33 @@ export function parseAnswer(value: unknown): AskResponse | null {
     v.citations.every(
       (c) => typeof c === "object" && c !== null && typeof c.chunk_id === "string" && typeof c.quote === "string",
     );
-  return ok ? (v as AskResponse) : null;
+  // Uma API antiga (antes da F1-S5) nao manda query_id: vale como null.
+  return ok ? ({ ...v, query_id: v.query_id ?? null } as AskResponse) : null;
+}
+
+// --- Voto e reindexacao (F1-S5, US-052/053) -----------------------------------
+
+export type QueryVote = "useful" | "not_useful";
+
+export function voteUrl(workspaceId: string, queryId: string): string {
+  return `/api/workspaces/${workspaceId}/queries/${queryId}/vote`;
+}
+
+export function reindexUrl(workspaceId: string, documentId: string): string {
+  return `/api/workspaces/${workspaceId}/documents/${documentId}/reindex`;
+}
+
+/** O que a tela diz depois de reindexar (POST .../reindex devolveu 200). */
+export function reindexNote(title: string, body: unknown): string {
+  const count = (body as { chunk_count?: unknown } | null)?.chunk_count;
+  if (typeof count !== "number") return `Reindexed "${title}".`;
+  return `Reindexed "${title}" — ${count} passage${count === 1 ? "" : "s"} re-embedded.`;
+}
+
+export function voteThanks(vote: QueryVote): string {
+  return vote === "useful"
+    ? "Thanks — marked as useful."
+    : "Thanks — marked as not useful.";
 }
 
 /** Por que nao ha resposta, em palavras de quem usa. */

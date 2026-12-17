@@ -13,7 +13,11 @@ import {
   parseDocuments,
   passageFor,
   readWorkspace,
+  reindexNote,
+  reindexUrl,
   similarityPercent,
+  voteThanks,
+  voteUrl,
   WORKSPACE_KEY,
   workspaceHeaders,
   writeWorkspace,
@@ -106,6 +110,7 @@ test("sizes read like people expect", () => {
 
 function response(overrides: Partial<AskResponse> = {}): AskResponse {
   return {
+    query_id: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
     not_found: false,
     not_found_reason: null,
     answer: "Customers can ask for a refund within 30 days.",
@@ -182,4 +187,29 @@ test("similarity reads as a clamped percentage", () => {
   assert.equal(similarityPercent(0.714), "71%");
   assert.equal(similarityPercent(-0.2), "0%");
   assert.equal(similarityPercent(1.3), "100%");
+});
+
+test("the query id for the vote is read, and an older API without it is still accepted", () => {
+  assert.equal(parseAnswer(response())?.query_id, "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d");
+  assert.equal(parseAnswer(response({ query_id: null }))?.query_id, null);
+  const { query_id: _omit, ...older } = response();
+  void _omit;
+  assert.equal(parseAnswer(older)?.query_id, null);
+  assert.equal(parseAnswer({ ...response(), query_id: 42 }), null);
+});
+
+test("vote and reindex go to the workspace's own routes", () => {
+  assert.equal(voteUrl(ID, "q1"), `/api/workspaces/${ID}/queries/q1/vote`);
+  assert.equal(reindexUrl(ID, "d1"), `/api/workspaces/${ID}/documents/d1/reindex`);
+});
+
+test("after reindexing, the note says how many passages were re-embedded", () => {
+  assert.equal(reindexNote("Refund", { chunk_count: 3 }), 'Reindexed "Refund" — 3 passages re-embedded.');
+  assert.equal(reindexNote("Refund", { chunk_count: 1 }), 'Reindexed "Refund" — 1 passage re-embedded.');
+  assert.equal(reindexNote("Refund", null), 'Reindexed "Refund".');
+});
+
+test("the vote is acknowledged in plain words", () => {
+  assert.match(voteThanks("useful"), /useful/);
+  assert.match(voteThanks("not_useful"), /not useful/);
 });

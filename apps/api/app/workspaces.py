@@ -18,7 +18,7 @@ from datetime import datetime
 
 import psycopg
 
-from app.chunking import Chunk, estimate_tokens
+from app.chunking import Chunk, estimate_tokens, rebuild_text
 
 # ADR-011. Os mesmos numeros aparecem na resposta do POST /api/workspaces, para
 # a tela mostrar o que vale sem repeti-los.
@@ -183,6 +183,69 @@ def delete_document(
         "DELETE FROM documents WHERE id = %s AND workspace_id = %s", (document_id, workspace_id)
     )
     return cur.rowcount > 0
+
+
+@dataclass(frozen=True)
+class StoredDocument:
+    """Um documento remontado dos trechos, para a reindexacao (US-052)."""
+
+    id: uuid.UUID
+    title: str
+    content_sha256: str
+    chunks: list[Chunk]
+
+    @property
+    def text(self) -> str:
+        return rebuild_text(self.chunks)
+
+    @property
+    def intact(self) -> bool:
+        """O texto remontado e o que foi enviado (mesmo sha256)."""
+        return hashlib.sha256(self.text.encode("utf-8")).hexdigest() == self.content_sha256
+
+
+def load_document(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, document_id: uuid.UUID
+) -> StoredDocument | None:
+    """O documento e os trechos dele, com a linha do documento travada ate o
+    fim da transacao: duas reindexacoes ao mesmo tempo nao se misturam. None
+    se o documento nao e deste workspace."""
+    row = conn.execute(
+        "SELECT title, content_sha256 FROM documents WHERE id = %s AND workspace_id = %s"
+        " FOR UPDATE",
+        (document_id, workspace_id),
+    ).fetchone()
+    if row is None:
+        return None
+    rows = conn.execute(
+        "SELECT position, text, char_start, char_end FROM chunks"
+        " WHERE document_id = %s ORDER BY position",
+        (document_id,),
+    ).fetchall()
+    chunks = [Chunk(int(r[0]), r[1], int(r[2]), int(r[3])) for r in rows]
+    return StoredDocument(document_id, row[0], row[1], chunks)
+
+
+def replace_chunks(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    document_id: uuid.UUID,
+    *,
+    source_title: str,
+    chunks: list[Chunk],
+    vectors: list[list[float]],
+) -> None:
+    """Troca os trechos do documento pelos novos. Na mesma transacao de quem
+    chama: se algo falhar, os trechos antigos continuam."""
+    conn.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
+    insert_chunks(
+        conn,
+        workspace_id,
+        document_id,
+        source_title=source_title,
+        chunks=chunks,
+        vectors=vectors,
+    )
 
 
 def count_chunks(conn: psycopg.Connection, workspace_id: uuid.UUID) -> int:

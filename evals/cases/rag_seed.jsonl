@@ -1,0 +1,10 @@
+{"id": "in-01-trial-length", "question": "How long is the free trial?", "expected": "answer", "document": "subscription-policy.md", "facts_any": ["14"]}
+{"id": "in-02-cancel-access", "question": "If we cancel our subscription, do we lose the paid features right away?", "expected": "answer", "document": "subscription-policy.md", "facts_any": ["end of the current billing period", "end of the billing period", "until the end"]}
+{"id": "in-03-backup-retention", "question": "How long are backups kept after an account is deleted?", "expected": "answer", "document": "data-retention.md", "facts_any": ["90"]}
+{"id": "in-04-export-formats", "question": "Which file formats can I export my workspace data in?", "expected": "answer", "document": "data-retention.md", "facts_any": ["CSV"]}
+{"id": "in-05-android-version", "question": "What is the minimum Android version for the new mobile app?", "expected": "answer", "document": "mobile-release-4-3.md", "facts_any": ["10"]}
+{"id": "in-06-offline-pt", "question": "O app do celular funciona sem internet?", "expected": "answer", "document": "mobile-release-4-3.md", "facts_any": ["offline", "sem internet", "sem conexão", "sem conexao"]}
+{"id": "out-01-enterprise-price", "question": "How much does the Enterprise plan cost per month?", "expected": "not_found"}
+{"id": "out-02-ceo", "question": "Who is the CEO of the company?", "expected": "not_found"}
+{"id": "out-03-okta-sso", "question": "Can we sign in with Okta single sign-on?", "expected": "not_found"}
+{"id": "out-04-weekend-support", "question": "What are the customer support hours on weekends?", "expected": "not_found"}

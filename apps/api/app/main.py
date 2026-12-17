@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import ingestion, rag, workspaces
+from app import ingestion, rag, rag_queries, workspaces
 from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
@@ -1066,6 +1066,9 @@ class ConfidenceOut(BaseModel):
 
 
 class AskResponse(BaseModel):
+    # A linha em rag_queries (US-053): o voto util / nao util aponta para ela.
+    # Null se o registro falhou (a resposta sai igual).
+    query_id: uuid.UUID | None
     not_found: bool
     # no_documents | below_threshold (sem modelo) | model_not_found |
     # unverified (o modelo respondeu, mas nenhuma citacao conferiu).
@@ -1166,6 +1169,7 @@ def ask_endpoint(
             retrieved = rag.search_chunks(conn, workspace_id, vector)
 
     generation: Generation | None = None
+    sources: list[rag.RetrievedChunk] = []
     if result is None:
         sources = rag.passes_threshold(retrieved, threshold)
         if not sources:
@@ -1193,9 +1197,35 @@ def ask_endpoint(
                 status_code, detail = _provider_error(exc, generation.mode)
                 raise HTTPException(status_code=status_code, detail=detail) from exc
 
-    _log_rag(workspace_id, result, generation, retrieved, threshold, started)
+    latency_ms = round((time.perf_counter() - started) * 1000)
     completion = result.completion
+    cost = (
+        model_cost_usd(completion.model, completion.input_tokens, completion.output_tokens)
+        if completion
+        else 0.0
+    )
+    _log_rag(workspace_id, result, generation, retrieved, threshold, cost, latency_ms)
+    query_id = _record_query(
+        db,
+        rag_queries.QueryRecord(
+            workspace_id=workspace_id,
+            question=body.question,
+            # O que foi ao modelo; sem modelo, o que a busca trouxe.
+            chunk_ids=[c.id for c in (sources if completion else retrieved)],
+            model=completion.model if completion else None,
+            mode=generation.mode if generation else None,
+            input_tokens=completion.input_tokens if completion else None,
+            output_tokens=completion.output_tokens if completion else None,
+            latency_ms=latency_ms,
+            estimated_cost_usd=cost,
+            not_found=result.not_found,
+            not_found_reason=result.not_found_reason,
+            citations_removed=result.citations_removed,
+            top_similarity=round(retrieved[0].similarity, 4) if retrieved else None,
+        ),
+    )
     return AskResponse(
+        query_id=query_id,
         not_found=result.not_found,
         not_found_reason=result.not_found_reason,
         answer=result.answer,
@@ -1240,16 +1270,12 @@ def _log_rag(
     generation: Generation | None,
     retrieved: list[rag.RetrievedChunk],
     threshold: float,
-    started: float,
+    cost: float | None,
+    latency_ms: int,
 ) -> None:
-    # Nem a pergunta nem os trechos: sao do visitante. A tabela rag_queries
-    # (F1-S5) guarda o resto.
+    # Nem a pergunta nem os trechos: sao do visitante. A pergunta fica so na
+    # tabela rag_queries, que some com o workspace.
     completion = result.completion
-    cost = (
-        model_cost_usd(completion.model, completion.input_tokens, completion.output_tokens)
-        if completion
-        else 0.0
-    )
     logger.info(
         "rag answered workspace=%s not_found=%s reason=%s top_similarity=%s threshold=%.2f"
         " passages=%d model_called=%s mode=%s model=%s input_tokens=%s output_tokens=%s"
@@ -1268,7 +1294,167 @@ def _log_rag(
         len(result.citations),
         result.citations_removed,
         f"{cost:.6f}" if cost is not None else "unknown",
+        latency_ms,
+    )
+
+
+def _record_query(db: Database, record: rag_queries.QueryRecord) -> uuid.UUID | None:
+    """Grava a pergunta em rag_queries (US-053) e devolve o id do voto.
+
+    Uma falha aqui nao derruba a resposta, que ja custou a chamada ao modelo:
+    o visitante recebe a resposta sem o botao de voto (query_id null), e o log
+    registra a falha.
+    """
+    try:
+        with db.connect() as conn:
+            return rag_queries.insert_query(conn, record)
+    except Exception as exc:
+        logger.warning("rag query not stored: %s", type(exc).__name__)
+        return None
+
+
+class QueryVoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vote: rag_queries.Vote
+
+
+QUERY_NOT_FOUND_DETAIL = "Question not found."
+
+# O voto nao gasta API; o limite so impede um script de martelar o banco.
+query_vote_rate_limit = RateLimiter(limit=60, window_seconds=3600)
+
+
+def get_query_vote_rate_limit() -> RateLimiter:
+    """O limite do voto como dependencia, para os testes trocarem."""
+    return query_vote_rate_limit
+
+
+@app.put(
+    "/api/workspaces/{workspace_id}/queries/{query_id}/vote",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def vote_query_endpoint(
+    workspace_id: uuid.UUID,
+    query_id: uuid.UUID,
+    body: QueryVoteRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_query_vote_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """O voto util / nao util numa resposta (US-053). PUT: votar de novo troca
+    o voto, nao soma."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, "Too many votes from this address. Try again later.")
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        voted = found is not None and rag_queries.set_vote(conn, workspace_id, query_id, body.vote)
+    if found is None:
+        raise _not_found()
+    if not voted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=QUERY_NOT_FOUND_DETAIL)
+    logger.info("rag vote workspace=%s query=%s vote=%s", workspace_id, query_id, body.vote)
+
+
+# --- Reindexar (US-052) -----------------------------------------------------
+
+
+class ReindexResponse(BaseModel):
+    document_id: uuid.UUID
+    chunk_count: int
+    embedding_model: str
+    embedding_tokens: int
+
+
+DOCUMENT_NOT_REBUILDABLE_DETAIL = (
+    "This document cannot be rebuilt from its passages. Remove it and add it again."
+)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/documents/{document_id}/reindex",
+    response_model=ReindexResponse,
+)
+def reindex_document_endpoint(
+    workspace_id: uuid.UUID,
+    document_id: uuid.UUID,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_document_upload_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ReindexResponse:
+    """Refaz os trechos e os embeddings de um documento.
+
+    O texto e remontado dos trechos gravados (ADR-011: o banco guarda o texto
+    uma vez so) e conferido contra o sha256 do envio. Os trechos novos so
+    substituem os antigos se a Voyage responder: falhou, nada muda. Conta no
+    mesmo limite dos uploads, porque gasta embeddings como um upload.
+    """
+    if not x_workspace_token:
+        raise _not_found()
+    if embedder is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
+        )
+    started = time.perf_counter()
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            workspaces.purge_expired(conn)
+            found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is None:
+            raise _not_found()
+        with conn.transaction():
+            stored = workspaces.load_document(conn, workspace_id, document_id)
+            if stored is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail=DOCUMENT_NOT_FOUND_DETAIL
+                )
+            if not stored.chunks or not stored.intact:
+                logger.error(
+                    "document not rebuildable workspace=%s document=%s", workspace_id, document_id
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail=DOCUMENT_NOT_REBUILDABLE_DETAIL
+                )
+            rate_limit.enforce(ip, UPLOAD_RATE_LIMIT_DETAIL)
+            chunks = chunk_text(stored.text)
+            try:
+                result = embedder.embed([c.text for c in chunks], input_type="document")
+            except EmbeddingError as exc:
+                logger.warning("document reindex failed: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+                ) from exc
+            workspaces.replace_chunks(
+                conn,
+                workspace_id,
+                document_id,
+                source_title=stored.title,
+                chunks=chunks,
+                vectors=result.vectors,
+            )
+    logger.info(
+        "document reindexed workspace=%s document=%s chunks_before=%d chunks=%d"
+        " embedding_tokens=%d estimated_cost_usd=%.6f latency_ms=%d",
+        workspace_id,
+        document_id,
+        len(stored.chunks),
+        len(chunks),
+        result.tokens,
+        estimated_cost_usd(result.tokens),
         round((time.perf_counter() - started) * 1000),
+    )
+    return ReindexResponse(
+        document_id=document_id,
+        chunk_count=len(chunks),
+        embedding_model=embedder.model,
+        embedding_tokens=result.tokens,
     )
 
 

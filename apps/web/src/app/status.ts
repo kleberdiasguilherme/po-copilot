@@ -44,13 +44,13 @@ export const MODULES: Module[] = [
   {
     slug: "rag-context",
     label: "RAG context",
-    // A tela existe desde a F1-S4, mas so vira "live" na S5 (remover,
-    // reindexar, registro e semente de evals) e no teste do Kleber.
+    // Live desde a F1-S5 (remover, reindexar, registro em rag_queries e a
+    // semente de 10 evals medida: docs/evals/2026-12-rag-seed.md).
     href: "/context",
-    status: "building",
+    status: "live",
     phase: "F1",
     summary:
-      "Will let you upload product documents and ask questions answered only from them, with the source passage cited. The first version is usable now, in a demo workspace.",
+      "Upload product documents to a demo workspace and ask questions answered only from them, with every quote checked against the passage it cites.",
     doneWhen: [
       "An answer quotes the passage it came from.",
       'When nothing relevant exists, it says "not found" instead of inventing.',
