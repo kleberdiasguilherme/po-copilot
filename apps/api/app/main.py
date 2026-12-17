@@ -14,13 +14,32 @@ from typing import Any, Literal
 
 import anthropic
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, Response, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from app import ingestion, rag, rag_queries, refine, stories, workspaces
+from app import (
+    feedback_import,
+    feedback_items,
+    ingestion,
+    rag,
+    rag_queries,
+    refine,
+    stories,
+    workspaces,
+)
 from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
@@ -1862,6 +1881,296 @@ def reindex_document_endpoint(
         embedding_model=embedder.model,
         embedding_tokens=result.tokens,
     )
+
+
+# --- Feedback: importacao e limpeza (F3, US-061) ------------------------------
+
+
+feedback_import_rate_limit = RateLimiter(
+    limit=settings.document_upload_rate_limit_requests,
+    window_seconds=settings.document_upload_rate_limit_window_seconds,
+)
+
+
+def get_feedback_import_rate_limit() -> RateLimiter:
+    """O limite de importacoes como dependencia, para os testes trocarem."""
+    return feedback_import_rate_limit
+
+
+# O JSON escapa quebras de linha e acentos: o corpo pode passar do limite do
+# texto, que e conferido de novo depois de decodificar.
+MAX_FEEDBACK_REQUEST_BYTES = 3 * feedback_import.MAX_CONTENT_BYTES + 16 * 1024
+FEEDBACK_TOO_LARGE_DETAIL = (
+    f"Feedback imports are limited to {feedback_import.MAX_CONTENT_BYTES // 1024} KB of text."
+)
+FEEDBACK_REQUEST_DETAIL = (
+    'Send JSON {"format": "csv", "content": "...", "mapping": {"text": "<column>", ...}}'
+    ' or {"format": "paste", "content": "..."}.'
+)
+FEEDBACK_FULL_DETAIL = (
+    f"This workspace can hold up to {feedback_items.MAX_ITEMS_PER_WORKSPACE} feedback rows and "
+    f"{feedback_items.MAX_TEXT_BYTES_PER_WORKSPACE // 1024} KB of feedback text. "
+    "Clear the imported feedback first, or import a smaller file."
+)
+FEEDBACK_RATE_LIMIT_DETAIL = "Too many imports from this address. Try again later."
+
+
+class FeedbackLimits(BaseModel):
+    max_rows_per_import: int = feedback_import.MAX_ROWS_PER_IMPORT
+    max_items_per_workspace: int = feedback_items.MAX_ITEMS_PER_WORKSPACE
+    max_content_bytes: int = feedback_import.MAX_CONTENT_BYTES
+    max_text_chars: int = feedback_import.MAX_TEXT_CHARS
+    near_duplicate_threshold: float = feedback_import.NEAR_DUPLICATE_THRESHOLD
+    retention_days: int = workspaces.RETENTION_DAYS
+
+
+class FeedbackSummaryOut(BaseModel):
+    total: int
+    noise: int
+    duplicate_groups: int
+    rows_in_duplicate_groups: int
+    imports: int
+
+
+def _summary_out(summary: feedback_items.FeedbackSummary) -> FeedbackSummaryOut:
+    return FeedbackSummaryOut(
+        total=summary.total,
+        noise=summary.noise,
+        duplicate_groups=summary.duplicate_groups,
+        rows_in_duplicate_groups=summary.rows_in_duplicate_groups,
+        imports=summary.imports,
+    )
+
+
+class FeedbackImportResponse(BaseModel):
+    import_id: uuid.UUID
+    source_format: str
+    imported: int
+    noise: int
+    skipped_empty: int
+    invalid_dates: int
+    truncated: int
+    # O workspace inteiro depois desta importacao (as duplicatas sao
+    # recalculadas sobre todas as linhas).
+    summary: FeedbackSummaryOut
+    notice: str = workspaces.UPLOAD_NOTICE
+    personal_data: dict[str, int]
+    personal_data_warning: str | None
+    limits: FeedbackLimits = Field(default_factory=FeedbackLimits)
+
+
+async def _read_feedback_body(request: Request) -> bytes:
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_FEEDBACK_REQUEST_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=FEEDBACK_TOO_LARGE_DETAIL
+        )
+    parts: list[bytes] = []
+    size = 0
+    async for part in request.stream():
+        size += len(part)
+        if size > MAX_FEEDBACK_REQUEST_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=FEEDBACK_TOO_LARGE_DETAIL
+            )
+        parts.append(part)
+    return b"".join(parts)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/feedback/import",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FeedbackImportResponse,
+)
+async def import_feedback_endpoint(
+    workspace_id: uuid.UUID,
+    request: Request,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_feedback_import_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> FeedbackImportResponse:
+    """Importa feedback bruto: um CSV com o mapeamento de colunas escolhido na
+    tela (`text` obrigatorio; `id`, `date`, `source`, `segment` opcionais) ou
+    texto colado, um item por linha. Ate 2.000 linhas.
+
+    Sem custo de API: o ruido e marcado e as duplicatas (texto identico ou
+    cosseno lexical >= 0,95) sao agrupadas no codigo. Nada e apagado. O texto
+    do feedback nunca vai para o log nem volta numa mensagem de erro.
+    """
+    if not x_workspace_token:
+        raise _not_found()
+    if not request.headers.get("content-type", "").lower().startswith("application/json"):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=FEEDBACK_REQUEST_DETAIL
+        )
+    body = await _read_feedback_body(request)
+    try:
+        parsed_request = feedback_import.ImportRequest.model_validate_json(body)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=FEEDBACK_REQUEST_DETAIL
+        ) from exc
+    try:
+        parsed = feedback_import.parse_request(parsed_request)
+    except feedback_import.FeedbackTooLargeError as exc:
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=str(exc)) from exc
+    except feedback_import.FeedbackImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    rate_limit.enforce(ip, FEEDBACK_RATE_LIMIT_DETAIL)
+    return await run_in_threadpool(_store_feedback, db, workspace_id, x_workspace_token, parsed)
+
+
+def _store_feedback(
+    db: Database,
+    workspace_id: uuid.UUID,
+    token: str,
+    parsed: feedback_import.ParsedImport,
+) -> FeedbackImportResponse:
+    started = time.perf_counter()
+    found = detect_personal_data("\n".join(r.text for r in parsed.rows))
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            workspaces.purge_expired(conn)
+            found_workspace = workspaces.authenticate(conn, workspace_id, token)
+        if found_workspace is None:
+            raise _not_found()
+        with conn.transaction():
+            try:
+                result = feedback_items.insert_import(conn, workspace_id, parsed)
+            except feedback_items.FeedbackFullError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail=FEEDBACK_FULL_DETAIL
+                ) from exc
+            summary = feedback_items.summarize(conn, workspace_id)
+    # So contagens no log: o texto e do visitante.
+    logger.info(
+        "feedback imported workspace=%s import=%s format=%s rows=%d noise=%d"
+        " skipped_empty=%d invalid_dates=%d truncated=%d total=%d duplicate_groups=%d"
+        " personal_data=%s latency_ms=%d",
+        workspace_id,
+        result.import_id,
+        parsed.source_format,
+        result.imported,
+        result.noise,
+        parsed.skipped_empty,
+        parsed.invalid_dates,
+        parsed.truncated,
+        summary.total,
+        summary.duplicate_groups,
+        ingestion.personal_data_summary(found),
+        round((time.perf_counter() - started) * 1000),
+    )
+    return FeedbackImportResponse(
+        import_id=result.import_id,
+        source_format=parsed.source_format,
+        imported=result.imported,
+        noise=result.noise,
+        skipped_empty=parsed.skipped_empty,
+        invalid_dates=parsed.invalid_dates,
+        truncated=parsed.truncated,
+        summary=_summary_out(summary),
+        personal_data=found,
+        personal_data_warning=ingestion.personal_data_warning(found, "This feedback"),
+    )
+
+
+class FeedbackItemOut(BaseModel):
+    item_id: uuid.UUID
+    import_id: uuid.UUID
+    row_number: int
+    original_id: str | None
+    text: str
+    date: str | None
+    source: str | None
+    segment: str | None
+    noise_reason: str | None
+    duplicate_of: uuid.UUID | None
+    duplicate_kind: str | None
+    duplicate_count: int
+    duplicate_of_original_id: str | None
+    duplicate_of_row_number: int | None
+
+
+class FeedbackListResponse(BaseModel):
+    summary: FeedbackSummaryOut
+    items: list[FeedbackItemOut]
+    filter: str
+    filtered_total: int
+    limit: int
+    offset: int
+    notice: str = workspaces.UPLOAD_NOTICE
+    limits: FeedbackLimits = Field(default_factory=FeedbackLimits)
+
+
+@app.get("/api/workspaces/{workspace_id}/feedback", response_model=FeedbackListResponse)
+def list_feedback_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    item_filter: Literal["all", "duplicates", "noise"] = Query(default="all", alias="filter"),  # noqa: B008
+    limit: int = Query(default=100, ge=1, le=500),  # noqa: B008
+    offset: int = Query(default=0, ge=0, le=feedback_items.MAX_ITEMS_PER_WORKSPACE),  # noqa: B008
+) -> FeedbackListResponse:
+    """O feedback importado, uma pagina por vez, com o resumo da limpeza."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is None:
+            raise _not_found()
+        summary = feedback_items.summarize(conn, workspace_id)
+        items, filtered_total = feedback_items.list_items(
+            conn, workspace_id, item_filter=item_filter, limit=limit, offset=offset
+        )
+    return FeedbackListResponse(
+        summary=_summary_out(summary),
+        items=[
+            FeedbackItemOut(
+                item_id=i.id,
+                import_id=i.import_id,
+                row_number=i.row_number,
+                original_id=i.original_id,
+                text=i.text,
+                date=i.feedback_date.isoformat() if i.feedback_date else None,
+                source=i.source,
+                segment=i.segment,
+                noise_reason=i.noise_reason,
+                duplicate_of=i.duplicate_of,
+                duplicate_kind=i.duplicate_kind,
+                duplicate_count=i.duplicate_count,
+                duplicate_of_original_id=i.duplicate_of_original_id,
+                duplicate_of_row_number=i.duplicate_of_row_number,
+            )
+            for i in items
+        ],
+        filter=item_filter,
+        filtered_total=filtered_total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.delete("/api/workspaces/{workspace_id}/feedback", status_code=status.HTTP_204_NO_CONTENT)
+def delete_feedback_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Apaga todo o feedback importado no workspace (os documentos ficam)."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is not None:
+            feedback_items.delete_all(conn, workspace_id)
+    if found is None:
+        raise _not_found()
+    logger.info("feedback cleared workspace=%s", workspace_id)
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:

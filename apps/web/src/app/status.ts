@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<ModuleStatus, string> = {
 };
 
 // Rotas com pagina propria; os demais modulos usam a rota dinamica /[module].
-const BUILT_ROUTES = new Set(["/", "/user-story", "/context"]);
+const BUILT_ROUTES = new Set(["/", "/user-story", "/context", "/feedback"]);
 
 export const MODULES: Module[] = [
   {
@@ -72,11 +72,13 @@ export const MODULES: Module[] = [
   {
     slug: "feedback",
     label: "Feedback",
+    // Building desde a F3-S2: a importacao e a limpeza estao no ar; os temas
+    // e as oportunidades chegam na F3-S3.
     href: "/feedback",
-    status: "planned",
+    status: "building",
     phase: "F3",
     summary:
-      "Will group raw feedback (tickets, NPS comments, reviews) into themes and opportunities.",
+      "Imports raw feedback (tickets, NPS comments, reviews) and flags duplicates and noise. Grouping into themes and opportunities is next.",
     doneWhen: [
       "Every opportunity traces back to the original feedback rows.",
       "An opportunity can become a user story in one step.",
@@ -195,5 +197,14 @@ export const YOU_ARE_HERE = {
     doneWhen:
       "You opened a citation and saw the exact passage, and a question outside your documents came back as not enough evidence.",
     progress: { current: 1, total: 2, label: "Step 1 of 2: add documents, then ask" },
+  },
+  feedback: {
+    stage: "Feedback — import and clean",
+    nextStep:
+      "Import a synthetic CSV (or paste one comment per line), map the text column, and check the duplicates and noise it flags.",
+    why: "Themes are only as trustworthy as the rows behind them. Duplicates are grouped and noise is flagged, never deleted, so every row stays traceable to its original id.",
+    doneWhen:
+      "Your feedback is imported, with duplicates counted and noise flagged. Grouping into themes is the next step (coming soon).",
+    progress: { current: 1, total: 2, label: "Step 1 of 2: import, then find themes (next)" },
   },
 } satisfies Record<string, YouAreHere>;

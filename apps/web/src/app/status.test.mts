@@ -45,7 +45,7 @@ test("every status has a label and every module a done criterion", () => {
 
 test("every module without its own page resolves to a planned page (no 404)", () => {
   const planned = plannedModules();
-  assert.equal(planned.length, 6);
+  assert.equal(planned.length, 5);
   for (const item of planned) {
     assert.notEqual(item.status, "live", `${item.slug} is live but has no page`);
     assert.equal(findPlannedModule(item.href.slice(1)), item);
@@ -69,10 +69,23 @@ test("RAG context has its own page and is live since F1 Session 5", () => {
   assert.equal(findPlannedModule("context"), undefined);
 });
 
-test("modules that are not live are described in the future tense", () => {
-  for (const item of MODULES.filter((m) => m.status !== "live")) {
+test("planned modules are described in the future tense", () => {
+  for (const item of MODULES.filter((m) => m.status === "planned" || m.status === "blocked")) {
     assert.match(item.summary, /^Will /, item.slug);
   }
+});
+
+test("a module still being built says what is not there yet", () => {
+  for (const item of MODULES.filter((m) => m.status === "building")) {
+    assert.match(item.summary, /\bnext\b|\bnot yet\b|\bcoming\b/i, item.slug);
+  }
+});
+
+test("Feedback has its own page since F3 Session 2 and is still building", () => {
+  const feedback = MODULES.find((item) => item.slug === "feedback");
+  assert.equal(feedback?.status, "building");
+  assert.equal(findPlannedModule("feedback"), undefined);
+  assert.match(feedback?.summary ?? "", /themes and opportunities is next/);
 });
 
 test("the hero announces RAG only if RAG is live", () => {
