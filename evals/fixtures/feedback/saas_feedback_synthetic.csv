@@ -1,0 +1,301 @@
+id,date,source,segment,nps_score,text
+FB-0001,2026-10-01,ticket,mid-market,,The export ignores the filters I applied.
+FB-0002,2026-10-01,nps,smb,4,Authenticator app codes are rejected as invalid.
+FB-0003,2026-10-01,review,mid-market,,Feature request: task dependencies across projects.
+FB-0004,2026-10-01,ticket,enterprise,,Calendar sync creates duplicate events.
+FB-0005,2026-10-01,nps,mid-market,6,Gostaria de um widget para a tela inicial do celular.
+FB-0006,2026-10-02,nps,smb,4,Cannot find where to cancel the subscription.
+FB-0007,2026-10-02,review,mid-market,,Export should keep the same column order every time.
+FB-0008,2026-10-02,review,mid-market,,We copy data by hand because the export is incomplete.
+FB-0009,2026-10-02,nps,mid-market,7,"Your status page helped during the outage, thanks."
+FB-0010,2026-10-02,review,mid-market,,x
+FB-0011,2026-10-02,review,enterprise,,"We need an export with subtasks, not only parent tasks."
+FB-0012,2026-10-02,nps,mid-market,10,nope
+FB-0013,2026-10-03,ticket,mid-market,,A sincronização com a agenda apaga eventos.
+FB-0014,2026-10-03,review,smb,,The Android app crashes as soon as I open a task.
+FB-0015,2026-10-03,nps,smb,9,Queria poder duplicar um projeto com as tarefas.
+FB-0016,2026-10-03,nps,smb,1,Billing support took five days to answer a simple question.
+FB-0017,2026-10-04,review,enterprise,,Precisamos de SSO obrigatório para todos os usuários.
+FB-0018,2026-10-04,review,smb,,The Android app crashes as soon as I open a task.
+FB-0019,2026-10-04,nps,smb,4,asdf
+FB-0020,2026-10-05,nps,enterprise,2,"It is slow on a good connection, so it is not my internet."
+FB-0021,2026-10-05,nps,enterprise,10,sim
+FB-0022,2026-10-05,review,enterprise,,Levei uma semana para configurar o espaço de trabalho.
+FB-0023,2026-10-05,review,enterprise,,Performance is the only reason I would not recommend it.
+FB-0024,2026-10-05,nps,smb,2,"Não entendi como começar, falta um tutorial."
+FB-0025,2026-10-05,ticket,smb,,A nota fiscal não aparece para download.
+FB-0026,2026-10-05,nps,enterprise,3,"O painel demora muito para carregar, às vezes mais de 30 segundos."
+FB-0027,2026-10-06,review,mid-market,,Falta modo escuro.
+FB-0028,2026-10-06,ticket,smb,,Export limit of 1000 rows is too low for our account.
+FB-0029,2026-10-06,nps,enterprise,4,?
+FB-0030,2026-10-06,nps,enterprise,7,-
+FB-0031,2026-10-06,nps,enterprise,5,The kanban colors are nice.
+FB-0032,2026-10-06,nps,enterprise,3,"O painel demora muito para carregar, às vezes mais de 30 segundos."
+FB-0033,2026-10-06,review,mid-market,,Importação da planilha falhou na configuração.
+FB-0034,2026-10-07,review,mid-market,,Prorated charges make no sense on the invoice.
+FB-0035,2026-10-07,review,enterprise,,"Lost my notes after editing on the plane, offline mode is broken."
+FB-0036,2026-10-07,ticket,smb,,Time to first paint on the dashboard is over 20 seconds for us.
+FB-0037,2026-10-07,review,mid-market,,fine
+FB-0038,2026-10-07,nps,mid-market,2,"Exported CSV breaks accents, São Paulo becomes garbage."
+FB-0039,2026-10-07,ticket,mid-market,,Need a clear breakdown per seat on each invoice.
+FB-0040,2026-10-08,nps,mid-market,2,"Exported CSV breaks accents, São Paulo becomes garbage."
+FB-0041,2026-10-08,ticket,mid-market,,"Webhooks fail silently, we only notice days later."
+FB-0042,2026-10-08,nps,mid-market,7,Tasks completed on mobile show as open on desktop.
+FB-0043,2026-10-09,review,mid-market,,"Mobile app is unusable, it crashes several times a day."
+FB-0044,2026-10-09,nps,smb,6,"Saving a task takes a few seconds, it used to be instant."
+FB-0045,2026-10-09,review,smb,,teste
+FB-0046,2026-10-10,review,smb,,"Too many settings on day one, I did not know what to choose."
+FB-0047,2026-10-10,review,enterprise,,O aplicativo fecha sozinho quando abro um projeto.
+FB-0048,2026-10-10,review,mid-market,,Integração com o calendário duplica os eventos.
+FB-0049,2026-10-10,ticket,mid-market,,...
+FB-0050,2026-10-10,ticket,smb,,The checkout charged us in dollars instead of reais.
+FB-0051,2026-10-11,ticket,enterprise,,Due dates do not show in Outlook after connecting it.
+FB-0052,2026-10-11,review,enterprise,,Needs a dark theme for late work.
+FB-0053,2026-10-11,ticket,mid-market,,"Cannot reset my password, the link has already expired."
+FB-0054,2026-10-11,nps,enterprise,5,Relatório não permite agrupar por cliente.
+FB-0055,2026-10-11,ticket,smb,,The price went up and nobody told us in advance.
+FB-0056,2026-10-11,nps,mid-market,8,Abrir um projeto grande leva quase um minuto.
+FB-0057,2026-10-11,ticket,mid-market,,O suporte resolveu meu problema rapidamente.
+FB-0058,2026-10-12,ticket,enterprise,,Logging in on a new device always asks for 2FA twice.
+FB-0059,2026-10-12,ticket,smb,,Great features but the app is too slow to use during meetings.
+FB-0060,2026-10-12,ticket,smb,,Charged for add-ons we never enabled.
+FB-0061,2026-10-13,nps,smb,5,Slack notifications stopped arriving last week.
+FB-0062,2026-10-13,ticket,mid-market,,Relatórios mensais demoram demais para abrir.
+FB-0063,2026-10-14,ticket,enterprise,,Two-factor codes arrive too late and expire.
+FB-0064,2026-10-14,review,smb,,"Mobile app keeps crashing, one star until it is fixed."
+FB-0065,2026-10-14,ticket,mid-market,,Reconnecting the calendar integration deletes old events.
+FB-0066,2026-10-15,ticket,enterprise,,Comments written on mobile never reach the web version.
+FB-0067,2026-10-15,review,smb,,"Mobile app keeps crashing, one star until it is fixed."
+FB-0068,2026-10-15,nps,enterprise,8,tudo certo
+FB-0069,2026-10-15,nps,mid-market,2,"Please fix performance, the home dashboard is unusable on Mondays."
+FB-0070,2026-10-16,nps,mid-market,5,A página de relatórios trava quando escolho o ano inteiro.
+FB-0071,2026-10-16,ticket,mid-market,,A integração com o Slack parou de enviar notificações.
+FB-0072,2026-10-16,nps,enterprise,1,Desempenho ruim no painel desde outubro.
+FB-0073,2026-10-16,review,mid-market,,We were billed for a full month after cancelling on day 2.
+FB-0074,2026-10-17,review,enterprise,,Please support markdown tables in task descriptions.
+FB-0075,2026-10-17,ticket,smb,,Refund for the duplicate charge is taking weeks.
+FB-0076,2026-10-17,ticket,smb,,Integration settings page shows connected but nothing syncs.
+FB-0077,2026-10-19,ticket,mid-market,,No API or export for archived projects.
+FB-0078,2026-10-19,nps,mid-market,7,We would like a read-only guest role for clients.
+FB-0079,2026-10-19,ticket,smb,,The tooltips are well written.
+FB-0080,2026-10-19,ticket,smb,,"Easy to use, my team adopted it in a day."
+FB-0081,2026-10-19,review,smb,,Would pay more for an AI summary of each project.
+FB-0082,2026-10-19,review,enterprise,,We need SSO on the plan we already pay for.
+FB-0083,2026-10-19,review,mid-market,,"A busca está lenta demais, preciso esperar vários segundos."
+FB-0084,2026-10-20,review,smb,,A fatura veio com valor diferente do plano contratado.
+FB-0085,2026-10-20,review,mid-market,,The phone app crashes whenever I rotate the screen.
+FB-0086,2026-10-20,ticket,mid-market,,Falta exportar os comentários junto com as tarefas.
+FB-0087,2026-10-20,review,smb,,O CSV exportado vem com acentos quebrados.
+FB-0088,2026-10-20,ticket,enterprise,,Exported file has no column for the assignee email.
+FB-0089,2026-10-20,ticket,mid-market,,App closes by itself on my iPhone after the update.
+FB-0090,2026-10-20,ticket,smb,,Too expensive for a small team after the price change.
+FB-0091,2026-10-20,review,mid-market,,Screen reader does not announce task status.
+FB-0092,2026-10-20,ticket,enterprise,,Não consigo alterar o cartão de crédito na página de pagamento.
+FB-0093,2026-10-21,ticket,smb,,Login lento e às vezes dá erro de autenticação.
+FB-0094,2026-10-21,nps,enterprise,5,no
+FB-0095,2026-10-21,nps,smb,8,"Setting up the first project was confusing, no guide at all."
+FB-0096,2026-10-21,ticket,mid-market,,"The CSV uses commas inside fields without quotes, Excel splits the columns."
+FB-0097,2026-10-21,review,enterprise,,App mobile perde dados quando fico sem sinal.
+FB-0098,2026-10-22,ticket,smb,,Invoice dates do not match the billing cycle.
+FB-0099,2026-10-22,ticket,smb,,Notificações do Slack chegam atrasadas.
+FB-0100,2026-10-22,ticket,mid-market,,"Slow, slow, slow. The reports tab is the worst."
+FB-0101,2026-10-22,review,enterprise,,"Primeiro acesso confuso, muitas opções."
+FB-0102,2026-10-22,review,mid-market,,Text is too small and there is no way to increase it.
+FB-0103,2026-10-22,nps,smb,8,"Setting up the first project was confusing, no guide at all."
+FB-0104,2026-10-22,review,smb,,The app feels sluggish compared to last year.
+FB-0105,2026-10-22,review,smb,,Crashes when uploading a file larger than a few megabytes.
+FB-0106,2026-10-23,ticket,smb,,O aumento de preço não foi comunicado.
+FB-0107,2026-10-23,ticket,mid-market,,My card was billed for seats we removed last month.
+FB-0108,2026-10-23,nps,mid-market,7,Setup video is too long and outdated.
+FB-0109,2026-10-23,review,enterprise,,Cannot export the dashboard charts to share with the board.
+FB-0110,2026-10-23,review,smb,,O aplicativo fecha ao rolar a lista de tarefas.
+FB-0111,2026-10-23,ticket,enterprise,,SSO login loops back to the login page.
+FB-0112,2026-10-23,ticket,mid-market,,Export misses the time tracking column.
+FB-0113,2026-10-24,nps,mid-market,6,Cobrança de usuários que já foram desativados.
+FB-0114,2026-10-24,ticket,enterprise,,Sessão expira toda hora e perco o que estava fazendo.
+FB-0115,2026-10-25,nps,mid-market,6,Cobrança de usuários que já foram desativados.
+FB-0116,2026-10-25,review,mid-market,,The tablet app crashes in landscape mode.
+FB-0117,2026-10-25,nps,enterprise,9,n/a
+FB-0118,2026-10-25,review,smb,,"Aplicativo instável, fecha várias vezes por dia."
+FB-0119,2026-10-25,ticket,mid-market,,Recurring tasks should allow every second Tuesday.
+FB-0120,2026-10-26,ticket,mid-market,,Why did my plan renew annually when I chose monthly?
+FB-0121,2026-10-26,nps,smb,2,test
+FB-0122,2026-10-26,nps,enterprise,1,no comments
+FB-0123,2026-10-26,ticket,mid-market,,I was charged twice this month.
+FB-0124,2026-10-26,nps,smb,4,"Billing page is confusing, I cannot tell what I will pay next month."
+FB-0125,2026-10-27,ticket,smb,,Editing a task offline and online at the same time loses one of the edits.
+FB-0126,2026-10-27,review,smb,,Muito bom para organizar as entregas do mês.
+FB-0127,2026-10-27,ticket,enterprise,,Zapier trigger stopped firing for new tasks.
+FB-0128,2026-10-27,ticket,smb,,No sample project to explore before adding real data.
+FB-0129,2026-10-27,ticket,enterprise,,Backup codes for 2FA are not accepted.
+FB-0130,2026-10-27,ticket,mid-market,,I was charged twice this month.
+FB-0131,2026-10-28,review,mid-market,,"Please add a dark mode, the white screen hurts at night."
+FB-0132,2026-10-28,nps,smb,6,Switching between projects takes too long.
+FB-0133,2026-10-28,review,smb,,Can we pin favorite projects to the sidebar?
+FB-0134,2026-10-28,nps,mid-market,10,"Ótimo produto, uso com toda a equipe."
+FB-0135,2026-10-28,review,mid-market,,Every report I open takes ages.
+FB-0136,2026-10-28,review,smb,,Google Calendar integration disconnects every few days.
+FB-0137,2026-10-29,review,smb,,"Charts on the dashboard load one by one, very slowly."
+FB-0138,2026-10-29,review,smb,,Fui cobrado duas vezes na mesma fatura.
+FB-0139,2026-10-29,nps,enterprise,7,ok
+FB-0140,2026-10-29,ticket,mid-market,,lorem ipsum
+FB-0141,2026-10-29,nps,mid-market,6,I wish there were templates for common project types.
+FB-0142,2026-10-29,ticket,mid-market,,Lentidão no carregamento dos gráficos do painel principal.
+FB-0143,2026-10-30,review,smb,,Fui cobrado duas vezes na mesma fatura.
+FB-0144,2026-10-30,nps,smb,7,The new logo looks great.
+FB-0145,2026-10-30,nps,enterprise,8,Bom custo-benefício para equipes pequenas.
+FB-0146,2026-10-30,nps,mid-market,1,Sync on mobile takes minutes after I reconnect.
+FB-0147,2026-10-31,review,smb,,Unexpected charge after downgrading to the free plan.
+FB-0148,2026-10-31,ticket,mid-market,,Notifications open the app and then it crashes.
+FB-0149,2026-10-31,review,mid-market,,Offline mode says saved but nothing is saved.
+FB-0150,2026-10-31,review,mid-market,,A exportação em CSV não traz os campos personalizados.
+FB-0151,2026-10-31,ticket,enterprise,,Audit log does not show failed login attempts.
+FB-0152,2026-11-01,ticket,smb,,Exportação para Excel corta as datas.
+FB-0153,2026-11-01,nps,enterprise,6,Please allow emojis in project names.
+FB-0154,2026-11-01,nps,mid-market,7,I cannot download past invoices as PDF.
+FB-0155,2026-11-01,ticket,mid-market,,Paying per seat is hard to predict for a small agency.
+FB-0156,2026-11-01,nps,smb,6,Support was quick and friendly when I asked about permissions.
+FB-0157,2026-11-01,ticket,mid-market,,The seat count on the invoice is higher than our real team.
+FB-0158,2026-11-01,nps,smb,7,O dashboard fica carregando e depois mostra erro de tempo esgotado.
+FB-0159,2026-11-01,ticket,smb,,"Cobrança em dólar, esperava em reais."
+FB-0160,2026-11-02,review,smb,,Android version crashes on startup on older phones.
+FB-0161,2026-11-02,review,mid-market,,Time report export rounds hours wrong.
+FB-0162,2026-11-02,ticket,mid-market,,O sistema fica lento quando a equipe toda está conectada.
+FB-0163,2026-11-03,ticket,enterprise,,Report generation got slower every month this year.
+FB-0164,2026-11-03,ticket,smb,,The dashboard takes almost a minute to load every morning.
+FB-0165,2026-11-03,ticket,mid-market,,SCIM provisioning does not remove deactivated users.
+FB-0166,2026-11-03,ticket,enterprise,,There is no way to export comments with the tasks.
+FB-0167,2026-11-03,nps,smb,4,ok
+FB-0168,2026-11-04,ticket,smb,,The dashboard takes almost a minute to load every morning.
+FB-0169,2026-11-04,ticket,smb,,Our team lost time this week just waiting for pages to load.
+FB-0170,2026-11-04,ticket,mid-market,,"I need the invoice in our company name, not mine."
+FB-0171,2026-11-04,nps,enterprise,6,aaa
+FB-0172,2026-11-04,nps,smb,10,Gostaria de anexar arquivos pelo e-mail.
+FB-0173,2026-11-05,ticket,enterprise,,Exportação ignora os filtros aplicados.
+FB-0174,2026-11-05,nps,smb,0,Desde a última atualização o sistema ficou muito lento.
+FB-0175,2026-11-05,ticket,mid-market,,The portfolio view never loads for accounts with many projects.
+FB-0176,2026-11-05,review,smb,,"I like the product, but waiting for the dashboard every day is frustrating."
+FB-0177,2026-11-05,nps,mid-market,5,Our managers complain the dashboard is too slow to present in meetings.
+FB-0178,2026-11-05,nps,mid-market,6,Login via Google stopped working for part of our team.
+FB-0179,2026-11-05,review,smb,,Queria poder aumentar o tamanho da fonte.
+FB-0180,2026-11-06,ticket,enterprise,,Integração com o Teams não funciona.
+FB-0181,2026-11-06,ticket,smb,,"Everything is slow after 9am, I guess when everyone logs in."
+FB-0182,2026-11-06,ticket,enterprise,,App crashes when switching between workspaces.
+FB-0183,2026-11-06,review,mid-market,,Please add time zones per user in the task view.
+FB-0184,2026-11-07,nps,smb,2,hi
+FB-0185,2026-11-07,nps,enterprise,2,We cannot enforce SSO without blocking our contractors.
+FB-0186,2026-11-07,ticket,smb,,The invoice does not show which users we are paying for.
+FB-0187,2026-11-08,nps,smb,9,sem comentários
+FB-0188,2026-11-08,review,smb,,O app no celular não sincroniza com a versão web.
+FB-0189,2026-11-08,ticket,smb,,Relatório anual nunca termina de carregar.
+FB-0190,2026-11-08,ticket,enterprise,,SAML SSO with our identity provider fails for new users.
+FB-0191,2026-11-08,nps,smb,4,Our account has a lot of projects and every page is slow now.
+FB-0192,2026-11-08,ticket,enterprise,,O link de redefinição de senha não funciona.
+FB-0193,2026-11-08,nps,enterprise,3,Users get logged out every hour.
+FB-0194,2026-11-09,nps,smb,1,n.a.
+FB-0195,2026-11-09,nps,enterprise,9,Add a public roadmap so we can vote on features.
+FB-0196,2026-11-09,ticket,enterprise,,SAML SSO with our identity provider fails for new users.
+FB-0197,2026-11-10,nps,mid-market,7,Page load times are getting worse as our data grows.
+FB-0198,2026-11-10,nps,mid-market,3,Please send an email before renewing the annual plan.
+FB-0199,2026-11-10,review,smb,,Importing our spreadsheet during setup failed without an error message.
+FB-0200,2026-11-10,nps,smb,7,teste
+FB-0201,2026-11-10,nps,mid-market,5,Sync conflict messages appear every day on my phone.
+FB-0202,2026-11-10,review,enterprise,,The weekly report times out when I pick more than three months.
+FB-0203,2026-11-11,nps,smb,6,The import from spreadsheet mapped the columns wrong.
+FB-0204,2026-11-11,nps,enterprise,1,Onboarding emails are generic and do not help.
+FB-0205,2026-11-11,ticket,smb,,O reembolso ainda não caiu na conta.
+FB-0206,2026-11-12,ticket,smb,,O carregamento do quadro de tarefas está muito demorado.
+FB-0207,2026-11-12,nps,enterprise,7,10
+FB-0208,2026-11-12,review,smb,,App do iPhone travando direto.
+FB-0209,2026-11-12,ticket,smb,,Price increase of 30 percent with one week notice is not fair.
+FB-0210,2026-11-12,ticket,smb,,Dashboard performance needs urgent attention.
+FB-0211,2026-11-12,ticket,smb,,CSV export does not include custom fields.
+FB-0212,2026-11-13,ticket,smb,,Enterprise SSO setup docs are outdated.
+FB-0213,2026-11-13,nps,mid-market,3,The setup checklist disappears before I finish it.
+FB-0214,2026-11-13,ticket,enterprise,,I removed two users and the bill did not change.
+FB-0215,2026-11-13,ticket,enterprise,,O login com SSO falha para usuários novos.
+FB-0216,2026-11-13,review,mid-market,,Please add PDF export for client reports.
+FB-0217,2026-11-13,ticket,smb,,CSV export does not include custom fields.
+FB-0218,2026-11-13,ticket,smb,,Add a way to archive many tasks at once.
+FB-0219,2026-11-14,ticket,mid-market,,"Tela inicial muito lenta, principalmente de manhã."
+FB-0220,2026-11-14,ticket,enterprise,,New hires cannot join because SSO assigns the wrong role.
+FB-0221,2026-11-14,ticket,enterprise,,Our security team requires enforced 2FA for all members.
+FB-0222,2026-11-14,nps,smb,6,Fatura com cobrança de impostos errada.
+FB-0223,2026-11-15,ticket,mid-market,,The Slack app posts to the wrong channel.
+FB-0224,2026-11-15,ticket,mid-market,,Fico preso no loop de login do SSO.
+FB-0225,2026-11-15,review,smb,,Muito lento. Cada clique demora para responder.
+FB-0226,2026-11-15,review,smb,,Aplicativo trava ao anexar foto.
+FB-0227,2026-11-15,review,smb,,Billing history only shows the last three months.
+FB-0228,2026-11-15,ticket,smb,,Hard to understand the difference between workspaces and projects.
+FB-0229,2026-11-15,ticket,mid-market,,Reports cannot be filtered by client.
+FB-0230,2026-11-15,nps,smb,7,.
+FB-0231,2026-11-16,ticket,enterprise,,Estou pagando por assentos que não uso.
+FB-0232,2026-11-16,review,mid-market,,The app crashed and I lost a long comment I was typing.
+FB-0233,2026-11-17,nps,smb,0,Offline edits create duplicate tasks after syncing.
+FB-0234,2026-11-18,nps,mid-market,8,bom
+FB-0235,2026-11-18,nps,smb,2,Custom report builder is too limited.
+FB-0236,2026-11-18,review,smb,,Dark mode would make this five stars.
+FB-0237,2026-11-18,ticket,mid-market,,The timeline view lags when I drag a task.
+FB-0238,2026-11-18,nps,smb,2,A configuração inicial é complicada para quem nunca usou.
+FB-0239,2026-11-19,review,smb,,Crashes every time I attach a photo from the camera.
+FB-0240,2026-11-19,review,smb,,O contraste das cores dificulta a leitura.
+FB-0241,2026-11-19,review,smb,,"Please fix the mobile crashes, the web is fine."
+FB-0242,2026-11-19,nps,smb,2,nada
+FB-0243,2026-11-19,ticket,smb,,idk
+FB-0244,2026-11-19,ticket,smb,,Search results take forever to show up.
+FB-0245,2026-11-20,nps,mid-market,3,Dashboard is painfully slow since the last update.
+FB-0246,2026-11-20,review,smb,,Seria bom ter uma versão em espanhol.
+FB-0247,2026-11-20,review,mid-market,,Não dá para agendar o envio do relatório semanal.
+FB-0248,2026-11-20,review,enterprise,,The task board freezes when a column has many cards.
+FB-0249,2026-11-20,ticket,smb,,Search results take forever to show up.
+FB-0250,2026-11-20,ticket,mid-market,,Loading the board view is so slow that my team went back to spreadsheets.
+FB-0251,2026-11-21,nps,mid-market,3,Dashboard is painfully slow since the last update.
+FB-0252,2026-11-21,ticket,smb,,Navegar entre as abas é lento e às vezes trava.
+FB-0253,2026-11-21,ticket,mid-market,,"Renewal reminder never arrived, then a big charge appeared."
+FB-0254,2026-11-21,nps,mid-market,2,Depois da atualização o app Android não abre mais.
+FB-0255,2026-11-22,ticket,mid-market,,Sync between phone and web is unreliable.
+FB-0256,2026-11-22,review,enterprise,,Opening a project with 200 tasks freezes the browser tab.
+FB-0257,2026-11-22,ticket,enterprise,,Gostaria de poder mudar a cor das etiquetas.
+FB-0258,2026-11-22,review,enterprise,,Since the last release the app closes when I open the calendar.
+FB-0259,2026-11-23,ticket,mid-market,,Session timeout is too short for long planning sessions.
+FB-0260,2026-11-23,review,smb,,Sincronização falha quando a internet oscila.
+FB-0261,2026-11-23,nps,enterprise,2,Filtering the task list takes 10 seconds each time I change a filter.
+FB-0262,2026-11-23,nps,mid-market,6,nothing
+FB-0263,2026-11-23,review,enterprise,,Dates in the export use the American format.
+FB-0264,2026-11-23,ticket,mid-market,,The trial ended and we were charged without a reminder.
+FB-0265,2026-11-23,nps,mid-market,2,good
+FB-0266,2026-11-24,ticket,mid-market,,Calendar events keep the old time after I change the due date.
+FB-0267,2026-11-24,ticket,mid-market,,Inviting my team was hard to find.
+FB-0268,2026-11-24,ticket,enterprise,,Não recebo o código de verificação de dois fatores.
+FB-0269,2026-11-24,ticket,smb,,Can you add a Gantt chart?
+FB-0270,2026-11-24,ticket,enterprise,,Página de cobrança não explica o que é cobrado.
+FB-0271,2026-11-24,ticket,mid-market,,Relatórios muito básicos para gestão de portfólio.
+FB-0272,2026-11-24,review,enterprise,,The iOS app freezes on the login screen.
+FB-0273,2026-11-25,ticket,smb,,The empty dashboard after signup does not tell me what to do next.
+FB-0274,2026-11-25,nps,smb,6,Love the keyboard shortcuts.
+FB-0275,2026-11-25,review,enterprise,,Changes I made offline disappeared when I got signal back.
+FB-0276,2026-11-25,ticket,smb,,Slow reports make the monthly review painful.
+FB-0277,2026-11-25,nps,smb,4,The calendar view is very slow with recurring tasks.
+FB-0278,2026-11-25,review,mid-market,,O modo offline perdeu minhas alterações.
+FB-0279,2026-11-25,ticket,mid-market,,CSV export has the wrong encoding for Excel on Windows.
+FB-0280,2026-11-25,review,mid-market,,Preciso exportar as horas lançadas por projeto.
+FB-0281,2026-11-25,nps,enterprise,6,Faltam modelos prontos de projeto.
+FB-0282,2026-11-25,nps,mid-market,3,Our new hires struggle to learn the tool without training.
+FB-0283,2026-11-25,nps,enterprise,8,Would love a native Linux desktop app.
+FB-0284,2026-11-26,ticket,smb,,Invoices are missing our company tax number.
+FB-0285,2026-11-26,nps,mid-market,1,I need to schedule a weekly report by email.
+FB-0286,2026-11-26,review,smb,,Loading a filtered view of overdue tasks takes about 40 seconds.
+FB-0287,2026-11-26,ticket,smb,,Duplicate invoice emails confuse our finance team.
+FB-0288,2026-11-26,nps,enterprise,5,I get a gateway timeout when exporting the monthly report view.
+FB-0289,2026-11-26,nps,enterprise,8,ok
+FB-0290,2026-11-27,nps,smb,8,"The changelog is helpful, thanks for keeping it updated."
+FB-0291,2026-11-27,ticket,smb,,Plano ficou caro demais depois do reajuste.
+FB-0292,2026-11-27,ticket,mid-market,,We were double charged after updating the payment method.
+FB-0293,2026-11-27,nps,mid-market,0,Reports page keeps spinning and never finishes loading.
+FB-0294,2026-11-27,ticket,mid-market,,Loading spinners everywhere. Please make it faster.
+FB-0295,2026-11-28,ticket,enterprise,,Cobraram o plano anual sem eu autorizar.
+FB-0296,2026-11-28,review,enterprise,,Mobile app shows old data until I reinstall it.
+FB-0297,2026-11-29,review,smb,,"I use it every day for my freelance work, very happy."
+FB-0298,2026-11-30,review,smb,,Keyboard navigation does not work in the task board.
+FB-0299,2026-11-30,review,enterprise,,Low contrast gray text is hard to read.
+FB-0300,2026-11-30,ticket,enterprise,,Dashboard widgets show a loading icon for minutes.

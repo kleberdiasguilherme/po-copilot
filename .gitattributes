@@ -7,6 +7,10 @@ Makefile text eol=lf
 # dev.ps1 fica em CRLF, que e o nativo do PowerShell no Windows.
 *.ps1    text eol=crlf
 
+# Dataset sintetico de feedback (US-060): o gerador escreve LF, e o teste
+# confere os bytes; sem conversao para CRLF no Windows.
+evals/fixtures/feedback/*.csv text eol=lf
+
 # Snapshots da exportacao (US-059): os bytes exatos do arquivo exportado
 # (o CSV leva CRLF entre linhas e LF dentro das celulas). Sem conversao.
 apps/web/src/app/user-story/__snapshots__/** -text
