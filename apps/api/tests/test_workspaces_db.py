@@ -64,8 +64,8 @@ def add_chunk_and_query(pg: Database, workspace_id: str, document_id: uuid.UUID)
     with pg.connect() as conn:
         conn.execute(
             "INSERT INTO chunks (id, document_id, workspace_id, position, text, source_title,"
-            " token_count, embedding) VALUES (%s, %s, %s, 0, 'The refund window is 30 days.',"
-            " 'doc', 8, %s::vector)",
+            " token_count, embedding, char_start, char_end) VALUES (%s, %s, %s, 0,"
+            " 'The refund window is 30 days.', 'doc', 8, %s::vector, 0, 29)",
             (uuid.uuid4(), document_id, workspace_id, "[" + ",".join(["0.1"] * 1024) + "]"),
         )
         conn.execute(
@@ -99,7 +99,7 @@ def test_applying_migrations_twice_changes_nothing(pg: Database) -> None:
     with pg.connect() as conn:
         versions = conn.execute("SELECT version FROM schema_migrations").fetchall()
 
-    assert versions == [("001",)]
+    assert sorted(versions) == [("001",), ("002",)]
 
 
 def test_chunk_embedding_is_a_1024_vector(pg: Database) -> None:

@@ -3,6 +3,7 @@
 import json
 import logging
 import math
+import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -17,13 +18,17 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
-from app import workspaces
+from app import ingestion, workspaces
+from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
+from app.embeddings import EmbeddingError, VoyageEmbedder, estimated_cost_usd
 from app.feedback_store import insert_feedback
 from app.log_redaction import KEY_PATTERN, install_key_redaction
 from app.migrations import ensure_migrated
+from app.personal_data import detect_personal_data
 from app.providers.anthropic_provider import AnthropicProvider
 from app.rate_limit import RateLimiter, client_ip
 from app.user_story import (
@@ -752,6 +757,187 @@ def delete_workspace_endpoint(
     if found is None:
         raise _not_found()
     logger.info("workspace deleted id=%s", workspace_id)
+
+
+# --- Ingestao (US-050) ------------------------------------------------------
+
+
+@lru_cache
+def get_embedder() -> VoyageEmbedder | None:
+    """O cliente da Voyage, um por processo, ou None sem VOYAGE_API_KEY. Os
+    testes trocam por um que fala com uma Voyage falsa."""
+    if not settings.voyage_api_key:
+        return None
+    return VoyageEmbedder(
+        settings.voyage_api_key,
+        settings.voyage_model,
+        batch_max_tokens=settings.voyage_batch_max_tokens,
+    )
+
+
+document_upload_rate_limit = RateLimiter(
+    limit=settings.document_upload_rate_limit_requests,
+    window_seconds=settings.document_upload_rate_limit_window_seconds,
+)
+
+
+def get_document_upload_rate_limit() -> RateLimiter:
+    """O limite de uploads como dependencia, para os testes trocarem."""
+    return document_upload_rate_limit
+
+
+EMBEDDINGS_NOT_CONFIGURED_DETAIL = (
+    "Document upload is not configured on the server (the embeddings key is missing)."
+)
+EMBEDDINGS_UNAVAILABLE_DETAIL = (
+    "The embedding service is not available right now. Nothing was stored; try again in a moment."
+)
+WORKSPACE_FULL_DETAIL = (
+    f"This workspace already has the maximum of {workspaces.MAX_DOCUMENTS} documents."
+)
+UPLOAD_RATE_LIMIT_DETAIL = "Too many uploads from this address. Try again later."
+
+
+class DocumentResponse(BaseModel):
+    """O documento gravado, com os avisos que a tela mostra (F1-S4)."""
+
+    document_id: uuid.UUID
+    title: str
+    source_format: str
+    size_bytes: int
+    chunk_count: int
+    embedding_model: str
+    # O que a Voyage contou. Gratis ate 200M por conta, mas medido (ADR-001).
+    embedding_tokens: int
+    document_count: int
+    notice: str = workspaces.UPLOAD_NOTICE
+    # Tipo -> quantas vezes. Nunca os valores achados.
+    personal_data: dict[str, int]
+    personal_data_warning: str | None
+    limits: WorkspaceLimits = Field(default_factory=WorkspaceLimits)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/documents",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DocumentResponse,
+)
+async def create_document_endpoint(
+    workspace_id: uuid.UUID,
+    request: Request,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_document_upload_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> DocumentResponse:
+    """Acrescenta um documento ao workspace: texto colado (JSON `title`,
+    `text`) ou um arquivo .txt/.md/.csv (multipart `file`, `title` opcional).
+
+    Tamanho, formato, codificacao e o limite de documentos sao conferidos
+    antes de chamar a Voyage. O documento e dividido em trechos de ~500-800
+    tokens com ~80 de sobreposicao, e cada trecho ganha um embedding. Se a
+    Voyage falhar depois dos retries, nada fica gravado.
+
+    Assincrono so para ler o corpo com limite; o trabalho pesado (banco e
+    Voyage, ambos sincronos) roda num pool de threads.
+    """
+    if not x_workspace_token:
+        raise _not_found()
+    try:
+        document = await ingestion.read_document(request)
+    except ingestion.IngestionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if embedder is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
+        )
+    rate_limit.enforce(ip, UPLOAD_RATE_LIMIT_DETAIL)
+    return await run_in_threadpool(
+        _ingest_document, db, embedder, workspace_id, x_workspace_token, document
+    )
+
+
+def _ingest_document(
+    db: Database,
+    embedder: VoyageEmbedder,
+    workspace_id: uuid.UUID,
+    token: str,
+    document: ingestion.DocumentInput,
+) -> DocumentResponse:
+    started = time.perf_counter()
+    found = detect_personal_data(document.text)
+    chunks = chunk_text(document.text)
+    # Uma conexao, duas transacoes: a limpeza e o "usado agora" ficam gravados
+    # mesmo se a segunda falhar (workspace cheio, Voyage fora).
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            workspaces.purge_expired(conn)
+            found_workspace = workspaces.authenticate(conn, workspace_id, token)
+        if found_workspace is None:
+            raise _not_found()
+        with conn.transaction():
+            try:
+                document_id = workspaces.insert_document(
+                    conn,
+                    workspace_id,
+                    title=document.title,
+                    source_format=document.source_format,
+                    content=document.text,
+                )
+            except workspaces.WorkspaceFullError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail=WORKSPACE_FULL_DETAIL
+                ) from exc
+            try:
+                result = embedder.embed([c.text for c in chunks], input_type="document")
+            except EmbeddingError as exc:
+                # A mensagem do EmbeddingError e segura (so status e motivo).
+                logger.warning("document upload failed: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+                ) from exc
+            workspaces.insert_chunks(
+                conn,
+                workspace_id,
+                document_id,
+                source_title=document.title,
+                chunks=chunks,
+                vectors=result.vectors,
+            )
+    size_bytes = len(document.text.encode("utf-8"))
+    # Nem titulo nem texto no log: sao do visitante.
+    logger.info(
+        "document ingested workspace=%s document=%s format=%s bytes=%d chunks=%d"
+        " batches=%d retries=%d estimated_tokens=%d embedding_tokens=%d"
+        " estimated_cost_usd=%.6f personal_data=%s latency_ms=%d",
+        workspace_id,
+        document_id,
+        document.source_format,
+        size_bytes,
+        len(chunks),
+        result.batches,
+        result.retries,
+        sum(estimate_tokens(c.text) for c in chunks),
+        result.tokens,
+        estimated_cost_usd(result.tokens),
+        ingestion.personal_data_summary(found),
+        round((time.perf_counter() - started) * 1000),
+    )
+    return DocumentResponse(
+        document_id=document_id,
+        title=document.title,
+        source_format=document.source_format,
+        size_bytes=size_bytes,
+        chunk_count=len(chunks),
+        embedding_model=embedder.model,
+        embedding_tokens=result.tokens,
+        document_count=found_workspace.document_count + 1,
+        personal_data=found,
+        personal_data_warning=ingestion.personal_data_warning(found),
+    )
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
