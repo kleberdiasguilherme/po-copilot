@@ -1,10 +1,34 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { YOU_ARE_HERE } from "../status";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
+import {
+  browserSessionStorage,
+  byokHeaders,
+  demoExhausted,
+  EMPTY_BYOK,
+  isKeyFormat,
+  modeText,
+  modelCost,
+  modelLabel,
+  parseQuota,
+  readByok,
+  usingOwnKey,
+  writeByok,
+  type ByokSettings,
+  type Quota,
+} from "./byok";
 import { FEEDBACK_REASONS, feedbackPayload, type FeedbackReason, type Vote } from "./feedback";
 import {
   SECTION_TITLES,
@@ -37,6 +61,11 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
+// O codigo que trata a chave, para quem quiser conferir a promessa do painel.
+const KEY_HANDLING_CODE_URL =
+  "https://github.com/kleberdiasguilherme/po-copilot/blob/main/apps/api/app/log_redaction.py";
+const ANTHROPIC_CONSOLE_KEYS_URL = "https://console.anthropic.com/settings/keys";
+
 // Sem nenhum byte novo por este tempo, a geracao e dada como travada. Com
 // streaming o relogio zera a cada trecho: uma geracao longa mas viva nao cai.
 const IDLE_TIMEOUT_MS = 20000;
@@ -46,7 +75,8 @@ type State =
   | { kind: "waking"; startedAt: number }
   | { kind: "loading"; startedAt: number }
   | { kind: "streaming"; startedAt: number; story: PartialUserStory }
-  | { kind: "error"; message: string; story?: PartialUserStory };
+  // offerKey: o demo barrou (429) e a pessoa ainda nao usa a propria chave.
+  | { kind: "error"; message: string; story?: PartialUserStory; offerKey?: boolean };
 
 type StreamEvent = { event: string; data: unknown };
 
@@ -72,8 +102,13 @@ export function Generator({ children }: { children?: ReactNode }) {
   // So grava depois de ler: senao o estado vazio do primeiro render
   // sobrescreveria o rascunho salvo antes de ele ser restaurado.
   const [restored, setRestored] = useState(false);
+  // "Use your own Anthropic key" (US-046) e a cota do demo (US-047).
+  const [byok, setByok] = useState<ByokSettings>(EMPTY_BYOK);
+  const [byokOpen, setByokOpen] = useState(false);
+  const [quota, setQuota] = useState<Quota | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const keyInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
   useFirstContentMeasure(state);
@@ -90,6 +125,9 @@ export function Generator({ children }: { children?: ReactNode }) {
       setResult(draft.result);
     }
     setHistory(readHistory(storage));
+    const savedKey = readByok(browserSessionStorage(), storage);
+    setByok(savedKey);
+    if (savedKey.apiKey) setByokOpen(true);
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
@@ -97,6 +135,37 @@ export function Generator({ children }: { children?: ReactNode }) {
   useEffect(() => {
     if (restored) writeDraft(browserStorage(), { description, result });
   }, [restored, description, result]);
+
+  useEffect(() => {
+    if (restored) writeByok(browserSessionStorage(), browserStorage(), byok);
+  }, [restored, byok]);
+
+  async function refreshQuota() {
+    if (!API_URL) return;
+    try {
+      const response = await fetch(`${API_URL}/api/quota`);
+      const next = response.ok ? parseQuota(await response.json()) : null;
+      setQuota(next);
+      if (demoExhausted(next)) setByokOpen(true);
+    } catch {
+      // Servidor dormindo ou fora: o indicador diz so o modo, sem numero.
+      setQuota(null);
+    }
+  }
+
+  // A cota so le os limites, nao gasta nada (US-047). Pedir na montagem tambem
+  // comeca a acordar o servidor gratuito, como o indicador da home.
+  useEffect(() => {
+    // O setState so roda depois da resposta da API, um sistema externo.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- veja acima
+    void refreshQuota();
+  }, []);
+
+  function offerOwnKey() {
+    setByokOpen(true);
+    // Depois de o <details> abrir, o campo ja existe para receber o foco.
+    requestAnimationFrame(() => keyInputRef.current?.focus());
+  }
 
   useEffect(() => {
     if (restored) writeHistory(browserStorage(), history);
@@ -154,6 +223,13 @@ export function Generator({ children }: { children?: ReactNode }) {
       return;
     }
 
+    // Chave digitada fora do formato: avisar aqui, e nao cair no demo calado.
+    if (byok.apiKey.trim() && !isKeyFormat(byok.apiKey)) {
+      offerOwnKey();
+      return;
+    }
+    const ownKey = usingOwnKey(byok);
+
     const controller = new AbortController();
     controllerRef.current = controller;
 
@@ -191,7 +267,8 @@ export function Generator({ children }: { children?: ReactNode }) {
     try {
       const response = await fetch(`${API_URL}/api/user-story/stream`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Com a chave do visitante, ela vai so neste cabecalho (ADR-009).
+        headers: { "Content-Type": "application/json", ...byokHeaders(byok) },
         body: JSON.stringify({ description: trimmed }),
         signal: controller.signal,
       });
@@ -199,7 +276,13 @@ export function Generator({ children }: { children?: ReactNode }) {
       // 422, 429 e 503 saem antes do stream abrir, como JSON comum.
       if (!response.ok || !response.body) {
         const body = await response.json().catch(() => null);
-        setState({ kind: "error", message: errorMessage(response.status, body) });
+        const demoBlocked = !ownKey && (response.status === 429 || response.status === 503);
+        setState({
+          kind: "error",
+          message: errorMessage(response.status, body),
+          offerKey: demoBlocked,
+        });
+        if (demoBlocked) offerOwnKey();
         return;
       }
 
@@ -237,6 +320,9 @@ export function Generator({ children }: { children?: ReactNode }) {
       });
     } finally {
       clearTimeout(timer);
+      // A geracao do demo gastou uma vez (ou foi barrada): o numero na tela
+      // acompanha. Com a chave do visitante, a cota nao muda.
+      if (!ownKey) void refreshQuota();
     }
   }
 
@@ -255,6 +341,22 @@ export function Generator({ children }: { children?: ReactNode }) {
             This build is not connected to the API. To try the generator here,
             clone the repository and run it locally with your own API key.
           </p>
+        )}
+
+        {API_URL && (
+          <div className="mb-8">
+            <ModeIndicator byok={byok} quota={quota} />
+            <ByokPanel
+              open={byokOpen}
+              onToggle={setByokOpen}
+              settings={byok}
+              onChange={setByok}
+              models={quota?.byok_models ?? []}
+              defaultModel={quota?.byok_default_model ?? ""}
+              disabled={busy}
+              inputRef={keyInputRef}
+            />
+          </div>
         )}
 
         <form onSubmit={generate} noValidate>
@@ -355,6 +457,18 @@ export function Generator({ children }: { children?: ReactNode }) {
               className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75"
             >
               {state.message}
+              {state.offerKey && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={offerOwnKey}
+                    className="font-medium underline underline-offset-4"
+                  >
+                    Use your own Anthropic key
+                  </button>
+                </>
+              )}
             </p>
           )}
           {state.kind === "streaming" && (
@@ -388,14 +502,189 @@ export function Generator({ children }: { children?: ReactNode }) {
   );
 }
 
+/** Demo gratis ou a chave do visitante: sempre visivel (US-046). */
+function ModeIndicator({ byok, quota }: { byok: ByokSettings; quota: Quota | null }) {
+  const own = usingOwnKey(byok);
+  const exhausted = !own && demoExhausted(quota);
+  return (
+    <p
+      role="status"
+      className="inline-flex items-center gap-2 rounded-full border border-black/10 px-3 py-1 text-sm font-medium text-black/70 dark:border-white/15 dark:text-white/70"
+    >
+      <span
+        aria-hidden="true"
+        className={`h-2 w-2 rounded-full ${
+          own ? "bg-sky-500" : exhausted ? "bg-red-500" : "bg-emerald-500"
+        }`}
+      />
+      {modeText(byok, quota)}
+    </p>
+  );
+}
+
+/**
+ * "Use your own Anthropic key" (US-046). A chave fica na aba por padrao
+ * (sessionStorage); "Remember on this browser" a leva para o localStorage.
+ */
+function ByokPanel({
+  open,
+  onToggle,
+  settings,
+  onChange,
+  models,
+  defaultModel,
+  disabled,
+  inputRef,
+}: {
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  settings: ByokSettings;
+  onChange: (settings: ByokSettings) => void;
+  models: string[];
+  defaultModel: string;
+  disabled: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  const [visible, setVisible] = useState(false);
+  const keyId = useId();
+  const modelId = useId();
+  const hintId = useId();
+  const typed = settings.apiKey.trim();
+  const badFormat = typed.length > 0 && !isKeyFormat(typed);
+  // Sem a cota (servidor dormindo), os modelos que a tela conhece.
+  const options = models.length > 0 ? models : ["claude-haiku-5-5", "claude-sonnet-5"];
+  const selected = settings.model || defaultModel || options[0];
+  const small =
+    "rounded-md border border-black/15 px-2.5 py-1 text-xs transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10";
+  const link = "underline underline-offset-4 hover:text-black dark:hover:text-white";
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+      className="mt-4 rounded-xl border border-black/10 px-4 py-3 dark:border-white/15"
+    >
+      <summary className="cursor-pointer text-sm font-medium text-black/75 dark:text-white/75">
+        Use your own Anthropic key{" "}
+        <span className="font-normal text-black/50 dark:text-white/50">
+          — no demo limits, billed to your Anthropic account
+        </span>
+      </summary>
+
+      <div className="mt-4 space-y-4">
+        <div>
+          <label htmlFor={keyId} className="text-sm font-medium">
+            API key
+          </label>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              ref={inputRef}
+              id={keyId}
+              type={visible ? "text" : "password"}
+              value={settings.apiKey}
+              onChange={(event) => onChange({ ...settings, apiKey: event.target.value })}
+              placeholder="sk-ant-…"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={disabled}
+              aria-invalid={badFormat ? true : undefined}
+              aria-describedby={hintId}
+              className="min-w-0 flex-1 rounded-lg border border-black/15 bg-transparent px-3 py-2 font-mono text-sm focus-visible:border-black/40 focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500/60 dark:border-white/20 dark:focus-visible:border-white/50"
+            />
+            <button
+              type="button"
+              onClick={() => setVisible((v) => !v)}
+              aria-pressed={visible}
+              className={small}
+            >
+              {visible ? "Hide" : "Show"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange({ ...settings, apiKey: "" })}
+              disabled={disabled || !settings.apiKey}
+              className={small}
+            >
+              Clear
+            </button>
+          </div>
+          {badFormat && (
+            <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+              This does not look like an Anthropic API key: they start with
+              &ldquo;sk-ant-&rdquo;. Until it does, the free demo is used.
+            </p>
+          )}
+          <div id={hintId} className="mt-2 space-y-1 text-xs leading-relaxed text-black/55 dark:text-white/55">
+            <p>
+              Your key is sent only with each request, over HTTPS, and is never
+              stored on our server.{" "}
+              <a href={KEY_HANDLING_CODE_URL} target="_blank" rel="noopener noreferrer" className={link}>
+                Code
+              </a>
+              .
+            </p>
+            <p>
+              Create a dedicated key with a low spend limit in the{" "}
+              <a href={ANTHROPIC_CONSOLE_KEYS_URL} target="_blank" rel="noopener noreferrer" className={link}>
+                Anthropic Console
+              </a>
+              .
+            </p>
+          </div>
+        </div>
+
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={settings.remember}
+            onChange={(event) => onChange({ ...settings, remember: event.target.checked })}
+            className="mt-1"
+          />
+          <span>
+            Remember on this browser
+            <span className="block text-xs text-black/55 dark:text-white/55">
+              {settings.remember
+                ? "Saved in this browser's local storage until you clear it. Anyone using this browser profile can use it — avoid on shared computers."
+                : "Off: the key is forgotten when you close this tab."}
+            </span>
+          </span>
+        </label>
+
+        <div>
+          <label htmlFor={modelId} className="text-sm font-medium">
+            Model
+          </label>
+          <select
+            id={modelId}
+            value={selected}
+            onChange={(event) => onChange({ ...settings, model: event.target.value })}
+            disabled={disabled}
+            className="mt-2 block rounded-lg border border-black/15 bg-transparent px-3 py-2 text-sm dark:border-white/20 dark:bg-black"
+          >
+            {options.map((model) => (
+              <option key={model} value={model}>
+                {modelLabel(model)} — {modelCost(model)}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-black/55 dark:text-white/55">
+            Estimated from measured token usage; your Anthropic bill is the source of truth.
+          </p>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 function errorMessage(status: number, body: unknown): string {
-  // 422 vem do FastAPI com a lista de erros de validacao em `detail`; uma frase
-  // basta, ja que o unico campo e a descricao.
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  // O 422 da chave ou do modelo do visitante vem com uma frase pronta.
+  if (typeof detail === "string") return detail;
+  // O 422 da descricao vem do FastAPI com a lista de erros de validacao em
+  // `detail`; uma frase basta, ja que o unico campo e a descricao.
   if (status === 422) {
     return `Describe the problem in ${DESCRIPTION_MIN} to ${DESCRIPTION_MAX.toLocaleString("en")} characters.`;
   }
-  const detail = (body as { detail?: unknown } | null)?.detail;
-  if (typeof detail === "string") return detail;
   return `The API returned an error (HTTP ${status}). Try again.`;
 }
 

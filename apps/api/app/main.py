@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
@@ -132,7 +133,7 @@ PROVIDER_ERROR_DETAIL = "The model provider could not be reached. Try again in a
 DAILY_QUOTA_DETAIL = (
     "Demo quota reached for today. This is a portfolio prototype running on a small "
     "prepaid balance, so it allows {limit} generations per day across all visitors. "
-    "Try again tomorrow."
+    "Try again tomorrow, or use your own Anthropic key: it is not limited by the demo quota."
 )
 # O estado em que o demo acaba um dia: o credito pre-pago da Anthropic zerou.
 CREDIT_EXHAUSTED_DETAIL = (
@@ -143,6 +144,12 @@ CREDIT_EXHAUSTED_DETAIL = (
 
 RATE_LIMIT_DETAIL = (
     "Rate limit reached: {limit} generations per {minutes} minutes. Try again later."
+)
+# O limite do demo oferece a saida do "Traga sua IA" (US-046); o do BYOK nao,
+# porque quem o atinge ja esta usando a propria chave.
+DEMO_RATE_LIMIT_DETAIL = (
+    "Free demo limit reached: {limit} generations per {minutes} minutes. Try again later, "
+    "or use your own Anthropic key: it is not limited by the demo quota."
 )
 
 # Erros da conta do visitante: falam da chave DELE, nunca do credito ou da chave
@@ -232,7 +239,7 @@ def _enforce_limits(rate_limit: RateLimiter, quota: RateLimiter, ip: str) -> Non
     # a cota do IP, nem a do dia.
     rate_limit.enforce(
         ip,
-        RATE_LIMIT_DETAIL.format(
+        DEMO_RATE_LIMIT_DETAIL.format(
             limit=rate_limit.limit, minutes=round(rate_limit.window_seconds / 60)
         ),
     )
@@ -267,6 +274,62 @@ def health() -> dict[str, str]:
         "version": VERSION,
         "environment": settings.environment,
     }
+
+
+class QuotaResponse(BaseModel):
+    """O que resta do demo gratis para quem pergunta (US-047)."""
+
+    demo_available: bool
+    demo_model: str
+    # O que a tela mostra: o menor dos dois, porque os dois barram a geracao.
+    remaining: int
+    remaining_for_you: int
+    per_ip_limit: int
+    per_ip_window_minutes: int
+    remaining_today: int
+    daily_limit: int
+    # Com remaining 0: segundos ate a proxima geracao gratis; senao, null.
+    retry_after_seconds: int | None
+    # Para o painel "Use your own Anthropic key".
+    byok_models: list[str]
+    byok_default_model: str
+
+
+@app.get("/api/quota", response_model=QuotaResponse)
+def get_quota(
+    ip: str = Depends(client_ip),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+) -> QuotaResponse:
+    """Quantas geracoes gratis restam para este IP e no dia.
+
+    So le os limites: nao registra nada, nao consome cota e nao chama o
+    modelo. Sem limite proprio pelo mesmo motivo, como o /health.
+    """
+    demo_available = provider is not None
+    for_you = rate_limit.remaining(ip)
+    today = quota.remaining(DAILY_QUOTA_KEY)
+    remaining = min(for_you, today) if demo_available else 0
+    waits = [
+        wait
+        for wait in (rate_limit.retry_after(ip), quota.retry_after(DAILY_QUOTA_KEY))
+        if wait is not None
+    ]
+    retry_after = math.ceil(max(waits)) if demo_available and waits else None
+    return QuotaResponse(
+        demo_available=demo_available,
+        demo_model=settings.demo_model,
+        remaining=remaining,
+        remaining_for_you=for_you,
+        per_ip_limit=rate_limit.limit,
+        per_ip_window_minutes=round(rate_limit.window_seconds / 60),
+        remaining_today=today,
+        daily_limit=quota.limit,
+        retry_after_seconds=retry_after,
+        byok_models=settings.byok_allowed_model_list,
+        byok_default_model=settings.byok_default_model,
+    )
 
 
 def _provider_error(exc: anthropic.APIError, mode: GenerationMode) -> tuple[int, str]:

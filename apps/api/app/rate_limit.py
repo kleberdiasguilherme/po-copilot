@@ -52,6 +52,26 @@ class RateLimiter:
             self._prune(now)
             return None
 
+    def _live_hits(self, key: str, now: float) -> list[float]:
+        # So leitura: nao cria a chave nem registra nada (US-047).
+        hits = self._hits.get(key, ())
+        return [hit for hit in hits if hit > now - self.window_seconds]
+
+    def remaining(self, key: str) -> int:
+        """Quantas requisicoes `key` ainda pode fazer agora, sem registrar uma."""
+        now = self._clock()
+        with self._lock:
+            return max(0, self.limit - len(self._live_hits(key, now)))
+
+    def retry_after(self, key: str) -> float | None:
+        """Segundos ate `key` poder de novo, ou None se ja pode. Sem registrar."""
+        now = self._clock()
+        with self._lock:
+            hits = self._live_hits(key, now)
+            if len(hits) < self.limit:
+                return None
+            return hits[0] + self.window_seconds - now if hits else self.window_seconds
+
     def _prune(self, now: float) -> None:
         # Sem isto, cada IP que ja passou por aqui ficaria no dicionario para sempre.
         expired = [

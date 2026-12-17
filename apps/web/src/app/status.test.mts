@@ -81,6 +81,13 @@ test("you-are-here blocks have every field and a coherent progress", () => {
   }
 });
 
+test("you-are-here says the demo is limited and real use is with your own key", () => {
+  for (const data of [YOU_ARE_HERE.home, YOU_ARE_HERE.userStory]) {
+    assert.match(data.why, /free demo/i);
+    assert.match(data.why, /your own Anthropic key/);
+  }
+});
+
 test("the static example is a complete, short pair", () => {
   assert.ok(EXAMPLE_INPUT.length >= 10 && EXAMPLE_INPUT.length <= 4000);
   assert.ok(EXAMPLE_OUTPUT.acceptance_criteria.length >= 1);

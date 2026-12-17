@@ -166,7 +166,7 @@ export const YOU_ARE_HERE = {
   home: {
     stage: "Start — see what PO Copilot does",
     nextStep: "Try the User Story Generator with one of your own problems.",
-    why: "It is the module that is live today, and a story takes seconds.",
+    why: "It is the module that is live today, and a story takes seconds. The free demo is limited; for real use, bring your own Anthropic key.",
     doneWhen: "You have a story with testable acceptance criteria to review.",
     progress: {
       current: liveCount,
@@ -178,7 +178,7 @@ export const YOU_ARE_HERE = {
     stage: "User stories — describe the problem",
     nextStep:
       "Write the problem in a sentence or two — or start from an example — then generate.",
-    why: "The story is only as good as the problem statement behind it.",
+    why: "The story is only as good as the problem statement behind it. The free demo allows a few stories per hour; with your own Anthropic key there is no demo limit.",
     doneWhen:
       "You reviewed the acceptance criteria and copied the story you will use.",
     // Com uma story na tela, o gerador troca para o passo 2
