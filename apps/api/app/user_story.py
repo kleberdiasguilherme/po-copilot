@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -25,6 +25,10 @@ PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 # 16/12, com o teto de 3000 tokens, o raciocinio do modelo cortou 7 de 10
 # geracoes do Sonnet (docs/evals/2026-12-haiku55-vs-sonnet5.md).
 PROMPT_NAME = "user_story_v2"
+
+# Quem paga a geracao: o credito do projeto (demo) ou a chave do visitante
+# ("Traga sua IA", ADR-009). Vai para o log de cada geracao.
+GenerationMode = Literal["demo", "byok"]
 
 # O marcador de toda premissa: o que nao veio da descricao precisa de alguem
 # que confirme antes de virar requisito (ADR-008).
@@ -231,6 +235,8 @@ def generate_user_story(
     description: str,
     provider: AnthropicProvider,
     prompt: Prompt | None = None,
+    *,
+    mode: GenerationMode = "demo",
 ) -> UserStoryGeneration:
     """Gera uma user story a partir da descricao do problema."""
     prompt = prompt or load_prompt()
@@ -239,7 +245,7 @@ def generate_user_story(
         messages=[{"role": "user", "content": description}],
         output_schema=schema_for(prompt.version),
     )
-    return _finish(completion, prompt, streamed=False)
+    return _finish(completion, prompt, streamed=False, mode=mode)
 
 
 def stream_user_story(
@@ -249,6 +255,7 @@ def stream_user_story(
     *,
     interval: float = SNAPSHOT_INTERVAL_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    mode: GenerationMode = "demo",
 ) -> Iterator[PartialUserStory | CompletedUserStory]:
     """Gera a user story em streaming.
 
@@ -285,16 +292,23 @@ def stream_user_story(
     if final and final != sent:
         yield PartialUserStory(final)
 
-    yield CompletedUserStory(_finish(completion, prompt, streamed=True))
+    yield CompletedUserStory(_finish(completion, prompt, streamed=True, mode=mode))
 
 
-def _finish(completion: Completion, prompt: Prompt, *, streamed: bool) -> UserStoryGeneration:
-    """Loga os metadados e valida a resposta — igual com e sem streaming."""
+def _finish(
+    completion: Completion, prompt: Prompt, *, streamed: bool, mode: GenerationMode
+) -> UserStoryGeneration:
+    """Loga os metadados e valida a resposta — igual com e sem streaming.
+
+    `mode` separa no log o que o credito do projeto pagou (demo) do que a chave
+    do visitante pagou (byok). A chave em si nunca entra aqui.
+    """
     generation_id = uuid.uuid4().hex
     logger.info(
-        "user_story generated generation_id=%s prompt=%s model=%s input_tokens=%d "
+        "user_story generated generation_id=%s mode=%s prompt=%s model=%s input_tokens=%d "
         "output_tokens=%d latency_ms=%d first_token_ms=%s stream=%s",
         generation_id,
+        mode,
         prompt.version,
         completion.model,
         completion.input_tokens,

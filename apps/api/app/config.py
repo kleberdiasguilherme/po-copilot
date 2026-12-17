@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     byok_allowed_models: str = "claude-haiku-5-5,claude-sonnet-5"
     byok_default_model: str = "claude-haiku-5-5"
 
+    # Geracoes por IP com a chave do visitante. Nao protege dinheiro (o credito
+    # e dele), protege o servidor gratuito (0,1 CPU): por isso generoso, e
+    # separado do limite do demo. Nao ha cota diaria nesse modo.
+    byok_rate_limit_requests: int = 30
+    byok_rate_limit_window_seconds: int = 3600
+
     environment: str = "development"
 
     # Geracoes de user story por IP dentro da janela: um visitante nao toma a

@@ -42,6 +42,12 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 | `DEMO_MODEL` | `claude-sonnet-5` | o modelo do demo grátis. Antes se chamava `ANTHROPIC_MODEL` |
 | `BYOK_ALLOWED_MODELS` | `claude-haiku-5-5,claude-sonnet-5` | modelos que o visitante pode usar com a própria chave (F0B, sessão 2) |
 | `BYOK_DEFAULT_MODEL` | `claude-haiku-5-5` | o padrão quando o visitante não escolhe |
+| `RATE_LIMIT_REQUESTS` | `3` | gerações do demo por IP na janela |
+| `RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela do limite por IP do demo |
+| `BYOK_RATE_LIMIT_REQUESTS` | `30` | gerações por IP com a chave do visitante ([ADR-009](adr/ADR-009-demo-model-and-bring-your-own-key.md)): protege o servidor, não o crédito |
+| `BYOK_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
+
+Com a chave do visitante (cabeçalho `X-User-Api-Key`), a geração não conta na cota do dia nem no limite por IP do demo. Nenhuma variável nova é obrigatória: os padrões valem sem tocar no painel.
 
 **Migração do nome `ANTHROPIC_MODEL` → `DEMO_MODEL`.** O `render.yaml` nunca definiu `ANTHROPIC_MODEL`, então o normal é não precisar fazer nada. Para conferir:
 
@@ -53,8 +59,6 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 4. Se `DAILY_GENERATION_QUOTA` aparecer na lista com `20`, apague a linha (ícone de lixeira, depois **Save Changes**) para valer o novo padrão de 10.
 
 Enquanto `DEMO_MODEL` não existir, o código ainda lê `ANTHROPIC_MODEL`: um painel com o nome antigo não quebra o deploy.
-| `RATE_LIMIT_REQUESTS` | `3` | gerações por IP na janela |
-| `RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela do limite por IP |
 
 Confirme:
 

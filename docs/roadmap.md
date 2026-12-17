@@ -25,6 +25,8 @@ User stories continue from US-037. F0 covers US-037 to US-043; F0B covers US-044
 
 F0B session 1 (US-044): the [Haiku 5.5 vs Sonnet 5 mini-eval](evals/2026-12-haiku55-vs-sonnet5.md) kept the demo on Sonnet 5 with a daily cap of 10. Its 10 seed cases in `evals/cases/` are the start of the F6 dataset.
 
+F0B session 2 (US-045): the API accepts the visitor's own Anthropic key (`X-User-Api-Key`, optional `X-User-Model`) on both generation endpoints. Those generations skip the demo's daily quota, have their own per-IP limit and their own error messages, and the key is masked in every log line ([ADR-009](adr/ADR-009-demo-model-and-bring-your-own-key.md)). The screen to enter a key is session 3, so this is not yet usable from the site.
+
 ---
 
 ## Original plan (September 2026) — superseded by the evolution plan above
