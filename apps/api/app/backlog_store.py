@@ -48,6 +48,9 @@ class StoredItem:
     impact: float | None
     confidence: float | None
     effort: float | None
+    business_value: float | None
+    time_criticality: float | None
+    risk_reduction: float | None
     risk: str | None
     dependencies: list[uuid.UUID]
     estimated_cost: float | None
@@ -60,6 +63,8 @@ class StoredItem:
     opportunity_linked: bool
     created_at: datetime
     updated_at: datetime
+    # {campo: {"value", "reason", "applied"}}: o que a IA sugeriu e por que.
+    suggestions: dict[str, Any]
 
     def value(self, name: str) -> Any:
         return getattr(self, name)
@@ -68,7 +73,8 @@ class StoredItem:
 _COLUMNS = (
     "id, external_id, title, description, reach, impact, confidence, effort, risk,"
     " dependencies, estimated_cost, evidence, status, provenance, story,"
-    " story_generation_id, opportunity, opportunity_id, created_at, updated_at"
+    " story_generation_id, opportunity, opportunity_id, created_at, updated_at,"
+    " business_value, time_criticality, risk_reduction, suggestions"
 )
 
 
@@ -82,6 +88,9 @@ def _item(r: tuple[Any, ...]) -> StoredItem:
         impact=r[5],
         confidence=r[6],
         effort=r[7],
+        business_value=r[20],
+        time_criticality=r[21],
+        risk_reduction=r[22],
         risk=r[8],
         dependencies=list(r[9] or []),
         estimated_cost=r[10],
@@ -94,6 +103,7 @@ def _item(r: tuple[Any, ...]) -> StoredItem:
         opportunity_linked=r[17] is not None,
         created_at=r[18],
         updated_at=r[19],
+        suggestions=dict(r[23] or {}),
     )
 
 
@@ -150,8 +160,10 @@ def _insert(
     row = conn.execute(
         "INSERT INTO backlog_items (id, workspace_id, external_id, title, description, reach,"
         " impact, confidence, effort, risk, dependencies, estimated_cost, evidence, status,"
-        " provenance, story_generation_id, story, opportunity_id, opportunity)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " provenance, story_generation_id, story, opportunity_id, opportunity,"
+        " business_value, time_criticality, risk_reduction)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+        " %s, %s, %s)"
         f" RETURNING {_COLUMNS}",
         (
             item_id,
@@ -173,6 +185,9 @@ def _insert(
             Jsonb(linked.story) if linked and linked.story is not None else None,
             linked.opportunity_id if linked else None,
             Jsonb(linked.opportunity) if linked and linked.opportunity is not None else None,
+            values.get("business_value"),
+            values.get("time_criticality"),
+            values.get("risk_reduction"),
         ),
     ).fetchone()
     assert row is not None
@@ -259,7 +274,10 @@ def update_item(
     if "dependencies" in changed:
         _check_dependencies(conn, workspace_id, item_id, changed["dependencies"])
     provenance = dict(current.provenance)
+    suggestions = dict(current.suggestions)
     for name, value in changed.items():
+        # O usuario trocou o valor: a sugestao da IA para este campo sai.
+        suggestions.pop(name, None)
         if has_value(value):
             provenance[name] = "human"
         else:
@@ -269,9 +287,9 @@ def update_item(
         Jsonb(value) if name == "evidence" else value for name, value in changed.items()
     ]
     row = conn.execute(
-        f"UPDATE backlog_items SET {', '.join(assignments)}, provenance = %s, updated_at = now()"
-        f" WHERE id = %s AND workspace_id = %s RETURNING {_COLUMNS}",
-        (*params, Jsonb(provenance), item_id, workspace_id),
+        f"UPDATE backlog_items SET {', '.join(assignments)}, provenance = %s, suggestions = %s,"
+        f" updated_at = now() WHERE id = %s AND workspace_id = %s RETURNING {_COLUMNS}",
+        (*params, Jsonb(provenance), Jsonb(suggestions), item_id, workspace_id),
     ).fetchone()
     return _item(row) if row else None
 
@@ -314,6 +332,165 @@ def find_linked(
         (workspace_id, param),
     ).fetchone()
     return _item(row) if row else None
+
+
+def apply_suggestion(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    plan: Any,  # app.backlog_suggest.SuggestionPlan
+    meta: dict[str, Any],
+) -> StoredItem | None:
+    """Grava a sugestao da IA. So os campos de `plan.apply` mudam (vazios ou
+    ainda `ai_suggested`, conferido de novo aqui, com a linha travada: um
+    valor que virou `human` durante a chamada ao modelo nao e sobrescrito)."""
+    conn.execute("SELECT 1 FROM workspaces WHERE id = %s FOR UPDATE", (workspace_id,))
+    current = get_item(conn, workspace_id, item_id, lock=True)
+    if current is None:
+        return None
+    provenance = dict(current.provenance)
+    suggestions = dict(current.suggestions)
+    values: dict[str, float] = {}
+    for name, entry in plan.suggestions.items():
+        entry = dict(entry, **meta)
+        if name in plan.apply and provenance.get(name) in (None, "ai_suggested"):
+            values[name] = plan.apply[name]
+            provenance[name] = "ai_suggested"
+        elif entry.get("applied"):
+            entry.update(applied=False, kept=provenance.get(name, "human"))
+        suggestions[name] = entry
+    assignments = "".join(f"{name} = %s, " for name in values)
+    row = conn.execute(
+        f"UPDATE backlog_items SET {assignments}provenance = %s, suggestions = %s,"
+        f" updated_at = now() WHERE id = %s AND workspace_id = %s RETURNING {_COLUMNS}",
+        (*values.values(), Jsonb(provenance), Jsonb(suggestions), item_id, workspace_id),
+    ).fetchone()
+    return _item(row) if row else None
+
+
+def confirm_fields(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, item_id: uuid.UUID, fields: list[str]
+) -> StoredItem | None:
+    """O usuario confirmou valores sugeridos: `ai_suggested` -> `human`. Campo
+    que nao e sugestao fica como esta. None se o item nao e deste workspace."""
+    conn.execute("SELECT 1 FROM workspaces WHERE id = %s FOR UPDATE", (workspace_id,))
+    current = get_item(conn, workspace_id, item_id, lock=True)
+    if current is None:
+        return None
+    provenance = dict(current.provenance)
+    suggestions = dict(current.suggestions)
+    changed = False
+    for name in fields:
+        if provenance.get(name) == "ai_suggested":
+            provenance[name] = "human"
+            if name in suggestions:
+                suggestions[name] = dict(suggestions[name], confirmed=True)
+            changed = True
+    if not changed:
+        return current
+    row = conn.execute(
+        "UPDATE backlog_items SET provenance = %s, suggestions = %s, updated_at = now()"
+        f" WHERE id = %s AND workspace_id = %s RETURNING {_COLUMNS}",
+        (Jsonb(provenance), Jsonb(suggestions), item_id, workspace_id),
+    ).fetchone()
+    return _item(row) if row else None
+
+
+def feedback_texts(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, ids: list[uuid.UUID]
+) -> list[tuple[uuid.UUID, str | None, str | None, str]]:
+    """As linhas de feedback ainda no workspace (id, id original, fonte,
+    texto), na ordem pedida. Linha apagada (feedback limpo) fica de fora."""
+    if not ids:
+        return []
+    rows = conn.execute(
+        "SELECT id, original_id, source, text FROM feedback_items"
+        " WHERE workspace_id = %s AND id = ANY(%s)",
+        (workspace_id, ids),
+    ).fetchall()
+    by_id = {r[0]: (r[0], r[1], r[2], r[3]) for r in rows}
+    return [by_id[i] for i in ids if i in by_id]
+
+
+@dataclass(frozen=True)
+class StoredRanking:
+    created_at: datetime
+    config: dict[str, Any]
+    fingerprint: str
+    rows: list[dict[str, Any]]
+    prompt_version: str
+    model: str | None
+    mode: str | None
+    estimated_cost_usd: float | None
+    discarded: int
+    retried: bool
+
+
+def save_ranking(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    *,
+    config: dict[str, Any],
+    fingerprint: str,
+    rows: list[dict[str, Any]],
+    prompt_version: str,
+    model: str | None,
+    mode: str | None,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    estimated_cost_usd: float | None,
+    discarded: int,
+    retried: bool,
+) -> None:
+    """Guarda a ultima justificativa (uma por workspace: a nova troca a velha)."""
+    conn.execute(
+        "INSERT INTO backlog_rankings (workspace_id, config, fingerprint, rows, prompt_version,"
+        " model, mode, input_tokens, output_tokens, estimated_cost_usd, discarded, retried)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " ON CONFLICT (workspace_id) DO UPDATE SET created_at = now(), config = EXCLUDED.config,"
+        " fingerprint = EXCLUDED.fingerprint, rows = EXCLUDED.rows,"
+        " prompt_version = EXCLUDED.prompt_version, model = EXCLUDED.model,"
+        " mode = EXCLUDED.mode, input_tokens = EXCLUDED.input_tokens,"
+        " output_tokens = EXCLUDED.output_tokens,"
+        " estimated_cost_usd = EXCLUDED.estimated_cost_usd, discarded = EXCLUDED.discarded,"
+        " retried = EXCLUDED.retried",
+        (
+            workspace_id,
+            Jsonb(config),
+            fingerprint,
+            Jsonb(rows),
+            prompt_version,
+            model,
+            mode,
+            input_tokens,
+            output_tokens,
+            estimated_cost_usd,
+            discarded,
+            retried,
+        ),
+    )
+
+
+def get_ranking(conn: psycopg.Connection, workspace_id: uuid.UUID) -> StoredRanking | None:
+    row = conn.execute(
+        "SELECT created_at, config, fingerprint, rows, prompt_version, model, mode,"
+        " estimated_cost_usd, discarded, retried FROM backlog_rankings WHERE workspace_id = %s",
+        (workspace_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return StoredRanking(
+        created_at=row[0],
+        config=dict(row[1]),
+        fingerprint=row[2],
+        rows=list(row[3]),
+        prompt_version=row[4],
+        model=row[5],
+        mode=row[6],
+        estimated_cost_usd=row[7],
+        discarded=row[8],
+        retried=row[9],
+    )
 
 
 def story_for_backlog(

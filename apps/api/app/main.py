@@ -34,13 +34,16 @@ from starlette.concurrency import run_in_threadpool
 
 from app import (
     backlog,
+    backlog_rationale,
     backlog_store,
+    backlog_suggest,
     feedback_import,
     feedback_items,
     feedback_story,
     feedback_theme_store,
     feedback_themes,
     ingestion,
+    prioritization,
     rag,
     rag_queries,
     refine,
@@ -2685,8 +2688,8 @@ def theme_rows_endpoint(
 
 # --- Backlog: itens (F4-S1, US-065) -----------------------------------------
 
-# Nada aqui chama modelo: o ranking, a sugestao e a justificativa sao da F4-S2.
-# O limite so impede um script de martelar o banco (gravar nao gasta API).
+# Gravar nao chama modelo: este limite so impede um script de martelar o banco.
+# A sugestao e a justificativa (F4-S2, mais abaixo) usam os limites do gerador.
 backlog_write_rate_limit = RateLimiter(limit=300, window_seconds=3600)
 
 
@@ -2716,6 +2719,7 @@ class BacklogScales(BaseModel):
     """As escalas que a tela mostra e que a API confere."""
 
     impact_steps: list[float] = list(backlog.IMPACT_STEPS)
+    wsjf_steps: list[float] = list(backlog.WSJF_STEPS)
     impact_words: dict[str, float] = dict(backlog.IMPACT_WORDS)
     confidence: str = "percent, 0 to 100"
     effort: str = "person-months, greater than 0"
@@ -2736,6 +2740,9 @@ class BacklogItemOut(BaseModel):
     impact: float | None
     confidence: float | None
     effort: float | None
+    business_value: float | None
+    time_criticality: float | None
+    risk_reduction: float | None
     risk: str | None
     dependencies: list[uuid.UUID]
     estimated_cost: float | None
@@ -2743,6 +2750,8 @@ class BacklogItemOut(BaseModel):
     status: str
     # {"reach": "human" | "ai_suggested" | "imported", ...}; campo vazio fica de fora.
     provenance: dict[str, str]
+    # F4-S2: {"reach": {"value", "reason", "applied", "kept"?, "confirmed"?}, ...}
+    suggestions: dict[str, Any]
     story: dict[str, Any] | None
     story_linked: bool
     opportunity: dict[str, Any] | None
@@ -2780,12 +2789,16 @@ def _backlog_out(item: backlog_store.StoredItem) -> BacklogItemOut:
         impact=item.impact,
         confidence=item.confidence,
         effort=item.effort,
+        business_value=item.business_value,
+        time_criticality=item.time_criticality,
+        risk_reduction=item.risk_reduction,
         risk=item.risk,
         dependencies=item.dependencies,
         estimated_cost=item.estimated_cost,
         evidence=item.evidence,
         status=item.status,
         provenance=item.provenance,
+        suggestions=item.suggestions,
         story=item.story,
         story_linked=item.story_linked,
         opportunity=item.opportunity,
@@ -3080,6 +3093,452 @@ def _store_backlog_import(
         skipped_empty=parsed.skipped_empty,
         items=[_backlog_out(i) for i in items],
     )
+
+
+# --- Backlog: ranking, sugestao e justificativa (F4-S2, US-066) ---------------
+#
+# O ranking e calculado no codigo (app/prioritization.py), a cada GET, sem
+# modelo. O modelo so (1) sugere Reach/Impact/Confidence, marcados como
+# `ai_suggested` ate o usuario confirmar, e (2) escreve a justificativa a
+# partir da tabela calculada, conferida contra ela. As duas chamadas usam os
+# limites do gerador de story (demo: por IP e cota do dia; BYOK: o do BYOK).
+
+BACKLOG_NOTHING_TO_RANK_DETAIL = (
+    "Nothing to explain yet: no open item has all the inputs of this model. Fill in the"
+    " inputs of at least one item first."
+)
+BACKLOG_NOTHING_TO_SUGGEST_DETAIL = (
+    "Reach, Impact and Confidence already have values you typed, confirmed or imported."
+    " The AI never overwrites them; clear a field first if you want a suggestion for it."
+)
+BACKLOG_INVALID_SUGGESTION_DETAIL = (
+    "The model returned an invalid suggestion. Nothing was changed; try again."
+)
+
+
+class RationaleOut(BaseModel):
+    text: str | None
+    # True: todos os numeros citados batem com a tabela. False: descartada
+    # (depois de uma nova tentativa); a tela mostra so a conta do codigo.
+    verified: bool
+    problems: list[str] = Field(default_factory=list)
+
+
+class RankedRowOut(BaseModel):
+    item_id: uuid.UUID
+    title: str
+    position: int | None
+    score: float | None
+    base_score: float | None
+    risk_multiplier: float
+    inputs: dict[str, float | None]
+    missing: list[str]
+    waits_for: list[uuid.UUID]
+    held_back: bool
+    excluded: str | None
+    # A conta escrita pelo codigo: vale sempre.
+    explanation: str
+    # A da ultima justificativa gerada, se este item estava nela.
+    rationale: RationaleOut | None = None
+
+
+class RationaleMetaOut(BaseModel):
+    created_at: datetime
+    prompt_version: str
+    model: str | None
+    mode: str | None
+    estimated_cost_usd: float | None
+    discarded: int
+    retried: bool
+    # A tabela (regra, posicoes ou entradas) mudou depois da justificativa.
+    stale: bool
+    config: dict[str, Any]
+
+
+class RankingResponse(BaseModel):
+    config: prioritization.PriorityConfig
+    rows: list[RankedRowOut]
+    rationale: RationaleMetaOut | None
+    max_rationale_items: int = backlog_rationale.MAX_RATIONALE_ITEMS
+
+
+class ConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fields: list[Literal["reach", "impact", "confidence"]] = Field(min_length=1, max_length=3)
+
+
+def ranking_config(
+    model: Literal["rice", "wsjf"] = Query(default="rice"),  # noqa: B008
+    risk_penalty: bool = Query(default=True),  # noqa: B008
+    dependencies_block: bool = Query(default=True),  # noqa: B008
+    risk_low: float = Query(default=1.0, ge=0, le=1),  # noqa: B008
+    risk_medium: float = Query(default=0.8, ge=0, le=1),  # noqa: B008
+    risk_high: float = Query(default=0.6, ge=0, le=1),  # noqa: B008
+) -> prioritization.PriorityConfig:
+    return prioritization.PriorityConfig(
+        model=model,
+        risk_penalty=risk_penalty,
+        dependencies_block=dependencies_block,
+        risk_multipliers=prioritization.RiskMultipliers(
+            low=risk_low, medium=risk_medium, high=risk_high
+        ),
+    )
+
+
+def _inputs(item: backlog_store.StoredItem) -> prioritization.ItemInputs:
+    return prioritization.ItemInputs(
+        item_id=str(item.id),
+        title=item.title,
+        status=item.status,
+        reach=item.reach,
+        impact=item.impact,
+        confidence=item.confidence,
+        effort=item.effort,
+        risk=item.risk,
+        dependencies=[str(d) for d in item.dependencies],
+        business_value=item.business_value,
+        time_criticality=item.time_criticality,
+        risk_reduction=item.risk_reduction,
+    )
+
+
+def _evidence_notes(
+    items: list[backlog_store.StoredItem],
+) -> dict[str, backlog_rationale.EvidenceNote]:
+    notes: dict[str, backlog_rationale.EvidenceNote] = {}
+    for item in items:
+        opp = item.opportunity or {}
+        notes[str(item.id)] = backlog_rationale.EvidenceNote(
+            theme_name=opp.get("theme_name"),
+            theme_rows=opp.get("row_count"),
+            strength=opp.get("strength"),
+            feedback_rows=sum(1 for e in item.evidence if e.get("kind") == "feedback"),
+            story=item.story is not None,
+        )
+    return notes
+
+
+def _ranking_response(
+    ranking: prioritization.Ranking,
+    items: list[backlog_store.StoredItem],
+    saved: backlog_store.StoredRanking | None,
+) -> RankingResponse:
+    titles = {str(i.id): i.title for i in items}
+    saved_rows = {r["item_id"]: r for r in saved.rows} if saved else {}
+    rows: list[RankedRowOut] = []
+    for row in ranking.rows:
+        stored = saved_rows.get(row.item_id)
+        rows.append(
+            RankedRowOut(
+                item_id=uuid.UUID(row.item_id),
+                title=row.title,
+                position=row.position,
+                score=row.score,
+                base_score=row.base_score,
+                risk_multiplier=row.risk_multiplier,
+                inputs=row.inputs,
+                missing=row.missing,
+                waits_for=[uuid.UUID(d) for d in row.waits_for],
+                held_back=row.held_back,
+                excluded=row.excluded,
+                explanation=prioritization.explain(row, ranking.config, titles),
+                rationale=(
+                    RationaleOut(
+                        text=stored.get("rationale"),
+                        verified=bool(stored.get("verified")),
+                        problems=list(stored.get("problems") or []),
+                    )
+                    if stored
+                    else None
+                ),
+            )
+        )
+    meta = None
+    if saved is not None:
+        meta = RationaleMetaOut(
+            created_at=saved.created_at,
+            prompt_version=saved.prompt_version,
+            model=saved.model,
+            mode=saved.mode,
+            estimated_cost_usd=saved.estimated_cost_usd,
+            discarded=saved.discarded,
+            retried=saved.retried,
+            stale=saved.fingerprint != backlog_rationale.fingerprint(ranking),
+            config=saved.config,
+        )
+    return RankingResponse(config=ranking.config, rows=rows, rationale=meta)
+
+
+@app.get("/api/workspaces/{workspace_id}/backlog/ranking", response_model=RankingResponse)
+def backlog_ranking_endpoint(
+    workspace_id: uuid.UUID,
+    config: prioritization.PriorityConfig = Depends(ranking_config),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> RankingResponse:
+    """O ranking calculado no codigo com o modelo e os pesos pedidos, sem
+    chamar modelo nenhum, com a ultima justificativa gerada (e se ela ficou
+    desatualizada)."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        items = backlog_store.list_items(conn, workspace_id)
+        saved = backlog_store.get_ranking(conn, workspace_id)
+    ranking = prioritization.rank([_inputs(i) for i in items], config)
+    return _ranking_response(ranking, items, saved)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/ranking/rationale", response_model=RankingResponse
+)
+def backlog_rationale_endpoint(
+    workspace_id: uuid.UUID,
+    config: prioritization.PriorityConfig,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> RankingResponse:
+    """Escreve a justificativa do ranking: uma chamada com a tabela calculada
+    (os primeiros MAX_RATIONALE_ITEMS itens). Cada paragrafo e conferido contra
+    a tabela; o que nao bate e pedido de novo uma vez e, se falhar de novo,
+    descartado. Gerar de novo troca a justificativa anterior."""
+    if not x_workspace_token:
+        raise _not_found()
+    _check_byok_headers(x_user_api_key, x_user_model)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        items = backlog_store.list_items(conn, workspace_id)
+    ranking = prioritization.rank([_inputs(i) for i in items], config)
+    if not ranking.ranked:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=BACKLOG_NOTHING_TO_RANK_DETAIL,
+        )
+    generation = _resolve_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
+    titles = {str(i.id): i.title for i in items}
+    notes = _evidence_notes(items)
+    started = time.perf_counter()
+    try:
+        result = backlog_rationale.generate(ranking, titles, notes, generation.provider)
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    completions = result.completions
+    costs = [model_cost_usd(c.model, c.input_tokens, c.output_tokens) for c in completions]
+    cost = None if any(c is None for c in costs) else sum(c or 0.0 for c in costs)
+    input_tokens = sum(c.input_tokens for c in completions)
+    output_tokens = sum(c.output_tokens for c in completions)
+    rows = [
+        {
+            "item_id": r.item_id,
+            "position": r.position,
+            "rationale": r.text,
+            "verified": r.verified,
+            "problems": r.problems,
+            "attempts": r.attempts,
+        }
+        for r in result.items
+    ]
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        backlog_store.save_ranking(
+            conn,
+            workspace_id,
+            config=config.model_dump(),
+            fingerprint=backlog_rationale.fingerprint(ranking),
+            rows=rows,
+            prompt_version=backlog_rationale.PROMPT_NAME,
+            model=completions[0].model if completions else None,
+            mode=generation.mode,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            estimated_cost_usd=cost,
+            discarded=result.discarded,
+            retried=result.retried,
+        )
+        saved = backlog_store.get_ranking(conn, workspace_id)
+    # So contagens e ids no log: titulos e paragrafos sao do visitante.
+    logger.info(
+        "backlog rationale workspace=%s model_kind=%s items=%d verified=%d discarded=%d"
+        " retried=%s calls=%d mode=%s model=%s input_tokens=%d output_tokens=%d"
+        " estimated_cost_usd=%s latency_ms=%d",
+        workspace_id,
+        config.model,
+        len(result.items),
+        sum(r.verified for r in result.items),
+        result.discarded,
+        result.retried,
+        len(completions),
+        generation.mode,
+        completions[0].model if completions else None,
+        input_tokens,
+        output_tokens,
+        f"{cost:.6f}" if cost is not None else "unknown",
+        latency_ms,
+    )
+    return _ranking_response(ranking, items, saved)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/{item_id}/suggest", response_model=BacklogItemResponse
+)
+def backlog_suggest_endpoint(
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> BacklogItemResponse:
+    """A IA sugere Reach, Impact e Confidence a partir das evidencias ligadas.
+    Os valores entram como `ai_suggested` so em campos vazios ou ainda
+    sugeridos; um valor `human` ou `imported` nunca e sobrescrito. Sem campo
+    para receber, responde 409 sem chamar o modelo."""
+    if not x_workspace_token:
+        raise _not_found()
+    _check_byok_headers(x_user_api_key, x_user_model)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        item = backlog_store.get_item(conn, workspace_id, item_id)
+        if item is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+            )
+        if not any(
+            backlog_suggest.can_apply(item.provenance, f) for f in backlog_suggest.SUGGESTED_FIELDS
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=BACKLOG_NOTHING_TO_SUGGEST_DETAIL
+            )
+        feedback_ids: list[uuid.UUID] = []
+        for link in item.evidence:
+            if link.get("kind") == "feedback" and len(feedback_ids) < 8:
+                try:
+                    feedback_ids.append(uuid.UUID(str(link.get("ref"))))
+                except ValueError:
+                    continue
+        rows = backlog_store.feedback_texts(conn, workspace_id, feedback_ids)
+    ctx = backlog_suggest.SuggestContext(
+        title=item.title,
+        description=item.description,
+        opportunity=item.opportunity,
+        story_title=(item.story or {}).get("title"),
+        feedback_rows=[
+            backlog_suggest.EvidenceRow(
+                label=" · ".join(p for p in (original or "feedback row", source) if p),
+                text=text,
+            )
+            for _id, original, source, text in rows
+        ],
+        url_labels=[str(e.get("label", "")) for e in item.evidence if e.get("kind") == "url"],
+    )
+    generation = _resolve_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
+    try:
+        model, completion = backlog_suggest.suggest(ctx, generation.provider)
+    except backlog_suggest.InvalidSuggestionError as exc:
+        logger.warning("backlog suggest invalid response: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=BACKLOG_INVALID_SUGGESTION_DETAIL
+        ) from exc
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    plan = backlog_suggest.plan(model, item.provenance)
+    meta = {
+        "model": completion.model,
+        "prompt_version": backlog_suggest.PROMPT_NAME,
+        "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        updated = backlog_store.apply_suggestion(conn, workspace_id, item_id, plan, meta)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+        )
+    cost = model_cost_usd(completion.model, completion.input_tokens, completion.output_tokens)
+    logger.info(
+        "backlog suggest workspace=%s item=%s applied=%s kept=%d feedback_rows=%d mode=%s"
+        " model=%s input_tokens=%d output_tokens=%d estimated_cost_usd=%s latency_ms=%d",
+        workspace_id,
+        item_id,
+        ",".join(sorted(n for n, p in updated.provenance.items() if p == "ai_suggested")) or "-",
+        sum(1 for e in plan.suggestions.values() if not e.get("applied")),
+        len(rows),
+        generation.mode,
+        completion.model,
+        completion.input_tokens,
+        completion.output_tokens,
+        f"{cost:.6f}" if cost is not None else "unknown",
+        completion.latency_ms,
+    )
+    return BacklogItemResponse(item=_backlog_out(updated), created=False)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/{item_id}/confirm", response_model=BacklogItemResponse
+)
+def backlog_confirm_endpoint(
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    body: ConfirmRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogItemResponse:
+    """O usuario confirma valores sugeridos pela IA: passam a `human`."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        item = backlog_store.confirm_fields(conn, workspace_id, item_id, list(body.fields))
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+        )
+    logger.info(
+        "backlog confirm workspace=%s item=%s fields=%s",
+        workspace_id,
+        item_id,
+        ",".join(body.fields),
+    )
+    return BacklogItemResponse(item=_backlog_out(item), created=False)
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:

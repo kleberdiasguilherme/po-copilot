@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { readWorkspace, workspaceHeaders, writeWorkspace, type WorkspaceCredentials } from "../context/workspace";
 import { YOU_ARE_HERE } from "../status";
+import { browserSessionStorage, byokHeaders, modelLabel, readByok, usingOwnKey } from "../user-story/byok";
 import { feedbackHref, storyHref } from "../user-story/opportunity";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
@@ -17,6 +18,9 @@ import {
   NUMBER_FIELDS,
   RISKS,
   STATUSES,
+  WSJF_FIELDS,
+  WSJF_STEPS,
+  canSuggest,
   createBody,
   evidenceSummary,
   fieldNote,
@@ -33,10 +37,23 @@ import {
   parseImportResult,
   parseItemResponse,
   patchBody,
+  suggestionNote,
+  unconfirmedSuggestions,
   type BacklogItem,
   type EditableField,
   type ItemForm,
 } from "./backlog";
+import {
+  DEFAULT_CONFIG,
+  formatScore,
+  parseMultiplier,
+  parseRanking,
+  rankingQuery,
+  rationaleStatus,
+  rationaleSummary,
+  type RankingConfig,
+  type RankingResult,
+} from "./ranking";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 const NOTICE =
@@ -48,7 +65,19 @@ const IMPORT_GUIDE_URL =
   "https://github.com/kleberdiasguilherme/po-copilot/blob/main/docs/backlog-import.md";
 const MAX_IMPORT_BYTES = 256 * 1024;
 
-type Busy = null | "waking" | "workspace" | "load" | "save" | "delete" | "import" | "link";
+type Busy =
+  | null
+  | "waking"
+  | "workspace"
+  | "load"
+  | "save"
+  | "delete"
+  | "import"
+  | "link"
+  | "rank"
+  | "rationale"
+  | "suggest"
+  | "confirm";
 type ApiResult = { status: number; body: unknown };
 
 async function call(path: string, init: RequestInit = {}): Promise<ApiResult> {
@@ -97,6 +126,11 @@ export function BacklogWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [items, setItems] = useState<BacklogItem[] | null>(null);
+
+  const [config, setConfig] = useState<RankingConfig>(DEFAULT_CONFIG);
+  const configRef = useRef<RankingConfig>(DEFAULT_CONFIG);
+  const [ranking, setRanking] = useState<RankingResult | null>(null);
+  const [suggesting, setSuggesting] = useState<string | null>(null);
 
   const [form, setForm] = useState<ItemForm>(EMPTY_FORM);
   const [editing, setEditing] = useState<BacklogItem | null>(null);
@@ -154,6 +188,91 @@ export function BacklogWorkspace() {
     const parsed = result.status === 200 ? parseBacklogList(result.body) : null;
     if (!parsed) return setError(detail(result, "Could not load the backlog. Try again."));
     setItems(parsed);
+    await loadRanking(creds, configRef.current);
+  }
+
+  // O ranking vem da API, calculado no codigo, sem modelo: carregar de novo
+  // a cada mudanca nao gasta nada.
+  async function loadRanking(creds: WorkspaceCredentials, cfg: RankingConfig) {
+    const result = await call(`/api/workspaces/${creds.id}/backlog/ranking${rankingQuery(cfg)}`, {
+      headers: workspaceHeaders(creds),
+    });
+    const parsed = result.status === 200 ? parseRanking(result.body) : null;
+    if (!parsed) return setError(detail(result, "Could not compute the ranking. Try again."));
+    setRanking(parsed);
+  }
+
+  function changeConfig(next: RankingConfig) {
+    setConfig(next);
+    configRef.current = next;
+    if (!credentials) return;
+    void run("rank", () => loadRanking(credentials, next));
+  }
+
+  function aiHeaders(): Record<string, string> {
+    return byokHeaders(readByok(browserSessionStorage(), browserStorage()));
+  }
+
+  function explainRanking() {
+    if (!credentials) return;
+    void run("rationale", async () => {
+      const result = await call(`/api/workspaces/${credentials.id}/backlog/ranking/rationale`, {
+        method: "POST",
+        body: JSON.stringify(configRef.current),
+        headers: { ...workspaceHeaders(credentials), ...aiHeaders(), "Content-Type": "application/json" },
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+      const parsed = result.status === 200 ? parseRanking(result.body) : null;
+      if (!parsed) return setError(detail(result, "Could not write the rationale. Try again."));
+      setRanking(parsed);
+      setNote(
+        parsed.rationale && parsed.rationale.discarded
+          ? "Rationale written. Paragraphs whose numbers did not match the table were discarded."
+          : "Rationale written; every number in it matches the table.",
+      );
+    });
+  }
+
+  function suggestValues(item: BacklogItem) {
+    if (!credentials) return;
+    setSuggesting(item.item_id);
+    void run("suggest", async () => {
+      try {
+        const result = await call(`/api/workspaces/${credentials.id}/backlog/${item.item_id}/suggest`, {
+          method: "POST",
+          headers: { ...workspaceHeaders(credentials), ...aiHeaders() },
+        });
+        if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+        const parsed = result.status === 200 ? parseItemResponse(result.body) : null;
+        if (!parsed) return setError(detail(result, "Could not get a suggestion. Try again."));
+        const pending = unconfirmedSuggestions(parsed.item).length;
+        setNote(
+          pending
+            ? `AI suggested ${pending} value${pending === 1 ? "" : "s"} for "${parsed.item.title}". They stay "AI suggested" until you confirm them.`
+            : `The AI made a suggestion for "${parsed.item.title}", but your values were kept.`,
+        );
+        await loadItems(credentials);
+      } finally {
+        setSuggesting(null);
+      }
+    });
+  }
+
+  function confirmValues(item: BacklogItem) {
+    if (!credentials) return;
+    const fields = unconfirmedSuggestions(item);
+    if (fields.length === 0) return;
+    void run("confirm", async () => {
+      const result = await call(`/api/workspaces/${credentials.id}/backlog/${item.item_id}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ fields }),
+        headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+      });
+      const parsed = result.status === 200 ? parseItemResponse(result.body) : null;
+      if (!parsed) return setError(detail(result, "Could not confirm the values. Try again."));
+      setNote(`Confirmed ${fields.join(", ")} for "${item.title}".`);
+      await loadItems(credentials);
+    });
   }
 
   // Na montagem: vindo de uma story ou de uma oportunidade (?story= ou
@@ -322,15 +441,16 @@ export function BacklogWorkspace() {
 
       <h1 className="mt-8 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Backlog</h1>
       <p className="mt-4 max-w-2xl text-base leading-relaxed text-black/70 text-pretty dark:text-white/70">
-        Backlog items with the inputs a ranking needs — Reach, Impact, Confidence, Effort — plus
-        risk, dependencies, cost and evidence links. Every value says where it came from: typed
-        by <strong>you</strong>, <strong>imported</strong> from a CSV, a story or a feedback
-        opportunity, or (next) <strong>AI suggested</strong> until you confirm it. No AI model is
-        called on this page yet.
+        Backlog items with the inputs a ranking needs — Reach, Impact, Confidence, Effort (or the
+        WSJF inputs) — plus risk, dependencies, cost and evidence links. Every value says where it
+        came from: typed by <strong>you</strong>, <strong>imported</strong> from a CSV, a story or
+        a feedback opportunity, or <strong>AI suggested</strong> until you confirm it. The ranking
+        is computed in code; the AI only suggests inputs and writes a rationale whose numbers are
+        checked against the table.
       </p>
       <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-        Coming next: the RICE / WSJF ranking computed in code, with a written rationale that quotes
-        the numbers, then sensitivity and your recorded decisions.
+        Coming next: instant recalculation and &ldquo;what would change this position&rdquo;, then your
+        recorded decisions.
       </p>
 
       {!API_URL && (
@@ -386,7 +506,16 @@ export function BacklogWorkspace() {
 
       {credentials && (
         <>
-          <section aria-labelledby="items-heading" className="mt-6">
+          <RankingSection
+            config={config}
+            ranking={ranking}
+            titles={titles}
+            busy={busy}
+            onConfig={changeConfig}
+            onExplain={explainRanking}
+          />
+
+          <section aria-labelledby="items-heading" className="mt-10">
             <h2 id="items-heading" className="text-lg font-medium">
               Items{" "}
               {items && (
@@ -408,8 +537,11 @@ export function BacklogWorkspace() {
                     item={item}
                     titles={titles}
                     disabled={busy !== null}
+                    suggesting={suggesting === item.item_id}
                     onEdit={() => startEdit(item)}
                     onDelete={() => deleteItem(item)}
+                    onSuggest={() => suggestValues(item)}
+                    onConfirm={() => confirmValues(item)}
                   />
                 ))}
               </ul>
@@ -464,6 +596,25 @@ export function BacklogWorkspace() {
                 </label>
                 {NUMBER_FIELDS.slice(1).map(({ field, label, hint }) => (
                   <NumberInput key={field} label={label} hint={hint} value={form[field]} disabled={busy !== null} onChange={(v) => setForm({ ...form, [field]: v })} />
+                ))}
+                {WSJF_FIELDS.map(({ field, label }) => (
+                  <label key={field} className="block text-sm">
+                    <span className="text-black/70 dark:text-white/70">{label}</span>
+                    <select
+                      className={`${FIELD} mt-1`}
+                      value={form[field]}
+                      disabled={busy !== null}
+                      onChange={(e) => setForm({ ...form, [field]: e.target.value })}
+                    >
+                      <option value="">Not estimated</option>
+                      {WSJF_STEPS.map((step) => (
+                        <option key={step} value={String(step)}>
+                          {step}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-0.5 block text-xs text-black/50 dark:text-white/50">WSJF only (1–20)</span>
+                  </label>
                 ))}
                 <label className="block text-sm">
                   <span className="text-black/70 dark:text-white/70">Risk</span>
@@ -557,7 +708,9 @@ export function BacklogWorkspace() {
             <p className="mt-1 text-sm text-black/60 dark:text-white/60">
               One item per row. Only <code>title</code> is required; the other columns are{" "}
               <code>id</code>, <code>description</code>, <code>reach</code>, <code>impact</code>,{" "}
-              <code>confidence</code>, <code>effort</code>, <code>risk</code>, <code>depends_on</code> (ids
+              <code>confidence</code>, <code>effort</code>, <code>business_value</code>,{" "}
+              <code>time_criticality</code>, <code>risk_reduction</code> (WSJF, 1–20),{" "}
+              <code>risk</code>, <code>depends_on</code> (ids
               of other rows), <code>estimated_cost</code>, <code>status</code> and <code>evidence</code>{" "}
               (URLs). A file with any invalid row imports nothing and lists the rows to fix.{" "}
               <a href={IMPORT_GUIDE_URL} target="_blank" rel="noreferrer" className={LINK}>
@@ -620,22 +773,219 @@ function NumberInput({
   );
 }
 
+function RankingSection({
+  config,
+  ranking,
+  titles,
+  busy,
+  onConfig,
+  onExplain,
+}: {
+  config: RankingConfig;
+  ranking: RankingResult | null;
+  titles: Map<string, string>;
+  busy: Busy;
+  onConfig: (next: RankingConfig) => void;
+  onExplain: () => void;
+}) {
+  const [weights, setWeights] = useState({
+    low: String(config.risk_multipliers.low),
+    medium: String(config.risk_multipliers.medium),
+    high: String(config.risk_multipliers.high),
+  });
+  const [weightError, setWeightError] = useState<string | null>(null);
+  const [ownKey, setOwnKey] = useState<string | null>(null);
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- le a chave do
+       visitante do storage, que so existe depois da montagem */
+    const settings = readByok(browserSessionStorage(), browserStorage());
+    setOwnKey(usingOwnKey(settings) ? modelLabel(settings.model || "claude-haiku-5-5") : null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  const ranked = ranking?.rows.filter((r) => r.position !== null) ?? [];
+  const unranked = ranking?.rows.filter((r) => r.position === null) ?? [];
+  const meta = ranking?.rationale ?? null;
+
+  function applyWeights() {
+    const low = parseMultiplier(weights.low);
+    const medium = parseMultiplier(weights.medium);
+    const high = parseMultiplier(weights.high);
+    if (low === null || medium === null || high === null) {
+      setWeightError("Risk factors are numbers from 0 to 1 (1 = no penalty).");
+      return;
+    }
+    setWeightError(null);
+    onConfig({ ...config, risk_multipliers: { low, medium, high } });
+  }
+
+  return (
+    <section aria-labelledby="ranking-heading" className="mt-6 rounded-xl border border-black/10 p-5 dark:border-white/15">
+      <h2 id="ranking-heading" className="text-lg font-medium">
+        Ranking
+      </h2>
+      <p className="mt-1 text-sm text-black/60 dark:text-white/60">
+        Computed in code from the inputs — no AI model involved. Change a value or an option and the
+        ranking is recomputed.
+      </p>
+      <div className="mt-4 flex flex-wrap items-end gap-4 text-sm">
+        <label className="block">
+          <span className="text-black/70 dark:text-white/70">Model</span>
+          <select
+            className={`${FIELD} mt-1`}
+            value={config.model}
+            disabled={busy !== null}
+            onChange={(e) => onConfig({ ...config, model: e.target.value as RankingConfig["model"] })}
+          >
+            <option value="rice">RICE — Reach × Impact × Confidence ÷ Effort</option>
+            <option value="wsjf">WSJF — (Value + Time criticality + Risk reduction) ÷ Effort</option>
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={config.dependencies_block}
+            disabled={busy !== null}
+            onChange={(e) => onConfig({ ...config, dependencies_block: e.target.checked })}
+          />
+          Dependencies block (an item comes after what it depends on)
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={config.risk_penalty}
+            disabled={busy !== null}
+            onChange={(e) => onConfig({ ...config, risk_penalty: e.target.checked })}
+          />
+          Risk lowers the score
+        </label>
+      </div>
+      {config.risk_penalty && (
+        <div className="mt-3 flex flex-wrap items-end gap-3 text-sm">
+          {(["low", "medium", "high"] as const).map((risk) => (
+            <label key={risk} className="block w-24">
+              <span className="text-black/70 dark:text-white/70">× {risk} risk</span>
+              <input
+                className={`${FIELD} mt-1`}
+                inputMode="decimal"
+                value={weights[risk]}
+                disabled={busy !== null}
+                onChange={(e) => setWeights({ ...weights, [risk]: e.target.value })}
+              />
+            </label>
+          ))}
+          <button type="button" className={SECONDARY} disabled={busy !== null} onClick={applyWeights}>
+            Apply factors
+          </button>
+          {weightError && (
+            <p role="alert" className="w-full text-xs text-red-700 dark:text-red-400">
+              {weightError}
+            </p>
+          )}
+        </div>
+      )}
+
+      {ranking === null ? (
+        <p className="mt-4 text-sm text-black/60 dark:text-white/60">{busy ? "Loading…" : "—"}</p>
+      ) : ranked.length === 0 ? (
+        <p className="mt-4 text-sm text-black/60 dark:text-white/60">
+          No item can be ranked yet: fill in the {config.model === "rice" ? "Reach, Impact, Confidence and Effort" : "Business value, Time criticality, Risk reduction and Effort"} of at least one open item.
+        </p>
+      ) : (
+        <ol className="mt-4 space-y-3">
+          {ranked.map((row) => {
+            const status = rationaleStatus(row, meta);
+            return (
+              <li key={row.item_id} className="rounded-lg border border-black/10 p-3 dark:border-white/15">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-medium">
+                    <span className="mr-2 font-mono text-sm text-black/60 dark:text-white/60">#{row.position}</span>
+                    {row.title}
+                    {row.held_back && (
+                      <span className="ml-2 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                        after a dependency
+                      </span>
+                    )}
+                  </p>
+                  <span className="font-mono text-sm">score {formatScore(row.score)}</span>
+                </div>
+                <p className="mt-1 text-xs text-black/70 dark:text-white/70">{row.explanation}</p>
+                {status && (
+                  <div className="mt-2 text-sm">
+                    {row.rationale?.verified && row.rationale.text && (
+                      <p className="rounded bg-violet-500/10 p-2 text-black/80 dark:text-white/80">{row.rationale.text}</p>
+                    )}
+                    <p
+                      className={`mt-1 text-xs ${row.rationale && !row.rationale.verified ? "text-amber-800 dark:text-amber-300" : "text-black/50 dark:text-white/50"}`}
+                    >
+                      {status}
+                    </p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {unranked.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-black/70 dark:text-white/70">
+            Not ranked ({unranked.length})
+          </summary>
+          <ul className="mt-2 space-y-1 text-xs text-black/60 dark:text-white/60">
+            {unranked.map((row) => (
+              <li key={row.item_id}>
+                <strong>{titles.get(row.item_id) ?? row.title}</strong> — {row.explanation}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {ranked.length > 0 && (
+        <div className="mt-5 border-t border-black/10 pt-4 dark:border-white/15">
+          <button type="button" className={BUTTON} disabled={!API_URL || busy !== null} onClick={onExplain}>
+            {busy === "rationale" ? "Writing the rationale…" : meta ? "Explain the ranking again (AI)" : "Explain the ranking (AI)"}
+          </button>
+          <p className="mt-2 text-xs text-black/60 dark:text-white/60">
+            One model call for the top {ranking?.max_rationale_items ?? 12} items. Each paragraph must quote the
+            item&rsquo;s own inputs, and every number is checked against the table; a paragraph that does not match is
+            discarded (after one retry).{" "}
+            {ownKey ? `Uses your Anthropic key (${ownKey}).` : "Uses 1 of the free demo generations (Haiku 5.5)."}
+          </p>
+          {meta && <p className="mt-2 text-xs text-black/70 dark:text-white/70">{rationaleSummary(meta)}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ItemCard({
   item,
   titles,
   disabled,
+  suggesting,
   onEdit,
   onDelete,
+  onSuggest,
+  onConfirm,
 }: {
   item: BacklogItem;
   titles: Map<string, string>;
   disabled: boolean;
+  suggesting: boolean;
   onEdit: () => void;
   onDelete: () => void;
+  onSuggest: () => void;
+  onConfirm: () => void;
 }) {
   const missing = missingRice(item);
   const { links, feedbackRows } = evidenceSummary(item);
   const status = STATUSES.find((s) => s.value === item.status)?.label ?? item.status;
+  const pending = unconfirmedSuggestions(item);
+  const notes = (["reach", "impact", "confidence"] as const)
+    .map((f) => suggestionNote(item, f))
+    .filter((n): n is string => n !== null);
   const values: { field: EditableField; label: string; value: string }[] = [
     { field: "reach", label: "Reach", value: formatNumber(item.reach) },
     { field: "impact", label: "Impact", value: formatNumber(item.impact) },
@@ -644,6 +994,9 @@ function ItemCard({
     { field: "risk", label: "Risk", value: item.risk ?? "—" },
     { field: "estimated_cost", label: "Cost", value: formatNumber(item.estimated_cost) },
   ];
+  for (const { field, label } of WSJF_FIELDS) {
+    if (item[field] !== null) values.push({ field, label, value: formatNumber(item[field]) });
+  }
 
   return (
     <li className="rounded-xl border border-black/10 p-4 dark:border-white/15">
@@ -671,8 +1024,15 @@ function ItemCard({
       </dl>
       {missing.length > 0 && (
         <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">
-          To rank it, fill in: {missing.join(", ")}.
+          To rank it with RICE, fill in: {missing.join(", ")}.
         </p>
+      )}
+      {notes.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs text-violet-900 dark:text-violet-300">
+          {notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
       )}
       {item.dependencies.length > 0 && (
         <p className="mt-2 text-xs text-black/60 dark:text-white/60">
@@ -722,7 +1082,23 @@ function ItemCard({
           </ul>
         </div>
       )}
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
+        {pending.length > 0 && (
+          <button type="button" className={SECONDARY} disabled={disabled} onClick={onConfirm}>
+            Confirm AI values ({pending.join(", ")})
+          </button>
+        )}
+        {canSuggest(item) && (
+          <button
+            type="button"
+            className={SECONDARY}
+            disabled={disabled}
+            onClick={onSuggest}
+            title="The AI reads the linked evidence and suggests Reach, Impact and Confidence. It only fills empty fields or its own earlier suggestions."
+          >
+            {suggesting ? "Suggesting…" : "Suggest Reach / Impact / Confidence (AI)"}
+          </button>
+        )}
         <button type="button" className={SECONDARY} disabled={disabled} onClick={onEdit}>
           Edit
         </button>

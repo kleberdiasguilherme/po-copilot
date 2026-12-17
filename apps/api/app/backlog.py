@@ -47,12 +47,18 @@ FIELDS: tuple[str, ...] = (
     "impact",
     "confidence",
     "effort",
+    "business_value",
+    "time_criticality",
+    "risk_reduction",
     "risk",
     "dependencies",
     "estimated_cost",
     "evidence",
     "status",
 )
+# As entradas do WSJF (F4-S2): escala de Fibonacci modificada do SAFe.
+WSJF_FIELDS: tuple[str, ...] = ("business_value", "time_criticality", "risk_reduction")
+WSJF_STEPS: tuple[float, ...] = (1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 20.0)
 # Os que nao aceitam null num PATCH (tem valor sempre).
 REQUIRED_FIELDS = frozenset({"title", "description", "dependencies", "evidence", "status"})
 
@@ -107,6 +113,13 @@ def check_impact(value: float | None) -> float | None:
     return value
 
 
+def check_wsjf(value: float | None) -> float | None:
+    if value is not None and float(value) not in WSJF_STEPS:
+        steps = ", ".join(f"{s:g}" for s in WSJF_STEPS)
+        raise ValueError(f"WSJF inputs must be one of {steps}")
+    return value
+
+
 class ItemFields(BaseModel):
     """Os campos de um item. Na criacao, `title` e obrigatorio (ItemCreate);
     num PATCH, so os campos enviados mudam, e null apaga um valor opcional."""
@@ -119,6 +132,9 @@ class ItemFields(BaseModel):
     impact: float | None = None
     confidence: float | None = Field(default=None, ge=0, le=100)
     effort: float | None = Field(default=None, gt=0, le=MAX_EFFORT)
+    business_value: float | None = None
+    time_criticality: float | None = None
+    risk_reduction: float | None = None
     risk: Risk | None = None
     dependencies: list[uuid.UUID] | None = Field(default=None, max_length=MAX_DEPENDENCIES)
     estimated_cost: float | None = Field(default=None, ge=0, le=MAX_COST)
@@ -129,6 +145,11 @@ class ItemFields(BaseModel):
     @classmethod
     def _impact(cls, value: float | None) -> float | None:
         return check_impact(value)
+
+    @field_validator("business_value", "time_criticality", "risk_reduction")
+    @classmethod
+    def _wsjf(cls, value: float | None) -> float | None:
+        return check_wsjf(value)
 
     @field_validator("dependencies")
     @classmethod
@@ -216,6 +237,10 @@ COLUMN_ALIASES: dict[str, str] = {
     "impact": "impact",
     "confidence": "confidence",
     "effort": "effort",
+    "business_value": "business_value",
+    "time_criticality": "time_criticality",
+    "risk_reduction": "risk_reduction",
+    "rr_oe": "risk_reduction",
     "risk": "risk",
     "depends_on": "depends_on",
     "dependencies": "depends_on",
@@ -300,7 +325,7 @@ def _parse_row(
         raise ValueError(f"description is longer than {MAX_DESCRIPTION_CHARS} characters")
     if description:
         data["description"] = description
-    for name in ("reach", "confidence", "effort", "estimated_cost"):
+    for name in ("reach", "confidence", "effort", "estimated_cost", *WSJF_FIELDS):
         raw = cells.get(name, "").strip()
         if raw:
             data[name] = _number(raw, name, delimiter)

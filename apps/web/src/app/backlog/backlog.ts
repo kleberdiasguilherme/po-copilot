@@ -2,8 +2,8 @@
 // de CSV e itens criados a partir de uma story ou de uma oportunidade. Logica
 // pura, sem React: o node --test a testa direto.
 //
-// Nenhum calculo aqui ainda: o ranking (RICE/WSJF), a sugestao da IA e a
-// justificativa sao da F4-S2. A API e a fonte das escalas (GET .../backlog).
+// O ranking (RICE/WSJF), a sugestao da IA e a justificativa (F4-S2) ficam em
+// ranking.ts. A API e a fonte das escalas (GET .../backlog).
 
 export type Provenance = "human" | "ai_suggested" | "imported";
 export type Risk = "low" | "medium" | "high";
@@ -24,19 +24,40 @@ export type BacklogItem = {
   impact: number | null;
   confidence: number | null;
   effort: number | null;
+  business_value: number | null;
+  time_criticality: number | null;
+  risk_reduction: number | null;
   risk: Risk | null;
   dependencies: string[];
   estimated_cost: number | null;
   evidence: EvidenceLink[];
   status: ItemStatus;
   provenance: Partial<Record<EditableField, Provenance>>;
+  // F4-S2: o que a IA sugeriu para Reach/Impact/Confidence, e por que.
+  suggestions: Partial<Record<"reach" | "impact" | "confidence", Suggestion>>;
   story: { generation_id: string; title: string } | null;
   story_linked: boolean;
   opportunity: { opportunity_id: string; title: string; theme_name: string } | null;
   opportunity_linked: boolean;
 };
 
+export type Suggestion = {
+  value: number | null;
+  reason: string;
+  applied: boolean;
+  // Por que nao entrou: o valor era seu ("human"), importado, ou fora da escala.
+  kept?: "human" | "imported" | "invalid";
+  confirmed?: boolean;
+};
+
 export const IMPACT_STEPS = [0.25, 0.5, 1, 2, 3] as const;
+// WSJF: escala de Fibonacci modificada do SAFe; job size = Effort.
+export const WSJF_STEPS = [1, 2, 3, 5, 8, 13, 20] as const;
+export const WSJF_FIELDS = [
+  { field: "business_value", label: "Business value" },
+  { field: "time_criticality", label: "Time criticality" },
+  { field: "risk_reduction", label: "Risk reduction / opportunity" },
+] as const;
 export const IMPACT_LABEL: Record<string, string> = {
   "0.25": "0.25 — minimal",
   "0.5": "0.5 — low",
@@ -74,6 +95,9 @@ export type EditableField =
   | "impact"
   | "confidence"
   | "effort"
+  | "business_value"
+  | "time_criticality"
+  | "risk_reduction"
   | "risk"
   | "dependencies"
   | "estimated_cost"
@@ -88,6 +112,9 @@ export type ItemForm = {
   impact: string;
   confidence: string;
   effort: string;
+  business_value: string;
+  time_criticality: string;
+  risk_reduction: string;
   risk: string;
   estimated_cost: string;
   status: ItemStatus;
@@ -102,6 +129,9 @@ export const EMPTY_FORM: ItemForm = {
   impact: "",
   confidence: "",
   effort: "",
+  business_value: "",
+  time_criticality: "",
+  risk_reduction: "",
   risk: "",
   estimated_cost: "",
   status: "new",
@@ -131,8 +161,13 @@ function parseItem(v: unknown): BacklogItem | null {
     typeof v.status === "string" &&
     isRecord(v.provenance);
   if (!ok) return null;
+  const num = (x: unknown): number | null => (typeof x === "number" ? x : null);
   return {
     ...(v as BacklogItem),
+    business_value: num(v.business_value),
+    time_criticality: num(v.time_criticality),
+    risk_reduction: num(v.risk_reduction),
+    suggestions: isRecord(v.suggestions) ? (v.suggestions as BacklogItem["suggestions"]) : {},
     external_id: typeof v.external_id === "string" ? v.external_id : null,
     story: isRecord(v.story) ? (v.story as BacklogItem["story"]) : null,
     story_linked: v.story_linked === true,
@@ -218,6 +253,7 @@ export function formToFields(form: ItemForm): Record<string, unknown> | string {
     risk: form.risk || null,
     impact: form.impact ? Number(form.impact) : null,
   };
+  for (const { field } of WSJF_FIELDS) out[field] = form[field] ? Number(form[field]) : null;
   for (const { field, label } of NUMBER_FIELDS) {
     const value = parseNumber(form[field]);
     if (value === "invalid") return `${label} must be a number.`;
@@ -288,6 +324,9 @@ export function formFromItem(item: BacklogItem): ItemForm {
     impact: item.impact === null ? "" : String(item.impact),
     confidence: text(item.confidence),
     effort: text(item.effort),
+    business_value: text(item.business_value),
+    time_criticality: text(item.time_criticality),
+    risk_reduction: text(item.risk_reduction),
     risk: item.risk ?? "",
     estimated_cost: text(item.estimated_cost),
     status: item.status,
@@ -312,7 +351,35 @@ export function formatNumber(value: number | null): string {
   return Number.isInteger(value) ? value.toLocaleString("en-US") : String(value);
 }
 
-/** O que falta para o item entrar no ranking da proxima sessao (RICE). */
+/** Os campos que a IA sugeriu e o usuario ainda nao confirmou. */
+export function unconfirmedSuggestions(item: BacklogItem): ("reach" | "impact" | "confidence")[] {
+  return (["reach", "impact", "confidence"] as const).filter((f) => item.provenance[f] === "ai_suggested");
+}
+
+/** Pode pedir sugestao: algum dos tres esta vazio ou ainda e sugestao da IA. */
+export function canSuggest(item: BacklogItem): boolean {
+  return (["reach", "impact", "confidence"] as const).some((f) => {
+    const source = item.provenance[f];
+    return source === undefined || source === "ai_suggested";
+  });
+}
+
+/** A linha do motivo da IA embaixo do valor. */
+export function suggestionNote(item: BacklogItem, field: "reach" | "impact" | "confidence"): string | null {
+  const s = item.suggestions[field];
+  if (!s || !s.reason) return null;
+  if (s.applied) return s.confirmed ? `AI reason (you confirmed): ${s.reason}` : `AI reason: ${s.reason}`;
+  if (s.confirmed) return `AI reason (you confirmed): ${s.reason}`;
+  const why =
+    s.kept === "invalid"
+      ? "out of range, not applied"
+      : s.kept === "imported"
+        ? "kept the imported value"
+        : "kept your value";
+  return `AI suggested ${s.value ?? "—"} (${why}): ${s.reason}`;
+}
+
+/** O que falta para o item entrar no ranking RICE. */
 export function missingRice(item: BacklogItem): string[] {
   const missing: string[] = [];
   if (item.reach === null) missing.push("Reach");
@@ -370,7 +437,7 @@ export function incomingNote(link: IncomingLink, item: BacklogItem, created: boo
 
 /** O CSV de exemplo, o mesmo modelo de docs/backlog-import.md. */
 export const CSV_EXAMPLE = [
-  "id,title,description,reach,impact,confidence,effort,risk,depends_on,estimated_cost,status,evidence",
-  "B-1,Faster dashboard,Cut dashboard load time below 2 s,800,2,80,2,low,,12000,ready,https://example.com/tickets/42",
-  "B-2,SSO for teams,Sign in with the company identity provider,120,3,50,5,high,B-1,30000,new,",
+  "id,title,description,reach,impact,confidence,effort,business_value,time_criticality,risk_reduction,risk,depends_on,estimated_cost,status,evidence",
+  "B-1,Faster dashboard,Cut dashboard load time below 2 s,800,2,80,2,8,5,3,low,,12000,ready,https://example.com/tickets/42",
+  "B-2,SSO for teams,Sign in with the company identity provider,120,3,50,5,13,8,5,high,B-1,30000,new,",
 ].join("\n");
