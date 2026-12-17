@@ -1,0 +1,146 @@
+{
+  "case": "s07-too-big",
+  "description": "Small shop owners need to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report, all in one place.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3479,
+  "output_tokens": 1702,
+  "latency_ms": 9641,
+  "first_token_ms": 2260,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0012,
+  "schema_valid": true,
+  "output": {
+    "title": "All-in-one shop management: inventory, orders, card payments, shipping labels and monthly profit report",
+    "as_a": "small shop owner",
+    "i_want": "to manage inventory, take online orders, accept card payments, print shipping labels and view a monthly profit report from one place",
+    "so_that": "I can run my shop without switching between several separate tools",
+    "assumptions": [
+      "[confirm] The shop owner uses a single account to access all functions in one application",
+      "[confirm] Online orders come through a sales channel the shop already operates or the app provides, and the app is web-based",
+      "[confirm] Card payments are processed through a third-party payment provider integrated into the app",
+      "[confirm] Shipping labels are generated for a carrier the shop already has an agreement with",
+      "[confirm] Profit is calculated from sales revenue minus cost of goods and fees, with cost data entered per product",
+      "[confirm] The monthly profit report covers the previous calendar month",
+      "[confirm] The shop owner is the only user in the first release; staff roles are out of scope"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Owner manages inventory and sees it reflected in orders",
+        "given": [
+          "the owner is logged in to the shop management app",
+          "the owner has at least one product in the inventory"
+        ],
+        "when": [
+          "the owner updates the stock quantity of a product"
+        ],
+        "then": [
+          "the new stock quantity is shown in the inventory list",
+          "the product can be ordered up to the updated quantity"
+        ]
+      },
+      {
+        "scenario": "Customer order is accepted with card payment",
+        "given": [
+          "a product with available stock exists",
+          "the payment provider is connected"
+        ],
+        "when": [
+          "a customer places an online order and pays by card successfully"
+        ],
+        "then": [
+          "the order appears in the owner's order list with status paid",
+          "the product stock is reduced by the ordered quantity"
+        ]
+      },
+      {
+        "scenario": "Card payment fails",
+        "given": [
+          "a customer has placed an online order",
+          "the payment provider is connected"
+        ],
+        "when": [
+          "the card payment is declined"
+        ],
+        "then": [
+          "the order is not confirmed",
+          "the stock is not reduced",
+          "the owner sees the order with status payment failed"
+        ]
+      },
+      {
+        "scenario": "Owner prints a shipping label for a paid order",
+        "given": [
+          "the owner has a paid order",
+          "the carrier integration is configured"
+        ],
+        "when": [
+          "the owner selects the order and chooses print shipping label"
+        ],
+        "then": [
+          "a shipping label for the order is generated",
+          "the order status changes to ready to ship"
+        ]
+      },
+      {
+        "scenario": "Owner views the monthly profit report",
+        "given": [
+          "the shop has paid orders in the previous calendar month",
+          "cost data is entered for the sold products"
+        ],
+        "when": [
+          "the owner opens the monthly profit report for that month"
+        ],
+        "then": [
+          "the report shows total revenue, total cost and profit for the month",
+          "the profit equals revenue minus cost of goods sold and fees"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Inventory, orders, payments, shipping labels and profit report are all reachable from one main navigation",
+      "Each function is covered by automated tests for its acceptance criteria",
+      "Payment and carrier integrations are tested in sandbox mode",
+      "Owner-facing help text is written for each function",
+      "Code reviewed and merged, with no critical security findings in payment handling",
+      "Deployed to a staging environment and accepted by the product owner"
+    ],
+    "edge_cases": [
+      "A product is ordered while its stock is being updated at the same time, so stock can go negative without a lock",
+      "Card payment succeeds but the order confirmation fails, leaving a charge without an order",
+      "A product has no cost entered, so the profit report is incomplete",
+      "Shipping label is requested for an order with an invalid or missing address",
+      "Carrier service is unavailable when printing a label",
+      "Refund or cancellation after payment affects stock and the profit report",
+      "Monthly report is requested for a month with no orders"
+    ],
+    "open_questions": [
+      "Which sales channel do online orders come from: a storefront built into the app, or existing marketplaces?",
+      "Which payment provider and which shipping carrier must be supported in the first release?",
+      "Should fees such as payment processing and shipping cost be included in the profit calculation?",
+      "Is the monthly profit report expected to include refunds and cancelled orders?"
+    ],
+    "out_of_scope": [
+      "Staff accounts and role-based permissions",
+      "Multi-location or warehouse management",
+      "Accounting and tax filing",
+      "Customer loyalty or marketing features",
+      "Integrations with marketplaces other than the one chosen as the first sales channel"
+    ],
+    "success_metric": {
+      "metric": "Shop owners who use the app run all five functions from one place, with the share of owners switching to a separate tool for at least one of these tasks falling from the current baseline to below [confirm] 20% within [confirm] 3 months of launch",
+      "how_to_measure": "Share of active owners who record an order, label or report action in the app during the month, compared with the share who report using a separate tool for the same task in a post-launch survey"
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles five independent capabilities (inventory, online orders with payments, shipping labels, profit reporting and the unified dashboard), each with its own integrations, so it would not fit in one sprint.",
+      "suggested_splits": [
+        "Manage product inventory with stock levels and cost per product, so the owner can see what is available and what it costs.",
+        "Take online orders with card payments, so customers can buy products and the owner sees paid orders.",
+        "Print shipping labels for paid orders and view a monthly profit report, so the owner can ship orders and track profit."
+      ]
+    }
+  }
+}

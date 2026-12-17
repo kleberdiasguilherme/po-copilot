@@ -40,7 +40,7 @@ from app.main import (
 )
 from app.providers.anthropic_provider import DEFAULT_MAX_TOKENS, AnthropicProvider, Completion
 from app.rate_limit import RateLimiter
-from app.user_story import UserStory
+from app.user_story import UserStoryV21
 
 FIXTURE = Path(__file__).parent / "fixtures" / "user_story_valid.json"
 DESCRIPTION = "Users cannot export the report."
@@ -184,12 +184,14 @@ def test_generates_with_the_users_key_and_the_default_byok_model(
     response = post(client)
 
     assert response.status_code == 200
-    UserStory.model_validate(response.json())
+    UserStoryV21.model_validate(response.json())
     sent = upstream.requests[0]
     assert sent.headers["x-api-key"] == USER_KEY
     body = json.loads(sent.content)
     assert body["model"] == "claude-haiku-5-5"
     assert body["max_tokens"] == DEFAULT_MAX_TOKENS == 3000
+    # O SDK real serializa o parametro: prova de que ele existe nesta versao.
+    assert body["thinking"] == {"type": "disabled"}
     server_provider.complete.assert_not_called()
 
 

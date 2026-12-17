@@ -1,0 +1,111 @@
+{
+  "case": "s03-support-history",
+  "description": "Support agents can't see a customer's previous tickets when a new one arrives, so they ask the same questions again and customers get annoyed.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3475,
+  "output_tokens": 1031,
+  "latency_ms": 5975,
+  "first_token_ms": 1633,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00086,
+  "schema_valid": true,
+  "output": {
+    "title": "Show customer's previous tickets to support agents on new ticket",
+    "as_a": "support agent",
+    "i_want": "to see a customer's previous tickets when a new ticket from that customer arrives",
+    "so_that": "I do not ask the customer the same questions again and the customer is not annoyed by repeated questions",
+    "assumptions": [
+      "[confirm] Tickets are linked to a customer identity so previous tickets can be matched to the new one",
+      "[confirm] Agents work in a single support tool where the ticket view can be extended",
+      "[confirm] Previous tickets include their questions and answers, which are stored and accessible to agents",
+      "[confirm] Customers are identified by the same account or contact details across tickets"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "New ticket from a customer with previous tickets",
+        "given": [
+          "the customer has one or more previous tickets",
+          "the agent opens a newly arrived ticket from that customer"
+        ],
+        "when": [
+          "the agent views the ticket"
+        ],
+        "then": [
+          "the agent sees a list of the customer's previous tickets",
+          "each listed ticket shows its date, subject and status"
+        ]
+      },
+      {
+        "scenario": "Agent reviews a previous ticket",
+        "given": [
+          "the agent is viewing a new ticket with previous tickets listed"
+        ],
+        "when": [
+          "the agent selects a previous ticket"
+        ],
+        "then": [
+          "the agent sees the content and answers of that ticket without leaving the new ticket"
+        ]
+      },
+      {
+        "scenario": "New customer without previous tickets",
+        "given": [
+          "the customer has no previous tickets"
+        ],
+        "when": [
+          "the agent opens a newly arrived ticket from that customer"
+        ],
+        "then": [
+          "the agent sees a clear message that no previous tickets exist"
+        ]
+      },
+      {
+        "scenario": "Previous tickets are not visible to other customers",
+        "given": [
+          "two customers each have previous tickets"
+        ],
+        "when": [
+          "the agent opens a new ticket from one of them"
+        ],
+        "then": [
+          "only that customer's previous tickets are shown"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Agents can see previous tickets on every new ticket from a known customer",
+      "Access follows the existing permissions of the support tool",
+      "Automated tests cover the scenarios above",
+      "Code reviewed and merged",
+      "Agents have been informed of the change"
+    ],
+    "edge_cases": [
+      "Customer has a very large number of previous tickets",
+      "Customer writes from a different email or contact than before and cannot be matched",
+      "Previous ticket is still open at the same time as the new one",
+      "Previous ticket contains personal data that the agent is not permitted to see"
+    ],
+    "open_questions": [
+      "How many previous tickets should be shown by default, and in what order?",
+      "How are customers matched across tickets when contact details differ?",
+      "Should the agent be able to see tickets from other customers in the same organisation?"
+    ],
+    "out_of_scope": [
+      "Automatic answering of questions based on previous tickets",
+      "Changes to how tickets are created or routed",
+      "Merging duplicate customer records"
+    ],
+    "success_metric": {
+      "metric": "Share of new tickets where agents ask a question the customer already answered falls from the current baseline to at most [confirm] 10% within [confirm] 8 weeks",
+      "how_to_measure": "Sample of new tickets reviewed each week and tagged for repeated questions, compared against the baseline sample taken before release"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

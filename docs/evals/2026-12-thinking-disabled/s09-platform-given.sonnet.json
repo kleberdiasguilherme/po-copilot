@@ -1,0 +1,137 @@
+{
+  "case": "s09-platform-given",
+  "description": "Gym members using our iOS app can't book a class less than 2 hours before it starts, even when there are free spots, so they just show up and the coach has no headcount.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3482,
+  "output_tokens": 1419,
+  "latency_ms": 16818,
+  "first_token_ms": 1213,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.02115,
+  "schema_valid": true,
+  "output": {
+    "title": "Allow late class booking when spots remain available",
+    "as_a": "gym member using the iOS app",
+    "i_want": "to book a class even when it starts in less than 2 hours, as long as spots are still available",
+    "so_that": "the coach has an accurate headcount and I don't have to just show up hoping there's room",
+    "assumptions": [
+      "[confirm] The 2-hour cutoff is a configurable business rule in the booking system, not a hard technical constraint",
+      "[confirm] Class capacity and current booking count are tracked and available in real time",
+      "[confirm] Members currently receive some confirmation (in-app, email, or push) when a booking succeeds, and the same channel should be used for late bookings",
+      "[confirm] There is no separate approval step from the coach required to accept a late booking",
+      "[confirm] The app distinguishes between 'class full' and 'too close to start time' as two separate booking blockers today"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Member books a class with free spots less than 2 hours before start",
+        "given": [
+          "a class starts in less than 2 hours",
+          "the class has at least one free spot"
+        ],
+        "when": [
+          "the member attempts to book the class"
+        ],
+        "then": [
+          "the booking is accepted",
+          "the member sees a booking confirmation",
+          "the class's free spot count decreases by one"
+        ]
+      },
+      {
+        "scenario": "Member attempts to book a full class less than 2 hours before start",
+        "given": [
+          "a class starts in less than 2 hours",
+          "the class has zero free spots"
+        ],
+        "when": [
+          "the member attempts to book the class"
+        ],
+        "then": [
+          "the booking is rejected",
+          "the member sees a message explaining the class is full"
+        ]
+      },
+      {
+        "scenario": "Member books a class with free spots more than 2 hours before start",
+        "given": [
+          "a class starts in more than 2 hours",
+          "the class has at least one free spot"
+        ],
+        "when": [
+          "the member attempts to book the class"
+        ],
+        "then": [
+          "the booking is accepted as it is today",
+          "the member sees a booking confirmation"
+        ]
+      },
+      {
+        "scenario": "Last spot is booked by another member moments before this member confirms",
+        "given": [
+          "a class starts in less than 2 hours",
+          "the class has exactly one free spot",
+          "the member has opened the booking screen for that class"
+        ],
+        "when": [
+          "another member books the last spot first",
+          "this member then attempts to confirm their booking"
+        ],
+        "then": [
+          "this member's booking is rejected",
+          "this member sees a message that the class became full"
+        ]
+      },
+      {
+        "scenario": "Coach views headcount shortly before class start",
+        "given": [
+          "a class starts in less than 2 hours",
+          "one or more members have booked since the previous cutoff was removed"
+        ],
+        "when": [
+          "the coach opens the class roster"
+        ],
+        "then": [
+          "the roster reflects all current bookings, including those made less than 2 hours before start"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Code changes reviewed and merged",
+      "Automated tests cover booking within and outside the 2-hour window, including the full-class case",
+      "The existing 2-hour restriction is removed or made conditional on spot availability in all booking flows",
+      "Coach-facing roster view reflects late bookings without requiring a manual refresh step beyond normal app usage",
+      "Release notes or in-app messaging updated to reflect the new booking behaviour",
+      "Accessibility of any new or changed error/confirmation messages verified"
+    ],
+    "edge_cases": [
+      "Two members attempt to book the last spot at nearly the same time",
+      "A class's capacity is reduced by staff after bookings are already made close to start time",
+      "Member attempts to book a class that has already started",
+      "Member's booking attempt occurs exactly at the 2-hour boundary",
+      "Class is cancelled by the gym after a last-minute booking is made"
+    ],
+    "open_questions": [
+      "Should members still be able to cancel a late booking, and if so, up to what point before class start?",
+      "Is there any minimum time before start (e.g. 5 minutes) under which booking should still be blocked entirely?",
+      "Does the coach need to be notified in real time of late bookings, or is viewing the roster on demand sufficient?"
+    ],
+    "out_of_scope": [
+      "Waitlist functionality for full classes",
+      "Changes to the cancellation or no-show policy",
+      "Notifying the coach proactively (push/SMS) about late bookings",
+      "Android app changes"
+    ],
+    "success_metric": {
+      "metric": "Percentage of members who show up without a booking for classes with available spots drops from current baseline to ≤ [confirm] 5% within [confirm] 6 weeks of release",
+      "how_to_measure": "Compare count of walk-in attendees with no prior booking against total attendees per class, before and after the change"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

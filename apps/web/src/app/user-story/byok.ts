@@ -23,10 +23,10 @@ export const EMPTY_BYOK: ByokSettings = { apiKey: "", model: "", remember: false
 
 /** O que se sabe de cada modelo permitido. Custo medido na mini-eval da F0B. */
 export const MODEL_INFO: Record<string, { label: string; costPerStory: string }> = {
-  // docs/evals/2026-12-haiku55-vs-sonnet5.md: US$0,0015 por geracao (Haiku)
-  // e US$0,036 (Sonnet), com o mesmo max_tokens de 3000.
-  "claude-haiku-5-5": { label: "Haiku 5.5", costPerStory: "about $0.002 per story" },
-  "claude-sonnet-5": { label: "Sonnet 5", costPerStory: "about $0.04 per story" },
+  // docs/evals/2026-12-thinking-disabled.md (raciocinio desligado, ADR-010):
+  // US$0,0009 por geracao (Haiku) e US$0,021 (Sonnet), max_tokens de 3000.
+  "claude-haiku-5-5": { label: "Haiku 5.5", costPerStory: "about $0.001 per story" },
+  "claude-sonnet-5": { label: "Sonnet 5", costPerStory: "about $0.02 per story" },
 };
 
 /** O sessionStorage, ou null se o navegador o bloqueia (veja browserStorage). */

@@ -1,0 +1,115 @@
+{
+  "case": "s02-abandoned-cart",
+  "description": "Customers forget to come back to the items they left in their cart.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3451,
+  "output_tokens": 1038,
+  "latency_ms": 6153,
+  "first_token_ms": 1424,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00086,
+  "schema_valid": true,
+  "output": {
+    "title": "Remind customers about items left in their cart",
+    "as_a": "customer who has items in my cart",
+    "i_want": "to be reminded about the items I left in my cart and not yet purchased",
+    "so_that": "I can come back and complete my purchase without having to search for the items again",
+    "assumptions": [
+      "[confirm] Customers have accounts or can be identified, so reminders can be linked to them",
+      "[confirm] Reminders are sent by email",
+      "[confirm] A cart counts as abandoned after a set period of inactivity (proposed: 24 hours)",
+      "[confirm] Reminders are sent at most once per abandoned cart",
+      "[confirm] Customers can opt out of cart reminders"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Reminder sent for an abandoned cart",
+        "given": [
+          "a customer has items in their cart",
+          "the customer has not checked out for the abandonment period"
+        ],
+        "when": [
+          "the abandonment period passes"
+        ],
+        "then": [
+          "the customer receives a reminder listing the items left in the cart",
+          "the reminder links back to the cart"
+        ]
+      },
+      {
+        "scenario": "Customer returns through the reminder",
+        "given": [
+          "a customer has received a cart reminder"
+        ],
+        "when": [
+          "the customer follows the link in the reminder"
+        ],
+        "then": [
+          "the cart opens with the same items still in it"
+        ]
+      },
+      {
+        "scenario": "No reminder after purchase",
+        "given": [
+          "a customer has items in their cart",
+          "the customer completes the purchase before the abandonment period passes"
+        ],
+        "when": [
+          "the abandonment period would have ended"
+        ],
+        "then": [
+          "no reminder is sent"
+        ]
+      },
+      {
+        "scenario": "No reminder for an empty cart",
+        "given": [
+          "a customer's cart has been emptied"
+        ],
+        "when": [
+          "the abandonment period passes"
+        ],
+        "then": [
+          "no reminder is sent"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Reminder logic is covered by automated tests for the main and edge scenarios",
+      "Reminder content and link are reviewed and approved by the product owner",
+      "Opt-out preference is respected and tested",
+      "Behaviour is documented for customer support"
+    ],
+    "edge_cases": [
+      "Cart contains items that are no longer available or have changed price when the reminder would be sent",
+      "Customer has several abandoned carts in a short period",
+      "Customer has not provided a valid email address",
+      "Customer opts out after a reminder is already scheduled",
+      "Customer completes purchase while the reminder is being sent"
+    ],
+    "open_questions": [
+      "What is the abandonment period: 1 hour, 24 hours, or longer?",
+      "Should a second reminder be sent if the first one is ignored?",
+      "What should the reminder show when an item is out of stock?",
+      "Are guest checkouts (no account) in scope?"
+    ],
+    "out_of_scope": [
+      "Discount or incentive codes in the reminder",
+      "Reminders via push notification or SMS",
+      "Recovering carts from anonymous browsing sessions",
+      "Personalised product recommendations in the reminder"
+    ],
+    "success_metric": {
+      "metric": "Share of abandoned carts that convert to a completed purchase rises from the current baseline to at least [confirm] 10% within [confirm] 3 months of launch",
+      "how_to_measure": "Compare the number of purchases made within [confirm] 48 hours of a cart reminder against the number of carts abandoned in the same period, using order and cart data"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

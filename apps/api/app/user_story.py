@@ -21,10 +21,11 @@ from app.providers.anthropic_provider import AnthropicProvider, Completion
 logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
-# O prompt no ar. O v2_1 esta no repo mas ainda nao entra: na mini-eval de
-# 16/12, com o teto de 3000 tokens, o raciocinio do modelo cortou 7 de 10
-# geracoes do Sonnet (docs/evals/2026-12-haiku55-vs-sonnet5.md).
-PROMPT_NAME = "user_story_v2"
+# O prompt no ar. O v2_1 ficou fora em 16/12 (o raciocinio do modelo cortou 7
+# de 10 geracoes do Sonnet no teto de 3000 tokens) e entrou em 17/12, com o
+# raciocinio desligado: 20 de 20 validas (ADR-010,
+# docs/evals/2026-12-thinking-disabled.md). O v2 continua no repo.
+PROMPT_NAME = "user_story_v2_1"
 
 # Quem paga a geracao: o credito do projeto (demo) ou a chave do visitante
 # ("Traga sua IA", ADR-009). Vai para o log de cada geracao.

@@ -1,6 +1,7 @@
 """Configuracao da API, lida do ambiente ou do .env local."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,11 +32,13 @@ class Settings(BaseSettings):
     # detalhe de implementacao: mude aqui, junto com o relatorio de eval.
     #
     # demo_model: o do demo gratis, pago pelo credito do projeto. Escolhido pela
-    # mini-eval (docs/evals/2026-12-haiku55-vs-sonnet5.md). Antes se chamava
+    # mini-eval: Sonnet 5 na de 16/12 (docs/evals/2026-12-haiku55-vs-sonnet5.md);
+    # Haiku 5.5 na de 17/12, com o raciocinio desligado (ADR-010,
+    # docs/evals/2026-12-thinking-disabled.md). Antes se chamava
     # anthropic_model: a variavel antiga ANTHROPIC_MODEL ainda vale quando
     # DEMO_MODEL nao existe, para um painel com o nome antigo nao quebrar.
     demo_model: str = Field(
-        default="claude-sonnet-5",
+        default="claude-haiku-5-5",
         validation_alias=AliasChoices("DEMO_MODEL", "ANTHROPIC_MODEL", "demo_model"),
     )
 
@@ -50,6 +53,13 @@ class Settings(BaseSettings):
     byok_rate_limit_requests: int = 30
     byok_rate_limit_window_seconds: int = 3600
 
+    # Raciocinio do modelo nas geracoes (ADR-010). O raciocinio adaptativo conta
+    # no mesmo max_tokens da resposta e cortava a story (mini-eval de 16/12).
+    # "disabled" e o padrao decidido pelo Kleber em 17/12. Os tipos sao os que o
+    # models.retrieve diz que o Sonnet 5 e o Haiku 5.5 aceitam: `enabled`
+    # (orcamento fixo) nao e aceito por nenhum dos dois.
+    generation_thinking: Literal["disabled", "adaptive"] = "disabled"
+
     environment: str = "development"
 
     # Geracoes de user story por IP dentro da janela: um visitante nao toma a
@@ -58,10 +68,10 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = 3600
 
     # Geracoes por dia somando todos os visitantes: o teto de gasto que nenhum
-    # numero de IPs ultrapassa. Era 20 (ADR-007); caiu para 10 pela regra da
-    # mini-eval de 16/12 (o demo continua no Sonnet 5). Com o max_tokens do
-    # provider, o pior caso passa a ~US$0,37/dia.
-    daily_generation_quota: int = 10
+    # numero de IPs ultrapassa. Era 20 (ADR-007); caiu para 10 com o demo no
+    # Sonnet 5 (16/12) e voltou a 20 com o Haiku 5.5 (ADR-010, 17/12). Com o
+    # max_tokens do provider, o pior caso no Haiku e ~US$0,04/dia.
+    daily_generation_quota: int = 20
 
     # Origens liberadas no CORS, separadas por virgula. Em producao recebe a
     # URL da Vercel. E uma string, e nao uma lista, porque o painel do Render

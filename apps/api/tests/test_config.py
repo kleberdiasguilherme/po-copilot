@@ -69,6 +69,41 @@ def test_byok_models_split_on_commas() -> None:
     assert settings.byok_allowed_model_list == ["claude-haiku-5-5", "claude-sonnet-5"]
 
 
+def test_demo_runs_on_haiku_with_the_daily_quota_back_at_20(monkeypatch) -> None:
+    """Regra da mini-eval de 17/12 (ADR-010): Haiku 10/10 valido, a 0,14 do Sonnet."""
+    for name in ("DEMO_MODEL", "ANTHROPIC_MODEL", "DAILY_GENERATION_QUOTA"):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = Settings()
+
+    assert settings.demo_model == "claude-haiku-5-5"
+    assert settings.daily_generation_quota == 20
+
+
+def test_thinking_is_disabled_by_default(monkeypatch) -> None:
+    """Decisao de 17/12 (ADR-010): o raciocinio comia o teto de 3000 tokens."""
+    monkeypatch.delenv("GENERATION_THINKING", raising=False)
+
+    assert Settings().generation_thinking == "disabled"
+
+
+def test_thinking_can_be_turned_back_on_from_the_panel(monkeypatch) -> None:
+    monkeypatch.setenv("GENERATION_THINKING", "adaptive")
+
+    assert Settings().generation_thinking == "adaptive"
+
+
+def test_thinking_rejects_types_the_models_do_not_accept(monkeypatch) -> None:
+    """`enabled` (orcamento fixo) nao e aceito pelo Sonnet 5 nem pelo Haiku 5.5."""
+    import pytest
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("GENERATION_THINKING", "enabled")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
 def test_byok_default_model_is_allowed() -> None:
     settings = Settings()
 

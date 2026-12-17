@@ -29,6 +29,8 @@ F0B session 2 (US-045): the API accepts the visitor's own Anthropic key (`X-User
 
 F0B session 3 (US-046, US-047): the generator has a "Use your own Anthropic key" panel (password field with show/hide and clear; kept in `sessionStorage` by default, `localStorage` only with "Remember on this browser"; model picker with the measured cost per story) and an always-visible mode indicator ("Free demo — N generations left…" or "Using your key — <model>"). `GET /api/quota` reports the free generations left for the caller's IP and for the day without consuming either. When the demo limit is reached, the message offers the visitor's own key. F0B stays 🚧 until the phase's manual test (one story with your own key, one on the demo, both visible in the Render log).
 
+F0B follow-up (17/12, [ADR-010](adr/ADR-010-thinking-disabled-and-haiku-demo.md)): generations now run with the model's thinking disabled, which had been eating the 3,000-token ceiling. The [re-run of the mini-eval](evals/2026-12-thinking-disabled.md) gave 20 of 20 valid stories, so prompt v2.1 (numeric success metric, clickable splits, no hidden dependencies in the definition of done) is live, the demo moved to Haiku 5.5 and the daily cap went back to 20.
+
 ---
 
 ## Original plan (September 2026) — superseded by the evolution plan above

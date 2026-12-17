@@ -1,0 +1,97 @@
+{
+  "case": "s06-english-study-pt",
+  "description": "estudar para teste de ingles",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3443,
+  "output_tokens": 997,
+  "latency_ms": 5300,
+  "first_token_ms": 1156,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00084,
+  "schema_valid": true,
+  "output": {
+    "title": "Estudo para teste de inglês",
+    "as_a": "estudante que vai prestar um teste de inglês",
+    "i_want": "um plano de estudo para me preparar para o teste de inglês",
+    "so_that": "eu chegue ao teste com confiança e um desempenho melhor",
+    "assumptions": [
+      "[confirm] O teste de inglês é de proficiência geral (gramática, vocabulário, leitura e compreensão)",
+      "[confirm] O usuário tem algum tempo disponível para estudar antes da data do teste",
+      "[confirm] O usuário já tem algum conhecimento básico de inglês"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Plano de estudo gerado para o teste",
+        "given": [
+          "o usuário informou a data do teste de inglês",
+          "o usuário informou seu nível atual de inglês"
+        ],
+        "when": [
+          "o usuário solicita um plano de estudo"
+        ],
+        "then": [
+          "o plano é exibido com atividades distribuídas até a data do teste",
+          "o plano indica os temas de gramática e vocabulário a revisar"
+        ]
+      },
+      {
+        "scenario": "Exercícios de prática disponíveis",
+        "given": [
+          "o usuário possui um plano de estudo ativo"
+        ],
+        "when": [
+          "o usuário acessa a seção de prática"
+        ],
+        "then": [
+          "são exibidos exercícios por tema do teste",
+          "cada exercício mostra se a resposta está certa ou errada ao ser respondido"
+        ]
+      },
+      {
+        "scenario": "Acompanhamento do progresso",
+        "given": [
+          "o usuário completou ao menos uma atividade do plano"
+        ],
+        "when": [
+          "o usuário consulta seu progresso"
+        ],
+        "then": [
+          "o percentual de conclusão do plano é exibido",
+          "os temas com pior desempenho são destacados"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Funcionalidade testada com os cenários de aceitação",
+      "Revisão de código realizada",
+      "Textos revisados em português e inglês quando aplicável"
+    ],
+    "edge_cases": [
+      "Data do teste já passou ou é muito próxima, sem tempo suficiente para o plano",
+      "Usuário não informou nível de inglês",
+      "Usuário responde exercícios sem concluí-los e sai da sessão"
+    ],
+    "open_questions": [
+      "Qual é o formato do teste (TOEFL, IELTS, teste interno, outro)?",
+      "O plano deve ser gerado automaticamente ou o usuário ajusta manualmente?",
+      "Os exercícios serão criados pela equipe ou vinculados a um conteúdo existente?"
+    ],
+    "out_of_scope": [
+      "Aulas ao vivo com professor",
+      "Correção de redações ou testes de fala",
+      "Preparação para certificações específicas além do teste informado"
+    ],
+    "success_metric": {
+      "metric": "Nota média dos usuários no teste simulado sobe de linha de base para ≥ [confirm] 70% em [confirm] 4 semanas de uso do plano",
+      "how_to_measure": "Comparar a nota do teste simulado no início e no fim do plano para os usuários que completaram ao menos 80% das atividades"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

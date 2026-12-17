@@ -148,6 +148,30 @@ def test_stream_measures_first_token_when_it_arrives_not_after_it_is_consumed() 
     assert completion.latency_ms >= completion.first_token_ms
 
 
+def test_thinking_is_disabled_in_both_calls_by_default() -> None:
+    """O raciocinio contava no teto de 3000 e cortava a story (ADR-010)."""
+    client = fake_streaming_client(["{}"])
+    client.messages.create.return_value = fake_client().messages.create.return_value
+    provider = AnthropicProvider(client=client)
+
+    provider.complete(system="s", messages=[{"role": "user", "content": "u"}])
+    list(provider.stream(system="s", messages=[{"role": "user", "content": "u"}]))
+
+    assert client.messages.create.call_args.kwargs["thinking"] == {"type": "disabled"}
+    assert client.messages.stream.call_args.kwargs["thinking"] == {"type": "disabled"}
+
+
+def test_thinking_follows_the_setting(monkeypatch) -> None:
+    from app.providers import anthropic_provider
+
+    monkeypatch.setattr(anthropic_provider.settings, "generation_thinking", "adaptive")
+    client = fake_client()
+
+    AnthropicProvider(client=client).complete("s", [{"role": "user", "content": "u"}])
+
+    assert client.messages.create.call_args.kwargs["thinking"] == {"type": "adaptive"}
+
+
 def test_max_tokens_caps_what_one_generation_can_cost() -> None:
     """O teto de saida e a trava de custo por geracao (ADR-007)."""
     client = fake_client()

@@ -123,6 +123,9 @@ class AnthropicProvider:
             "max_tokens": max_tokens,
             "system": system,
             "messages": messages,
+            # Sem isto o modelo raciocina por conta propria, e o raciocinio
+            # come o max_tokens antes de a story terminar (ADR-010).
+            "thinking": {"type": settings.generation_thinking},
         }
         if output_schema is not None:
             params["output_config"] = {"format": {"type": "json_schema", "schema": output_schema}}

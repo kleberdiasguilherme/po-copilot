@@ -17,7 +17,10 @@ from app.user_story import (
     schema_for,
 )
 
+# A story no formato do prompt no ar (v2_1, ADR-010). O v2 continua no repo,
+# com a fixture dele, para os testes de que cada versao tem o proprio schema.
 FIXTURE = Path(__file__).parent / "fixtures" / "user_story_valid.json"
+V2_FIXTURE = Path(__file__).parent / "fixtures" / "user_story_v2_valid.json"
 
 
 def completion(text: str, stop_reason: str = "end_turn") -> Completion:
@@ -46,7 +49,7 @@ def provider(valid_json: str) -> AnthropicProvider:
 def test_load_prompt_reads_the_versioned_file() -> None:
     prompt = load_prompt()
 
-    assert prompt.version == "user_story_v2"
+    assert prompt.version == "user_story_v2_1"
     assert "Gherkin" in prompt.text
 
 
@@ -72,13 +75,13 @@ def test_generate_sends_prompt_and_schema(provider: AnthropicProvider) -> None:
     assert kwargs["messages"] == [
         {"role": "user", "content": "Sales managers rebuild the report by hand for finance."}
     ]
-    assert kwargs["output_schema"] == USER_STORY_SCHEMA
+    assert kwargs["output_schema"] == schema_for("user_story_v2_1")
 
 
 def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvider) -> None:
     result = generate_user_story("any description", provider)
 
-    assert result.prompt_version == "user_story_v2"
+    assert result.prompt_version == "user_story_v2_1"
     assert result.completion.input_tokens == 812
     assert result.completion.output_tokens == 433
     assert result.story.title == "Export filtered report as CSV"
@@ -97,7 +100,7 @@ def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvide
         (lambda d: d.pop("out_of_scope"), "sem fora de escopo"),
         (lambda d: d["success_metric"].pop("how_to_measure"), "metrica sem como medir"),
         (lambda d: d.pop("size_warning"), "sem aviso de tamanho"),
-        (lambda d: d["size_warning"].update(suggested_splits=[]), "campo do v2_1 no v2"),
+        (lambda d: d["size_warning"].pop("suggested_splits"), "v2_1 sem recortes"),
     ],
 )
 def test_parse_rejects_response_outside_schema(valid_json: str, mutation, reason: str) -> None:
@@ -106,6 +109,20 @@ def test_parse_rejects_response_outside_schema(valid_json: str, mutation, reason
 
     with pytest.raises(InvalidUserStoryError):
         parse_user_story(json.dumps(data))
+
+
+def test_v2_parse_rejects_the_v2_1_field() -> None:
+    data = json.loads(V2_FIXTURE.read_text(encoding="utf-8"))
+    data["size_warning"]["suggested_splits"] = []
+
+    with pytest.raises(InvalidUserStoryError):
+        parse_user_story(json.dumps(data), "user_story_v2")
+
+
+def test_v2_stays_parseable_with_its_own_schema() -> None:
+    story = parse_user_story(V2_FIXTURE.read_text(encoding="utf-8"), "user_story_v2")
+
+    assert not isinstance(story, UserStoryV21)
 
 
 def test_prompt_v1_stays_in_the_repo() -> None:
@@ -159,21 +176,27 @@ def test_v2_1_parse_keeps_the_suggested_splits(valid_json: str) -> None:
     assert story.size_warning.suggested_splits[1] == "Schedule the report monthly."
 
 
-def test_v2_1_parse_requires_the_suggested_splits(valid_json: str) -> None:
+def test_v2_1_parse_requires_the_suggested_splits() -> None:
     with pytest.raises(InvalidUserStoryError):
-        parse_user_story(valid_json, "user_story_v2_1")
+        parse_user_story(V2_FIXTURE.read_text(encoding="utf-8"), "user_story_v2_1")
 
 
 def test_generate_uses_the_schema_of_the_prompt_version(provider: AnthropicProvider) -> None:
-    prompt = load_prompt("user_story_v2_1")
-    data = json.loads(provider.complete.return_value.text)
-    data["size_warning"]["suggested_splits"] = []
-    provider.complete.return_value = completion(json.dumps(data))
+    prompt = load_prompt("user_story_v2")
+    provider.complete.return_value = completion(V2_FIXTURE.read_text(encoding="utf-8"))
 
     result = generate_user_story("any description", provider, prompt)
 
-    assert provider.complete.call_args.kwargs["output_schema"] == schema_for("user_story_v2_1")
-    assert result.prompt_version == "user_story_v2_1"
+    assert provider.complete.call_args.kwargs["output_schema"] == USER_STORY_SCHEMA
+    assert result.prompt_version == "user_story_v2"
+
+
+def test_the_live_prompt_asks_for_splits_and_numeric_metrics() -> None:
+    """O v2_1 no ar (ADR-010): as Correcoes pedidas de 16/12 chegam a tela."""
+    text = load_prompt().text
+
+    assert "suggested_splits" in text
+    assert "numeric target and a time frame" in text
 
 
 def test_schema_has_the_v2_fields_with_assumptions_before_criteria() -> None:

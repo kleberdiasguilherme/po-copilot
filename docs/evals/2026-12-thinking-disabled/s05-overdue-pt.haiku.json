@@ -1,0 +1,101 @@
+{
+  "case": "s05-overdue-pt",
+  "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3472,
+  "output_tokens": 1202,
+  "latency_ms": 6476,
+  "first_token_ms": 1569,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00095,
+  "schema_valid": true,
+  "output": {
+    "title": "Exibir status de inadimplência do cliente antes de fechar um novo pedido",
+    "as_a": "vendedor",
+    "i_want": "ver o status de pagamento em atraso do cliente antes de fechar um novo pedido",
+    "so_that": "eu evite vender para clientes inadimplentes sem perceber",
+    "assumptions": [
+      "[confirm] Existe um registro de títulos ou pagamentos com data de vencimento acessível pelo sistema de vendas",
+      "[confirm] O vendedor trabalha com o sistema ao criar o pedido (não há outro canal de venda)",
+      "[confirm] Um pagamento é considerado em atraso a partir do dia seguinte ao vencimento"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Cliente sem pagamentos em atraso",
+        "given": [
+          "o vendedor está criando um novo pedido",
+          "o cliente selecionado não tem pagamentos vencidos"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "nenhum alerta de inadimplência é exibido",
+          "o pedido pode ser fechado normalmente"
+        ]
+      },
+      {
+        "scenario": "Cliente com pagamento em atraso",
+        "given": [
+          "o vendedor está criando um novo pedido",
+          "o cliente selecionado tem ao menos um pagamento vencido"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "um alerta visível informa que o cliente possui pagamento em atraso",
+          "o alerta mostra a quantidade de títulos vencidos e o valor total em atraso"
+        ]
+      },
+      {
+        "scenario": "Vendedor decide fechar pedido para cliente inadimplente",
+        "given": [
+          "o alerta de inadimplência está exibido para o cliente selecionado"
+        ],
+        "when": [
+          "o vendedor tenta concluir o pedido"
+        ],
+        "then": [
+          "o sistema exige uma confirmação explícita antes de concluir o pedido",
+          "a confirmação fica registrada junto ao pedido"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Regra de inadimplência validada com testes automatizados",
+      "Alerta exibido na tela de criação de pedido",
+      "Revisão de código aprovada",
+      "Comportamento documentado para a equipe de vendas"
+    ],
+    "edge_cases": [
+      "Cliente com pagamento vencido hoje (ainda não em atraso)",
+      "Cliente com vários títulos vencidos em datas diferentes",
+      "Pagamento quitado enquanto o pedido está sendo criado",
+      "Cliente sem nenhum histórico financeiro cadastrado",
+      "Falha ao consultar os dados financeiros no momento da criação do pedido"
+    ],
+    "open_questions": [
+      "Qual é a regra exata para considerar um cliente inadimplente (qualquer atraso ou atraso acima de X dias)?",
+      "O vendedor pode fechar o pedido mesmo com alerta, ou existe bloqueio para um perfil específico?",
+      "Quem aprova a venda para cliente inadimplente, se houver essa exceção?"
+    ],
+    "out_of_scope": [
+      "Bloqueio automático de pedidos para clientes inadimplentes",
+      "Cobrança ou envio de lembretes de pagamento ao cliente",
+      "Relatórios gerenciais de inadimplência"
+    ],
+    "success_metric": {
+      "metric": "Percentual de pedidos fechados para clientes com pagamento em atraso cai de linha de base atual para ≤ [confirm] 5% em [confirm] 3 meses",
+      "how_to_measure": "Contar pedidos concluídos para clientes com títulos vencidos versus total de pedidos, comparando com o mesmo período antes da funcionalidade"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}
