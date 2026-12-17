@@ -1,6 +1,7 @@
 """Configuracao da API, lida do ambiente ou do .env local."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -49,6 +50,13 @@ class Settings(BaseSettings):
     # separado do limite do demo. Nao ha cota diaria nesse modo.
     byok_rate_limit_requests: int = 30
     byok_rate_limit_window_seconds: int = 3600
+
+    # Raciocinio do modelo nas geracoes (ADR-010). O raciocinio adaptativo conta
+    # no mesmo max_tokens da resposta e cortava a story (mini-eval de 16/12).
+    # "disabled" e o padrao decidido pelo Kleber em 17/12. Os tipos sao os que o
+    # models.retrieve diz que o Sonnet 5 e o Haiku 5.5 aceitam: `enabled`
+    # (orcamento fixo) nao e aceito por nenhum dos dois.
+    generation_thinking: Literal["disabled", "adaptive"] = "disabled"
 
     environment: str = "development"
 

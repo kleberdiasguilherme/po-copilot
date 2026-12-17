@@ -190,6 +190,8 @@ def test_generates_with_the_users_key_and_the_default_byok_model(
     body = json.loads(sent.content)
     assert body["model"] == "claude-haiku-5-5"
     assert body["max_tokens"] == DEFAULT_MAX_TOKENS == 3000
+    # O SDK real serializa o parametro: prova de que ele existe nesta versao.
+    assert body["thinking"] == {"type": "disabled"}
     server_provider.complete.assert_not_called()
 
 

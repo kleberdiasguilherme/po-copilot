@@ -65,11 +65,29 @@ def list_models() -> None:
         print(model.id)
 
 
-def run(models: dict[str, str], prompt_name: str) -> None:
+def show_capabilities(model_ids: list[str]) -> None:
+    """Gratuito: o que a API diz que cada modelo aceita de raciocinio e esforco.
+
+    E a fonte para escolher o parametro de raciocinio (nao adivinhar): o campo
+    `capabilities` do models.retrieve, que nao gasta token.
+    """
+    api = client()
+    for model_id in model_ids:
+        info = api.models.retrieve(model_id)
+        caps = info.capabilities
+        print(model_id)
+        print("  thinking:", caps.thinking.model_dump_json() if caps else None)
+        print("  effort:", caps.effort.model_dump_json() if caps else None)
+
+
+def run(models: dict[str, str], prompt_name: str, out_dir: Path) -> None:
     api = client()
     prompt = load_prompt(prompt_name)
     cases = load_cases()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # O provider manda o raciocinio do settings (ADR-010): a rodada mede a
+    # mesma chamada que a producao faz.
+    print(f"prompt={prompt.version} thinking={settings.generation_thinking} out={out_dir}")
 
     totals = {family: 0.0 for family in models}
     for case in cases:
@@ -80,6 +98,7 @@ def run(models: dict[str, str], prompt_name: str) -> None:
                 "description": case["description"],
                 "prompt": prompt.version,
                 "requested_model": model_id,
+                "thinking": settings.generation_thinking,
             }
             try:
                 completion = None
@@ -124,7 +143,7 @@ def run(models: dict[str, str], prompt_name: str) -> None:
                     f"ttft={completion.first_token_ms} stop={completion.stop_reason} "
                     f"valid={record['schema_valid']} US${cost:.5f}"
                 )
-            (OUT_DIR / f"{case['id']}.{family}.json").write_text(
+            (out_dir / f"{case['id']}.{family}.json").write_text(
                 json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
             )
     for family, total in totals.items():
@@ -136,19 +155,29 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--list-models", action="store_true")
+    mode.add_argument("--capabilities", nargs="+", metavar="MODEL_ID")
     mode.add_argument("--run", action="store_true")
     parser.add_argument("--haiku")
     parser.add_argument("--sonnet")
     # A rodada de 16/12 usou user_story_v2_1 (com o schema dele).
     parser.add_argument("--prompt", default="user_story_v2_1")
+    # A rodada de 16/12 gravou em OUT_DIR; a de 17/12 (raciocinio desligado), em
+    # docs/evals/2026-12-thinking-disabled/, sem sobrescrever a anterior.
+    parser.add_argument("--out", default=str(OUT_DIR))
     args = parser.parse_args()
 
     if args.list_models:
         list_models()
         return
+    if args.capabilities:
+        show_capabilities(args.capabilities)
+        return
     if not (args.haiku and args.sonnet):
         sys.exit("--run needs --haiku and --sonnet (confirm the IDs with --list-models)")
-    run({"haiku": args.haiku, "sonnet": args.sonnet}, args.prompt)
+    out_dir = Path(args.out)
+    if not out_dir.is_absolute():
+        out_dir = REPO_DIR / out_dir
+    run({"haiku": args.haiku, "sonnet": args.sonnet}, args.prompt, out_dir)
 
 
 if __name__ == "__main__":

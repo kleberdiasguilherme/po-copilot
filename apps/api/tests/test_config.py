@@ -69,6 +69,30 @@ def test_byok_models_split_on_commas() -> None:
     assert settings.byok_allowed_model_list == ["claude-haiku-5-5", "claude-sonnet-5"]
 
 
+def test_thinking_is_disabled_by_default(monkeypatch) -> None:
+    """Decisao de 17/12 (ADR-010): o raciocinio comia o teto de 3000 tokens."""
+    monkeypatch.delenv("GENERATION_THINKING", raising=False)
+
+    assert Settings().generation_thinking == "disabled"
+
+
+def test_thinking_can_be_turned_back_on_from_the_panel(monkeypatch) -> None:
+    monkeypatch.setenv("GENERATION_THINKING", "adaptive")
+
+    assert Settings().generation_thinking == "adaptive"
+
+
+def test_thinking_rejects_types_the_models_do_not_accept(monkeypatch) -> None:
+    """`enabled` (orcamento fixo) nao e aceito pelo Sonnet 5 nem pelo Haiku 5.5."""
+    import pytest
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("GENERATION_THINKING", "enabled")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
 def test_byok_default_model_is_allowed() -> None:
     settings = Settings()
 
