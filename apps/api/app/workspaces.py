@@ -18,12 +18,21 @@ from datetime import datetime
 
 import psycopg
 
+from app.chunking import Chunk, estimate_tokens
+
 # ADR-011. Os mesmos numeros aparecem na resposta do POST /api/workspaces, para
 # a tela mostrar o que vale sem repeti-los.
 RETENTION_DAYS = 7
 MAX_DOCUMENTS = 10
 MAX_DOCUMENT_BYTES = 100 * 1024
 DOCUMENT_FORMATS = ("paste", "txt", "md", "csv")
+
+# Mostrado em todo upload (F1-S3): a resposta da API leva o texto, e a tela da
+# sessao 4 o exibe junto do campo, sem reescreve-lo.
+UPLOAD_NOTICE = (
+    "Demo workspace — do not upload confidential data. "
+    f"Deleted after {RETENTION_DAYS} days of inactivity."
+)
 
 
 class WorkspaceFullError(Exception):
@@ -112,10 +121,11 @@ def insert_document(
     source_format: str,
     content: str,
 ) -> uuid.UUID:
-    """Grava um documento respeitando os limites. Para a ingestao (sessao 3).
+    """Grava um documento respeitando os limites (ingestao, US-050).
 
     O limite de documentos e conferido com a linha do workspace travada: duas
-    requisicoes ao mesmo tempo nao fazem um 11o documento entrar.
+    requisicoes ao mesmo tempo nao fazem um 11o documento entrar. O texto em
+    si nao fica aqui: vai para os trechos (insert_chunks).
     """
     data = content.encode("utf-8")
     if len(data) > MAX_DOCUMENT_BYTES:
@@ -140,3 +150,39 @@ def insert_document(
         ),
     )
     return document_id
+
+
+def insert_chunks(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    document_id: uuid.UUID,
+    *,
+    source_title: str,
+    chunks: list[Chunk],
+    vectors: list[list[float]],
+) -> None:
+    """Grava os trechos de um documento, cada um com o seu vetor."""
+    if len(chunks) != len(vectors):
+        raise ValueError(f"{len(chunks)} chunks but {len(vectors)} vectors")
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO chunks (id, document_id, workspace_id, position, text, source_title,"
+            " token_count, embedding, char_start, char_end)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s)",
+            [
+                (
+                    uuid.uuid4(),
+                    document_id,
+                    workspace_id,
+                    chunk.position,
+                    chunk.text,
+                    source_title,
+                    estimate_tokens(chunk.text),
+                    # O formato de texto do pgvector: sem adaptador novo.
+                    "[" + ",".join(repr(float(x)) for x in vector) + "]",
+                    chunk.char_start,
+                    chunk.char_end,
+                )
+                for chunk, vector in zip(chunks, vectors, strict=True)
+            ],
+        )

@@ -50,8 +50,11 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 | `MAX_WORKSPACES` | `200` | workspaces anônimos ativos no total ([ADR-011](adr/ADR-011-anonymous-workspaces-retention-limits.md)); protege o armazenamento do Neon grátis |
 | `WORKSPACE_CREATE_RATE_LIMIT_REQUESTS` | `10` | workspaces novos por IP na janela |
 | `WORKSPACE_CREATE_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
+| `VOYAGE_BATCH_MAX_TOKENS` | `8000` | tokens estimados por requisição à Voyage na ingestão (F1-S3); o limite da conta sem cartão não é publicado, e um 429 espera e tenta de novo |
+| `DOCUMENT_UPLOAD_RATE_LIMIT_REQUESTS` | `30` | uploads de documento por IP na janela |
+| `DOCUMENT_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
 
-**Banco (F1).** `DATABASE_URL` (Neon) já está no painel desde a F1-S1. As migrações em `apps/api/migrations/` rodam sozinhas no startup e não apagam nada. Sem `DATABASE_URL`, a API sobe igual e só as rotas `/api/workspaces` respondem 503. O `/health` mostra o estado sem consultar o banco: `"database": "ready"` (migrações aplicadas), `"pending"` (ainda não; a próxima requisição ao banco tenta de novo) ou `"not_configured"`.
+**Banco (F1).** `DATABASE_URL` (Neon) já está no painel desde a F1-S1. As migrações em `apps/api/migrations/` rodam sozinhas no startup e não apagam nada. Sem `DATABASE_URL`, a API sobe igual e só as rotas `/api/workspaces` respondem 503. O `/health` mostra o estado sem consultar o banco: `"database": "ready"` (migrações aplicadas), `"pending"` (ainda não; a próxima requisição ao banco tenta de novo) ou `"not_configured"`. O upload de documentos (`POST /api/workspaces/{id}/documents`) usa também `VOYAGE_API_KEY`, no painel desde a F1-S1; sem ela, só essa rota responde 503.
 
 Com a chave do visitante (cabeçalho `X-User-Api-Key`), a geração não conta na cota do dia nem no limite por IP do demo. Nenhuma variável nova é obrigatória: os padrões valem sem tocar no painel.
 

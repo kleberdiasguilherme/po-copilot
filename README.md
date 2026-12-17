@@ -31,7 +31,7 @@ Each module of the site shows the same status in its navigation; the single sour
 | M1 | User Story Generator | ✅ Live |
 | F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
 | F0B | Cost control and "bring your own AI key" | 🚧 In progress |
-| F1 | RAG context: answers from your documents, with the source passage cited | 🔨 Planned |
+| F1 | RAG context: answers from your documents, with the source passage cited | 🚧 In progress (API: workspaces and document ingestion; questions and screen next) |
 | F2 | Stories with evidence: every statement sourced or marked as an assumption | 🔨 Planned |
 | F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
 | F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |
@@ -58,8 +58,8 @@ Every planned module already has a page on the site with its done criterion, so 
 | Frontend | Next.js 16 (App Router) + TypeScript + Tailwind | Fast to ship, familiar from prior work |
 | Backend | Python 3.13 + FastAPI + Pydantic | The retrieval and fine-tuning ecosystem is native to Python |
 | LLM | Claude Haiku 5.5 via Anthropic API for the free demo (chosen by the [mini-eval](docs/evals/2026-12-thinking-disabled.md)); Haiku 5.5 or Sonnet 5 with the visitor's own key | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
-| RAG *(planned, F1)* | LangChain + pgvector (on Neon) | Low cost and full control over chunking, indexing, and retrieval |
-| Storage *(planned, F1)* | PostgreSQL | Vectors and application data in one system to reason about |
+| RAG *(in progress, F1)* | pgvector (on Neon) + Voyage `voyage-4-lite` embeddings, no framework ([ADR-001](docs/adr/ADR-001-retrieval-pgvector-neon-voyage.md)) | Low cost and full control over chunking, indexing, and retrieval |
+| Storage *(in progress, F1)* | PostgreSQL 18 on Neon | Vectors and application data in one system to reason about |
 | Deploy | Vercel (front) + Render free plan (API) | Zero added spend. Render's free plan runs a single instance, which keeps the in-memory cost limits valid; the price is a ~1 min cold start after 15 idle minutes (ADR-007) |
 | Observability *(planned, F8)* | PostHog (product) + Sentry (errors) + custom Anthropic cost dashboard | LLMOps discipline |
 | Fine-tuning (M4) | Hugging Face + Google Colab + DistilBERT | Cost-effective for a classification task |

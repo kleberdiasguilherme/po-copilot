@@ -74,6 +74,18 @@ class Settings(BaseSettings):
     workspace_create_rate_limit_requests: int = 10
     workspace_create_rate_limit_window_seconds: int = 3600
 
+    # Embeddings da ingestao (ADR-001, F1-S3). Sem chave, o upload responde 503
+    # antes de abrir o banco; o resto da API funciona igual.
+    voyage_api_key: str = ""
+    voyage_model: str = "voyage-4-lite"
+    # Tokens estimados por requisicao a Voyage. O limite sem cartao nao esta
+    # documentado: lotes pequenos (~11 trechos) ficam abaixo de um limite por
+    # minuto apertado, e um 429 espera e tenta de novo (app/embeddings.py).
+    voyage_batch_max_tokens: int = 8000
+    # Uploads por IP: cada um gasta tokens da Voyage (gratis ate 200M) e CPU.
+    document_upload_rate_limit_requests: int = 30
+    document_upload_rate_limit_window_seconds: int = 3600
+
     # Geracoes de user story por IP dentro da janela: um visitante nao toma a
     # cota diaria dos outros (veja rate_limit.py).
     rate_limit_requests: int = 3
