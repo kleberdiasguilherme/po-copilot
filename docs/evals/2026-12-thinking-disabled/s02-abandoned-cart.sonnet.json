@@ -1,0 +1,130 @@
+{
+  "case": "s02-abandoned-cart",
+  "description": "Customers forget to come back to the items they left in their cart.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3450,
+  "output_tokens": 1285,
+  "latency_ms": 13885,
+  "first_token_ms": 1361,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.01975,
+  "schema_valid": true,
+  "output": {
+    "title": "Remind customers about items left in their cart",
+    "as_a": "returning customer who added items to a cart but did not complete checkout",
+    "i_want": "to be reminded about the items I left in my cart",
+    "so_that": "I can easily return and complete my purchase instead of forgetting about it",
+    "assumptions": [
+      "[confirm] Reminders are sent by email",
+      "[confirm] A cart is considered abandoned if no checkout happens within 24 hours",
+      "[confirm] Customers have accounts with a known email address or contact method",
+      "[confirm] Only one reminder is sent per abandoned cart",
+      "[confirm] The reminder includes the specific items left in the cart",
+      "[confirm] Customers can opt out of marketing or reminder communications",
+      "[confirm] Cart contents persist long enough (are not cleared by inventory or session expiry) for the reminder to be useful"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Customer receives a reminder after abandoning a cart",
+        "given": [
+          "a customer has added one or more items to their cart",
+          "the customer has not completed checkout"
+        ],
+        "when": [
+          "the abandonment condition is met"
+        ],
+        "then": [
+          "a reminder is sent to the customer referencing the items left in the cart"
+        ]
+      },
+      {
+        "scenario": "Customer completes checkout before reminder is due",
+        "given": [
+          "a customer has added items to their cart"
+        ],
+        "when": [
+          "the customer completes checkout before the abandonment condition is met"
+        ],
+        "then": [
+          "no reminder is sent for that cart"
+        ]
+      },
+      {
+        "scenario": "Customer returns via the reminder and completes purchase",
+        "given": [
+          "a customer received a reminder about their abandoned cart"
+        ],
+        "when": [
+          "the customer follows the reminder back to their cart"
+        ],
+        "then": [
+          "the items they left are still present in the cart",
+          "the customer can proceed to checkout from there"
+        ]
+      },
+      {
+        "scenario": "Cart is emptied before the reminder is due",
+        "given": [
+          "a customer added items to their cart and then removed all of them"
+        ],
+        "when": [
+          "the abandonment condition would otherwise be met"
+        ],
+        "then": [
+          "no reminder is sent for that cart"
+        ]
+      },
+      {
+        "scenario": "Customer has opted out of reminders",
+        "given": [
+          "a customer has an abandoned cart",
+          "the customer has opted out of reminder communications"
+        ],
+        "when": [
+          "the abandonment condition is met"
+        ],
+        "then": [
+          "no reminder is sent to that customer"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Code reviewed and merged",
+      "Automated tests cover the acceptance criteria scenarios",
+      "Reminder content is reviewed for accuracy of cart item references",
+      "Opt-out mechanism is verified to suppress reminders",
+      "Feature tested with real or representative cart data before release"
+    ],
+    "edge_cases": [
+      "Cart contains an item that becomes out of stock or unavailable before the reminder is sent",
+      "Customer abandons multiple carts over time and receives multiple reminders",
+      "Customer updates their cart after a reminder has already been sent",
+      "Price or availability of an item changes between abandonment and the reminder",
+      "Customer's contact information is missing or invalid"
+    ],
+    "open_questions": [
+      "What channel should be used to deliver the reminder (email, SMS, push, in-app)?",
+      "What is the exact time threshold before a cart is considered abandoned?",
+      "Should there be more than one reminder, and if so how many and spaced how far apart?",
+      "Do customers need an account/login for this to work, or does it also apply to guest checkouts?"
+    ],
+    "out_of_scope": [
+      "Offering discounts or incentives within the reminder",
+      "Reminders for guest customers without any stored contact information",
+      "Changes to cart expiration or inventory holding policies",
+      "Analytics dashboards for tracking reminder performance"
+    ],
+    "success_metric": {
+      "metric": "Cart recovery rate (abandoned carts that convert to completed purchase after a reminder) increases from the current baseline to ≥ [confirm] 10% within [confirm] 8 weeks of launch",
+      "how_to_measure": "Compare the proportion of abandoned carts that result in a completed purchase after receiving a reminder, before and after the feature is released"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -57,7 +57,7 @@ Every planned module already has a page on the site with its done criterion, so 
 |---|---|---|
 | Frontend | Next.js 16 (App Router) + TypeScript + Tailwind | Fast to ship, familiar from prior work |
 | Backend | Python 3.13 + FastAPI + Pydantic | The retrieval and fine-tuning ecosystem is native to Python |
-| LLM | Claude Sonnet 5 via Anthropic API (demo model, chosen by the [mini-eval](docs/evals/2026-12-haiku55-vs-sonnet5.md)) | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
+| LLM | Claude Haiku 5.5 via Anthropic API for the free demo (chosen by the [mini-eval](docs/evals/2026-12-thinking-disabled.md)); Haiku 5.5 or Sonnet 5 with the visitor's own key | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
 | RAG *(planned, F1)* | LangChain + pgvector (on Neon) | Low cost and full control over chunking, indexing, and retrieval |
 | Storage *(planned, F1)* | PostgreSQL | Vectors and application data in one system to reason about |
 | Deploy | Vercel (front) + Render free plan (API) | Zero added spend. Render's free plan runs a single instance, which keeps the in-memory cost limits valid; the price is a ~1 min cold start after 15 idle minutes (ADR-007) |
@@ -95,6 +95,8 @@ Architecture decisions are documented in `docs/adr/`:
 - **ADR-004** — Update the model identifier to Claude Sonnet 5 *(written)*
 - **ADR-005** — Structured outputs to guarantee the model's output shape *(written)*
 - **ADR-006** — Stream the user story as partial JSON snapshots, parsed on the server *(written)*
+- **ADR-007** to **ADR-009** — Free hosting and cost guards; story separates facts, assumptions and questions; demo model and bring-your-own-key *(written)*
+- **ADR-010** — Generations run with thinking disabled; the demo moves to Haiku 5.5 *(written)*
 
 ## Running locally
 

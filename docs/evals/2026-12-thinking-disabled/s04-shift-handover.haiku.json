@@ -1,0 +1,117 @@
+{
+  "case": "s04-shift-handover",
+  "description": "Night-shift nurses hand over patient notes to the morning team in a paper notebook, and sometimes the notebook goes missing.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3475,
+  "output_tokens": 1167,
+  "latency_ms": 6783,
+  "first_token_ms": 1669,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00093,
+  "schema_valid": true,
+  "output": {
+    "title": "Digital shift handover notes for nurses",
+    "as_a": "night-shift nurse",
+    "i_want": "to record patient handover notes digitally so the morning team receives them without relying on a paper notebook",
+    "so_that": "no patient information is lost when the notebook goes missing and the morning team starts each shift with complete notes",
+    "assumptions": [
+      "[confirm] Handover notes are per patient and can be entered by nurses on a shared device or workstation available on the ward",
+      "[confirm] Nurses use the same system to view notes at the start of the morning shift",
+      "[confirm] Handover notes must be kept as part of the patient record or for a defined retention period",
+      "[confirm] Nurses have individual login credentials, so each note can be attributed to its author"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Night nurse saves a handover note",
+        "given": [
+          "a night-shift nurse is logged in",
+          "a patient is assigned to the nurse"
+        ],
+        "when": [
+          "the nurse writes a handover note for that patient and saves it"
+        ],
+        "then": [
+          "the note is stored digitally",
+          "the note shows the nurse's name and the time it was saved"
+        ]
+      },
+      {
+        "scenario": "Morning nurse views the handover",
+        "given": [
+          "a night-shift nurse has saved handover notes for patients on the ward"
+        ],
+        "when": [
+          "a morning-shift nurse opens the handover view at the start of the shift"
+        ],
+        "then": [
+          "all saved handover notes for the ward are listed by patient",
+          "each note can be opened and read in full"
+        ]
+      },
+      {
+        "scenario": "Note is edited after saving",
+        "given": [
+          "a handover note has been saved"
+        ],
+        "when": [
+          "the author edits the note before the shift ends"
+        ],
+        "then": [
+          "the updated text replaces the previous version",
+          "the edit time is recorded"
+        ]
+      },
+      {
+        "scenario": "Handover is unavailable on the system",
+        "given": [
+          "the digital handover system cannot be reached"
+        ],
+        "when": [
+          "a nurse tries to save or open a handover note"
+        ],
+        "then": [
+          "the nurse is shown a clear error message",
+          "the nurse is not told the note was saved when it was not"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Handover notes can be created, saved, viewed and edited for each patient on the ward",
+      "Acceptance criteria pass in a test environment",
+      "Notes are visible to the morning team at the start of their shift",
+      "Code is reviewed and merged",
+      "Nursing staff on the pilot ward have been briefed on how to use the feature"
+    ],
+    "edge_cases": [
+      "A patient is transferred to another ward or discharged while a handover note exists",
+      "A nurse saves a note with no text",
+      "Two nurses edit the same note at the same time",
+      "The system is down at the start of the morning shift and notes cannot be viewed",
+      "A note contains sensitive information and must not be visible to staff without access to that patient"
+    ],
+    "open_questions": [
+      "Which ward or wards are in scope for the first release?",
+      "Does the handover note need a fixed structure, such as SBAR, or is free text acceptable?",
+      "Who is allowed to view handover notes, and does this follow existing patient-record permissions?",
+      "What is the approved fallback when the system is unavailable: a printed copy, or a verbal handover only?"
+    ],
+    "out_of_scope": [
+      "Replacing the full electronic patient record",
+      "Handovers between doctors or between wards",
+      "Automatic extraction of data from the patient record into the handover note",
+      "Offline use when the ward network is down"
+    ],
+    "success_metric": {
+      "metric": "Number of handover notes lost or unavailable at shift start falls from the current baseline to 0 within [confirm] 3 months of go-live",
+      "how_to_measure": "Count incidents reported by the morning team where handover information was missing, compared with the number recorded in the 3 months before go-live"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "case": "s10-internal-approval",
+  "description": "Managers approve team expense claims by replying to emails, and finance can't tell which claims were approved, rejected or are still waiting.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3473,
+  "output_tokens": 1200,
+  "latency_ms": 14226,
+  "first_token_ms": 1240,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.01895,
+  "schema_valid": true,
+  "output": {
+    "title": "Centralized expense claim approval status tracking",
+    "as_a": "finance team member",
+    "i_want": "to see the current approval status (approved, rejected, or pending) of each team expense claim in one place",
+    "so_that": "I can process payments and reconcile records without hunting through email threads",
+    "assumptions": [
+      "[confirm] Expense claims are already recorded in some system or tool that finance and managers both access",
+      "[confirm] Managers currently approve or reject claims by replying to an email thread",
+      "[confirm] Each claim has a single designated manager responsible for approving or rejecting it",
+      "[confirm] There is no existing field or status indicator for approval state on a claim today",
+      "[confirm] Managers will adopt a new approval method (e.g., a button or form) instead of, or in addition to, email replies",
+      "[confirm] Finance needs this status visible through a shared dashboard or list view, not a notification"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Manager approves a claim",
+        "given": [
+          "a team expense claim exists and is awaiting a decision"
+        ],
+        "when": [
+          "the manager approves the claim"
+        ],
+        "then": [
+          "the claim's status is recorded as approved",
+          "finance can see the status as approved when viewing the claim"
+        ]
+      },
+      {
+        "scenario": "Manager rejects a claim",
+        "given": [
+          "a team expense claim exists and is awaiting a decision"
+        ],
+        "when": [
+          "the manager rejects the claim"
+        ],
+        "then": [
+          "the claim's status is recorded as rejected",
+          "finance can see the status as rejected when viewing the claim"
+        ]
+      },
+      {
+        "scenario": "Claim awaiting decision",
+        "given": [
+          "a team expense claim has been submitted"
+        ],
+        "when": [
+          "no manager decision has been made yet"
+        ],
+        "then": [
+          "the claim's status is shown as pending",
+          "finance can distinguish pending claims from approved or rejected ones"
+        ]
+      },
+      {
+        "scenario": "Finance views all claims with their statuses",
+        "given": [
+          "multiple team expense claims exist in different states (approved, rejected, pending)"
+        ],
+        "when": [
+          "finance opens the list of expense claims"
+        ],
+        "then": [
+          "each claim shows its current status",
+          "finance does not need to check email to determine the status of any claim"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Each expense claim has a status field that is one of approved, rejected, or pending",
+      "The status updates immediately when a manager makes a decision",
+      "Finance can view the status of any claim without consulting email",
+      "Code is reviewed and merged",
+      "Feature is tested against the acceptance criteria above"
+    ],
+    "edge_cases": [
+      "A manager tries to approve or reject a claim that has already been decided",
+      "A claim has no assigned manager to approve it",
+      "Two people attempt to change the status of the same claim at the same time",
+      "A claim is submitted but never actioned by the manager"
+    ],
+    "open_questions": [
+      "How do managers currently approve or reject claims, and will this story change that interaction or only surface its result?",
+      "Who can see and query claim statuses besides finance — can managers or employees also view them?",
+      "Should there be a way to reassign or escalate a claim if the responsible manager is unavailable?",
+      "Is there an existing claims system this status needs to integrate with, or is this a new system?"
+    ],
+    "out_of_scope": [
+      "Changing how managers are notified of new claims needing approval",
+      "Payment processing or disbursement of approved claims",
+      "Reporting or analytics beyond showing current status",
+      "Editing or disputing the amount or details of a claim"
+    ],
+    "success_metric": {
+      "metric": "Time for finance to determine a claim's approval status drops from manually searching email to under [confirm] 1 minute per claim, within [confirm] 4 weeks of launch",
+      "how_to_measure": "Compare finance team's self-reported or observed time spent locating claim status before and after the change, and track the proportion of claims with a visible status versus those requiring email lookup"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -26,7 +26,7 @@ from app.main import (
 )
 from app.providers.anthropic_provider import AnthropicProvider, Completion
 from app.rate_limit import RateLimiter, client_ip
-from app.user_story import UserStory
+from app.user_story import UserStoryV21
 
 FIXTURE = Path(__file__).parent / "fixtures" / "user_story_valid.json"
 DESCRIPTION = "Users cannot export the report."
@@ -79,7 +79,7 @@ def test_post_returns_a_user_story_that_validates_against_the_schema(
     response = client.post("/api/user-story", json={"description": DESCRIPTION})
 
     assert response.status_code == 200
-    story = UserStory.model_validate(response.json())
+    story = UserStoryV21.model_validate(response.json())
     assert story.as_a == "sales manager"
     assert 3 <= len(story.acceptance_criteria) <= 5
     assert story.acceptance_criteria[0].given == [
@@ -105,7 +105,7 @@ def test_post_logs_prompt_version_model_tokens_and_latency(
 
     line = next(r.getMessage() for r in caplog.records if r.name == "app.user_story")
     for field in (
-        "prompt=user_story_v2 ",
+        "prompt=user_story_v2_1 ",
         "model=claude-sonnet-5",
         "input_tokens=812",
         "output_tokens=433",

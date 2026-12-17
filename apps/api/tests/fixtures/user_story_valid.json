@@ -42,11 +42,12 @@
     "Scheduled or emailed exports"
   ],
   "success_metric": {
-    "metric": "Reports shared with finance without manual rebuilding",
+    "metric": "Reports shared with finance without manual rebuilding rise to ≥ [confirm] 90% of finance requests within [confirm] 4 weeks",
     "how_to_measure": "Exports per month compared with the number of finance requests"
   },
   "size_warning": {
     "too_big": false,
-    "reason": ""
+    "reason": "",
+    "suggested_splits": []
   }
 }

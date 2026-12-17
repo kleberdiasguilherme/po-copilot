@@ -1,0 +1,133 @@
+{
+  "case": "s04-shift-handover",
+  "description": "Night-shift nurses hand over patient notes to the morning team in a paper notebook, and sometimes the notebook goes missing.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3474,
+  "output_tokens": 1446,
+  "latency_ms": 17373,
+  "first_token_ms": 1206,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.02141,
+  "schema_valid": true,
+  "output": {
+    "title": "Digital handover log for nurse shift changes",
+    "as_a": "night-shift nurse",
+    "i_want": "to record patient handover notes in a digital log instead of a paper notebook",
+    "so_that": "the morning team always has reliable access to accurate patient information without risking lost notes",
+    "assumptions": [
+      "[confirm] Nurses have individual accounts or identifiers to log in and record entries",
+      "[confirm] The digital log is accessed via a shared computer, tablet, or mobile device on the hospital network",
+      "[confirm] Entries need to be associated with a specific patient (identified by name, room number, or ID)",
+      "[confirm] Only authorized nursing staff should be able to view or edit handover notes",
+      "[confirm] The hospital has an existing patient record system this log may or may not need to integrate with",
+      "[confirm] Entries must be retained for some minimum period for medical record or compliance purposes",
+      "[confirm] There is network or device availability throughout the hospital during night shifts"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Nurse records a handover note for a patient",
+        "given": [
+          "a night-shift nurse is logged into the digital handover log",
+          "the nurse has selected a specific patient"
+        ],
+        "when": [
+          "the nurse enters a handover note and saves it"
+        ],
+        "then": [
+          "the note is stored with the patient's identifier, timestamp, and the author's identity",
+          "the note appears in the log for that patient"
+        ]
+      },
+      {
+        "scenario": "Morning team views handover notes",
+        "given": [
+          "handover notes were recorded during the night shift"
+        ],
+        "when": [
+          "a morning-shift nurse opens the digital handover log"
+        ],
+        "then": [
+          "the morning-shift nurse can see all notes recorded for each patient from the previous shift",
+          "the notes are presented in a readable, chronological order per patient"
+        ]
+      },
+      {
+        "scenario": "Nurse edits a note before shift ends",
+        "given": [
+          "a nurse has saved a handover note during their shift"
+        ],
+        "when": [
+          "the nurse updates the note before the shift change occurs"
+        ],
+        "then": [
+          "the updated content is saved",
+          "a record exists that the note was edited, including who edited it and when"
+        ]
+      },
+      {
+        "scenario": "Attempt to record a note without selecting a patient",
+        "given": [
+          "a nurse is using the digital handover log"
+        ],
+        "when": [
+          "the nurse tries to save a note without selecting a patient"
+        ],
+        "then": [
+          "the system prevents the note from being saved",
+          "the nurse is informed that a patient must be selected"
+        ]
+      },
+      {
+        "scenario": "Handover log is unavailable",
+        "given": [
+          "a nurse needs to record or view a handover note"
+        ],
+        "when": [
+          "the digital handover log cannot be reached due to a technical issue"
+        ],
+        "then": [
+          "the nurse is informed the log is unavailable",
+          "no handover information is silently lost or shown as recorded when it was not"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Feature code is reviewed and merged",
+      "Automated tests cover note creation, editing, and viewing per patient",
+      "Manual test confirms notes persist and remain associated with the correct patient across a shift change",
+      "Basic user documentation or in-app guidance is available for nursing staff",
+      "Accessibility review completed for the entry and viewing screens"
+    ],
+    "edge_cases": [
+      "Two nurses attempt to add notes for the same patient at nearly the same time",
+      "A nurse records a note for the wrong patient and needs to correct it",
+      "A very long note that may exceed a reasonable input length",
+      "A patient is discharged or transferred mid-shift and notes need to follow them or be closed out",
+      "Notes recorded near the exact moment of shift change, creating ambiguity about which shift they belong to"
+    ],
+    "open_questions": [
+      "Who is authorized to view, edit, or delete handover notes, and for how long are they retained?",
+      "Does this log need to integrate with an existing electronic health record system, or stand alone?",
+      "What devices will be used to access the log during night and morning shifts?",
+      "Is there a required format or set of fields for handover notes (e.g., vitals, medications, concerns) or is it free text?"
+    ],
+    "out_of_scope": [
+      "Integration with existing electronic health record or hospital management systems",
+      "Automated clinical alerts or flagging of critical patient conditions",
+      "Voice-to-text or dictation input for notes",
+      "Offline functionality when network access is unavailable"
+    ],
+    "success_metric": {
+      "metric": "Incidents of lost or inaccessible handover information drop from the current occurrence to 0 within [confirm] 8 weeks of rollout",
+      "how_to_measure": "Track the number of reported incidents where morning staff lacked access to prior shift's patient notes, compared month over month before and after rollout"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

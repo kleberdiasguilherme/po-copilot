@@ -1,0 +1,114 @@
+{
+  "case": "s10-internal-approval",
+  "description": "Managers approve team expense claims by replying to emails, and finance can't tell which claims were approved, rejected or are still waiting.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3474,
+  "output_tokens": 1006,
+  "latency_ms": 5650,
+  "first_token_ms": 1256,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00085,
+  "schema_valid": true,
+  "output": {
+    "title": "Track approval status of team expense claims",
+    "as_a": "finance team member",
+    "i_want": "to see whether each team expense claim is approved, rejected or still waiting for a manager's decision",
+    "so_that": "I can process payments and reconcile expenses without chasing managers by email",
+    "assumptions": [
+      "[confirm] Managers currently approve or reject claims by replying to emails, and this story replaces that step with a status recorded in a system",
+      "[confirm] Each claim has one approving manager",
+      "[confirm] Finance can access a shared place where claim statuses are visible",
+      "[confirm] Claims are submitted through a process or tool that the status can be attached to"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Manager approves a claim",
+        "given": [
+          "a team expense claim is waiting for approval"
+        ],
+        "when": [
+          "the manager approves the claim"
+        ],
+        "then": [
+          "the claim status shows as approved",
+          "the finance team can see the approval and who approved it"
+        ]
+      },
+      {
+        "scenario": "Manager rejects a claim",
+        "given": [
+          "a team expense claim is waiting for approval"
+        ],
+        "when": [
+          "the manager rejects the claim"
+        ],
+        "then": [
+          "the claim status shows as rejected",
+          "the finance team can see the rejection"
+        ]
+      },
+      {
+        "scenario": "Claim still waiting",
+        "given": [
+          "a team expense claim has been submitted and no decision has been made"
+        ],
+        "when": [
+          "finance views the claims list"
+        ],
+        "then": [
+          "the claim status shows as waiting for approval"
+        ]
+      },
+      {
+        "scenario": "Finance filters claims by status",
+        "given": [
+          "claims exist with approved, rejected and waiting statuses"
+        ],
+        "when": [
+          "finance filters the claims list by a status"
+        ],
+        "then": [
+          "only claims with that status are shown"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Each claim carries one of three statuses: approved, rejected, waiting",
+      "Status changes are recorded with the approver and the date",
+      "Finance can view and filter claims by status",
+      "Acceptance criteria are covered by automated or manual tests",
+      "Changes are reviewed and merged"
+    ],
+    "edge_cases": [
+      "A claim is approved and later edited or resubmitted",
+      "A manager does not respond for a long time and the claim stays waiting",
+      "A claim is rejected and the employee resubmits it",
+      "The approving manager has left the company or changed role",
+      "Two people try to change the status of the same claim at the same time"
+    ],
+    "open_questions": [
+      "Should managers approve inside a tool or can they still reply by email with the status recorded afterwards?",
+      "Who is the approver when the manager is absent?",
+      "Should a rejected claim require a reason that finance can see?",
+      "Is there an existing system where claims are already submitted?"
+    ],
+    "out_of_scope": [
+      "Making the payment itself",
+      "Changing the approval rules or spending limits",
+      "Notifying managers about pending claims",
+      "Reporting or analytics on expense totals"
+    ],
+    "success_metric": {
+      "metric": "Share of team expense claims with a recorded status (approved, rejected or waiting) rises from the current baseline to 100% within [confirm] 4 weeks of release",
+      "how_to_measure": "Compare the number of claims with a recorded status against the total claims submitted in the period, and count how many finance has to chase by email before and after release"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

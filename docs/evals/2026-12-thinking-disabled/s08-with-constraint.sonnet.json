@@ -1,0 +1,140 @@
+{
+  "case": "s08-with-constraint",
+  "description": "Warehouse pickers on the night shift scan items with handheld scanners. When the Wi-Fi drops, scans are lost and they have to redo the picking list. The fix must work offline for at least a full 8-hour shift.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3504,
+  "output_tokens": 1755,
+  "latency_ms": 21655,
+  "first_token_ms": 1240,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.02456,
+  "schema_valid": true,
+  "output": {
+    "title": "Offline-capable scanning for night-shift picking under Wi-Fi outages",
+    "as_a": "night-shift warehouse picker",
+    "i_want": "to keep scanning items on my handheld scanner even when Wi-Fi drops, with no lost scans",
+    "so_that": "I don't have to redo picking lists and can finish my shift without interruptions",
+    "assumptions": [
+      "[confirm] Pickers use dedicated handheld scanner devices (not personal phones) provisioned by the warehouse",
+      "[confirm] Scanned data is queued locally on the device and synced to the central warehouse system once connectivity returns",
+      "[confirm] The picking list for a shift is downloaded to the device before or at the start of the shift so it is available offline",
+      "[confirm] Each device is tied to a single picker/session for the duration of a shift",
+      "[confirm] There is no requirement for real-time visibility of scans to other systems or staff during the outage",
+      "[confirm] Devices have enough local storage/battery to operate disconnected for a full 8-hour shift",
+      "[confirm] Conflict resolution (e.g., same item scanned from two devices) is handled by last-write-wins or a similar simple rule"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Scanning continues when Wi-Fi drops mid-shift",
+        "given": [
+          "a picker has an active picking list loaded on their handheld scanner",
+          "the device is connected to Wi-Fi and the picker has scanned some items"
+        ],
+        "when": [
+          "the Wi-Fi connection is lost",
+          "the picker continues scanning items on the picking list"
+        ],
+        "then": [
+          "each new scan is recorded on the device without error",
+          "the picker is not asked to restart or redo the picking list"
+        ]
+      },
+      {
+        "scenario": "Queued scans sync automatically when Wi-Fi returns",
+        "given": [
+          "a picker has scanned items while offline",
+          "the scans are stored locally on the device"
+        ],
+        "when": [
+          "the device regains Wi-Fi connection"
+        ],
+        "then": [
+          "all queued scans are sent to the central system in the order they were made",
+          "no scan is duplicated or dropped during the sync"
+        ]
+      },
+      {
+        "scenario": "Full shift offline without data loss",
+        "given": [
+          "a picker starts a shift with a full picking list loaded",
+          "Wi-Fi is unavailable for the entire 8-hour shift"
+        ],
+        "when": [
+          "the picker scans items throughout the shift"
+        ],
+        "then": [
+          "every scan made during the shift is stored on the device",
+          "at the end of the shift no scan has been lost, regardless of when or if connectivity returns"
+        ]
+      },
+      {
+        "scenario": "Picker can see their own scan progress while offline",
+        "given": [
+          "a picker is mid-shift with no Wi-Fi connection"
+        ],
+        "when": [
+          "the picker checks their picking list on the device"
+        ],
+        "then": [
+          "items already scanned are marked as completed on the device",
+          "items not yet scanned are still shown as pending"
+        ]
+      },
+      {
+        "scenario": "Device storage nears capacity during an extended outage",
+        "given": [
+          "a picker has been offline for most of an 8-hour shift",
+          "the device's local storage for queued scans is close to full"
+        ],
+        "when": [
+          "the picker attempts to scan another item"
+        ],
+        "then": [
+          "the scan is still accepted and stored if any capacity remains",
+          "the picker is warned if the device is at risk of running out of storage before the shift ends"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Code reviewed and merged",
+      "Device-level tests confirm scans are stored and retrievable after a simulated full connectivity loss for 8 hours",
+      "Sync logic tested for duplicate and lost scan scenarios across reconnect events",
+      "Manual test performed on an actual handheld scanner device in airplane mode for a full shift duration",
+      "Release notes or internal documentation updated for warehouse IT support",
+      "Rollout communicated to night-shift pickers and supervisors before go-live"
+    ],
+    "edge_cases": [
+      "Wi-Fi drops and returns repeatedly (flapping connection) during a shift",
+      "Device is powered off or restarted while scans are queued offline",
+      "Two devices scan the same item while both are offline, then both reconnect",
+      "Picker's shift runs longer than 8 hours due to overtime",
+      "Device storage fills up completely before connectivity returns",
+      "Picking list is updated centrally while a picker is offline with an outdated local copy",
+      "Device is swapped mid-shift (e.g., battery dies) and picker moves to a new device with a different offline queue"
+    ],
+    "open_questions": [
+      "What should happen if two offline devices scan the same item differently before reconnecting — which scan wins?",
+      "Is there a maximum offline duration beyond 8 hours the system should support, given possible overtime or multi-day outages?",
+      "Do supervisors need any visibility into which pickers are currently operating offline?",
+      "What is the expected device replacement or battery-swap process mid-shift, and should offline data transfer between devices be supported?"
+    ],
+    "out_of_scope": [
+      "Replacing or upgrading the Wi-Fi network infrastructure itself",
+      "Real-time supervisor dashboards showing offline picker progress",
+      "Support for personal mobile devices or BYOD scanning",
+      "Changes to the picking list generation or warehouse management system beyond sync compatibility"
+    ],
+    "success_metric": {
+      "metric": "Picking lists that must be redone due to lost scans drop from the current level to 0 within [confirm] 4 weeks of rollout",
+      "how_to_measure": "Count the number of picking lists restarted or manually re-entered due to lost/incomplete scan data per shift, before and after the fix is deployed"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "case": "s05-overdue-pt",
+  "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3471,
+  "output_tokens": 1711,
+  "latency_ms": 17804,
+  "first_token_ms": 634,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.02405,
+  "schema_valid": true,
+  "output": {
+    "title": "Alertar vendedores sobre pagamentos atrasados antes de fechar novo pedido",
+    "as_a": "vendedor",
+    "i_want": "ver se um cliente está com pagamento atrasado antes de fechar um novo pedido",
+    "so_that": "eu possa decidir com segurança se devo prosseguir com a venda, evitando aumentar a inadimplência",
+    "assumptions": [
+      "[confirm] Existe um sistema ou cadastro que já registra o status de pagamento dos clientes (em dia ou atrasado)",
+      "[confirm] O vendedor acessa um sistema de pedidos (web ou aplicativo) onde essa informação seria exibida",
+      "[confirm] O status de atraso é atualizado automaticamente a partir dos registros financeiros, sem necessidade de atualização manual pelo vendedor",
+      "[confirm] Existe uma definição clara do que conta como 'pagamento atrasado' (por exemplo, número de dias após o vencimento)",
+      "[confirm] Todos os vendedores têm permissão para visualizar o status de pagamento de qualquer cliente"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Cliente com pagamento em dia",
+        "given": [
+          "o vendedor está criando um novo pedido para um cliente",
+          "o cliente não possui pagamentos atrasados registrados"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente no novo pedido"
+        ],
+        "then": [
+          "nenhum alerta de atraso é exibido",
+          "o vendedor pode prosseguir normalmente com o pedido"
+        ]
+      },
+      {
+        "scenario": "Cliente com pagamento atrasado",
+        "given": [
+          "o vendedor está criando um novo pedido para um cliente",
+          "o cliente possui ao menos um pagamento registrado como atrasado"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente no novo pedido"
+        ],
+        "then": [
+          "um alerta visível informa que o cliente está com pagamento atrasado",
+          "o alerta é exibido antes da finalização do pedido"
+        ]
+      },
+      {
+        "scenario": "Vendedor tenta finalizar pedido para cliente com atraso",
+        "given": [
+          "o vendedor visualizou o alerta de pagamento atrasado para o cliente"
+        ],
+        "when": [
+          "o vendedor tenta finalizar o pedido"
+        ],
+        "then": [
+          "o sistema permite que o vendedor prossiga ou cancele, deixando a decisão final a critério dele",
+          "a existência do alerta anterior fica registrada para consulta posterior"
+        ]
+      },
+      {
+        "scenario": "Informação de status indisponível",
+        "given": [
+          "o vendedor está criando um novo pedido para um cliente",
+          "o status de pagamento desse cliente não está disponível no sistema"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente no novo pedido"
+        ],
+        "then": [
+          "o sistema indica claramente que o status de pagamento não pôde ser verificado",
+          "o vendedor é informado de que a decisão deve considerar essa incerteza"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "O alerta de pagamento atrasado é exibido corretamente para clientes com esse status antes da finalização do pedido",
+      "Critérios de aceitação validados em ambiente de teste com dados de clientes em dia, atrasados e sem informação",
+      "Revisão de código e testes automatizados cobrindo os cenários de exibição do alerta",
+      "Documentação atualizada descrevendo a regra de exibição do alerta para a equipe de vendas"
+    ],
+    "edge_cases": [
+      "Cliente com múltiplos pagamentos atrasados de valores ou datas diferentes",
+      "Cliente que estava atrasado e quitou o pagamento pouco antes do vendedor abrir o pedido",
+      "Cliente novo, sem histórico de pagamentos ainda registrado",
+      "Falha temporária na consulta ao status de pagamento no momento da criação do pedido"
+    ],
+    "open_questions": [
+      "Qual é a definição exata de 'pagamento atrasado' (quantos dias após o vencimento)?",
+      "O vendedor deve conseguir, ou não, finalizar o pedido mesmo após ver o alerta, sem aprovação adicional?",
+      "De onde vem a informação de status de pagamento (sistema financeiro, ERP, planilha)?",
+      "Todos os vendedores devem ver o status de todos os clientes, ou há alguma restrição por carteira?"
+    ],
+    "out_of_scope": [
+      "Bloqueio automático de pedidos para clientes inadimplentes",
+      "Fluxo de aprovação ou escalonamento para liberação de vendas a clientes com atraso",
+      "Cobrança ou renegociação de dívidas com o cliente",
+      "Alterações no sistema financeiro ou de faturamento"
+    ],
+    "success_metric": {
+      "metric": "Redução do número de novos pedidos fechados para clientes com pagamento atrasado sem conhecimento prévio do vendedor, de uma linha de base atual para [confirm] próximo de zero dentro de [confirm] 8 semanas após o lançamento",
+      "how_to_measure": "Comparar o número de pedidos fechados para clientes já com atraso registrado antes e depois da introdução do alerta, verificando se o vendedor teve acesso à informação no momento da venda"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "case": "s06-english-study-pt",
+  "description": "estudar para teste de ingles",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3442,
+  "output_tokens": 1404,
+  "latency_ms": 16474,
+  "first_token_ms": 1305,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.02092,
+  "schema_valid": true,
+  "output": {
+    "title": "Study plan feature for English test preparation",
+    "as_a": "student preparing for an English test",
+    "i_want": "a structured way to study for my English test",
+    "so_that": "I feel ready and confident to take the test",
+    "assumptions": [
+      "[confirm] This refers to a digital tool/app feature, not a manual study plan written by the student",
+      "[confirm] The 'English test' refers to a proficiency or school exam (e.g., TOEFL, IELTS, or a school assessment)",
+      "[confirm] The study material includes practice questions or exercises",
+      "[confirm] Users have accounts so their study progress can be saved and tracked over time",
+      "[confirm] The feature is accessed via a web or mobile app",
+      "[confirm] There is a target test date the student can set",
+      "[confirm] Study content covers specific skills such as grammar, vocabulary, reading, listening, or writing",
+      "[confirm] Progress or scores are shown to the student as feedback"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Student starts a new study plan",
+        "given": [
+          "the student has not created a study plan yet"
+        ],
+        "when": [
+          "the student sets up a study plan for their English test"
+        ],
+        "then": [
+          "a study plan is created and shown to the student",
+          "the student can see what to study first"
+        ]
+      },
+      {
+        "scenario": "Student completes a study activity",
+        "given": [
+          "the student has an active study plan",
+          "the student opens a study activity"
+        ],
+        "when": [
+          "the student completes the activity"
+        ],
+        "then": [
+          "the activity is marked as completed",
+          "the student's overall progress is updated"
+        ]
+      },
+      {
+        "scenario": "Student resumes studying after leaving",
+        "given": [
+          "the student has completed some study activities previously",
+          "the student closes the app or leaves the page"
+        ],
+        "when": [
+          "the student returns later"
+        ],
+        "then": [
+          "the student sees their previous progress",
+          "the student can continue from where they left off"
+        ]
+      },
+      {
+        "scenario": "Student reviews incorrect answers",
+        "given": [
+          "the student has completed a practice exercise with some incorrect answers"
+        ],
+        "when": [
+          "the student finishes the exercise"
+        ],
+        "then": [
+          "the student sees which answers were incorrect",
+          "the student sees the correct answers for review"
+        ]
+      },
+      {
+        "scenario": "Student has no study activities left",
+        "given": [
+          "the student has completed all available study activities in the plan"
+        ],
+        "when": [
+          "the student opens the study plan"
+        ],
+        "then": [
+          "the student is informed that all current activities are completed",
+          "the student is offered a way to continue practicing or review past material"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Acceptance criteria above are implemented and pass testing",
+      "Study progress is preserved across sessions for the same student",
+      "UI reviewed for basic accessibility (readable text, clear navigation)",
+      "Feature tested on the primary supported platform",
+      "No critical bugs in the main study and review flows"
+    ],
+    "edge_cases": [
+      "Student starts an activity but does not finish it (partial progress)",
+      "Student has no internet connection while studying",
+      "Student retakes an already-completed activity",
+      "Student's study plan has very few or no activities available for their level",
+      "Student answers all questions incorrectly in an exercise"
+    ],
+    "open_questions": [
+      "What specific English test is this for, and does its format (sections, skills tested) need to shape the study content?",
+      "Should the study plan adapt based on the student's performance, or is it a fixed sequence of activities?",
+      "Is there a target test date that should drive pacing or reminders?",
+      "What study content already exists, or does it need to be created as part of this effort?"
+    ],
+    "out_of_scope": [
+      "Live tutoring or interaction with a human teacher",
+      "Official test registration or scheduling",
+      "Certification or official scoring recognized by test authorities"
+    ],
+    "success_metric": {
+      "metric": "Average practice exercise score rises from the current baseline to ≥ [confirm] 75% within [confirm] 6 weeks of starting the study plan",
+      "how_to_measure": "Compare each student's practice exercise scores at the start of their study plan versus their scores 6 weeks later"
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "This bundles multiple independent capabilities (plan creation, progress tracking, practice exercises with scoring, and review of mistakes) that likely each require separate design and implementation effort",
+      "suggested_splits": [
+        "Como estudante, quero criar um plano de estudos personalizado para o meu teste de inglês, para saber o que estudar e em que ordem.",
+        "Como estudante, quero fazer exercícios práticos de inglês e ver minha pontuação, para acompanhar meu progresso.",
+        "Como estudante, quero revisar as respostas erradas depois de um exercício, para aprender com meus erros."
+      ]
+    }
+  }
+}

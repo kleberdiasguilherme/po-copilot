@@ -1,0 +1,114 @@
+{
+  "case": "s01-sales-report",
+  "description": "Our sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3471,
+  "output_tokens": 1153,
+  "latency_ms": 8461,
+  "first_token_ms": 3107,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00092,
+  "schema_valid": true,
+  "output": {
+    "title": "Automate the monthly sales report for sales managers",
+    "as_a": "sales manager",
+    "i_want": "the monthly sales report generated automatically from the source data, so that I no longer rebuild it by hand in a spreadsheet when finance asks for the numbers",
+    "so_that": "I can answer finance's requests quickly and without manual effort or copy errors",
+    "assumptions": [
+      "[confirm] The sales data already exists in a system the report can read from (CRM, ERP or similar)",
+      "[confirm] The current spreadsheet layout and calculations are the reference the automated report must match",
+      "[confirm] Finance requests the report once per month and the managers are the ones who produce it",
+      "[confirm] Managers have access to the source data and the export is available to them directly"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Manager generates the monthly report",
+        "given": [
+          "a sales manager is logged in",
+          "the sales data for the selected month is available"
+        ],
+        "when": [
+          "the manager requests the monthly sales report for that month"
+        ],
+        "then": [
+          "the report is generated without manual data entry",
+          "the report contains the same figures the manual spreadsheet contained for that month"
+        ]
+      },
+      {
+        "scenario": "Report matches the manual spreadsheet",
+        "given": [
+          "a month has already been reported by hand in the spreadsheet"
+        ],
+        "when": [
+          "the manager generates the automated report for the same month"
+        ],
+        "then": [
+          "every total and line item in the automated report matches the manual spreadsheet"
+        ]
+      },
+      {
+        "scenario": "Report is shared for finance",
+        "given": [
+          "the manager has generated the monthly report"
+        ],
+        "when": [
+          "the manager exports the report"
+        ],
+        "then": [
+          "the report is available in a format finance can open and use"
+        ]
+      },
+      {
+        "scenario": "No data for the selected month",
+        "given": [
+          "the sales data for the selected month is missing or incomplete"
+        ],
+        "when": [
+          "the manager requests the monthly sales report for that month"
+        ],
+        "then": [
+          "the system shows a clear message that the data is missing or incomplete",
+          "no partial report is presented as complete"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Report generation is covered by automated tests against the reference figures",
+      "The automated output has been reviewed and checked against a month already reported by hand",
+      "Managers have been shown how to generate and export the report",
+      "Documentation of the report's data sources and calculations is updated"
+    ],
+    "edge_cases": [
+      "Source data is incomplete or delayed at the end of the month",
+      "Figures are corrected after the report was already exported",
+      "A manager requests a month that has not closed yet",
+      "Totals differ from the manual spreadsheet because of rounding or currency conversion",
+      "Manager has no permission to see some of the underlying data"
+    ],
+    "open_questions": [
+      "Which spreadsheet is the reference: which tabs, columns and calculations must the automated report reproduce?",
+      "Where does the sales data currently come from, and is it already stored in a system that can be queried?",
+      "Who can see the monthly report: only managers, or also finance directly?",
+      "In what format does finance need the report (spreadsheet, PDF, specific template)?"
+    ],
+    "out_of_scope": [
+      "Changing how sales data is entered or captured",
+      "Building new KPIs or metrics that are not in the current report",
+      "Automatic scheduled delivery of the report to finance",
+      "Reports for periods other than monthly"
+    ],
+    "success_metric": {
+      "metric": "Time spent by each sales manager preparing the monthly report falls from its current level to under [confirm] 30 minutes per month within [confirm] 2 months of release",
+      "how_to_measure": "Compare the managers' self-reported or time-tracked effort on the monthly report before and after release, and count the number of manual corrections finance requests on reports produced by hand versus generated automatically"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

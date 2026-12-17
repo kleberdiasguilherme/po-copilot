@@ -38,8 +38,9 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 
 | Variável | Padrão | O que limita |
 |---|---|---|
-| `DAILY_GENERATION_QUOTA` | `10` | gerações por dia, somando todos os visitantes (era 20; caiu pela regra da [mini-eval](evals/2026-12-haiku55-vs-sonnet5.md)) |
-| `DEMO_MODEL` | `claude-sonnet-5` | o modelo do demo grátis. Antes se chamava `ANTHROPIC_MODEL` |
+| `DAILY_GENERATION_QUOTA` | `20` | gerações por dia, somando todos os visitantes (foi 10 com o demo no Sonnet; voltou a 20 com o Haiku, [ADR-010](adr/ADR-010-thinking-disabled-and-haiku-demo.md)) |
+| `DEMO_MODEL` | `claude-haiku-5-5` | o modelo do demo grátis ([mini-eval de 17/12](evals/2026-12-thinking-disabled.md)). Antes se chamava `ANTHROPIC_MODEL` |
+| `GENERATION_THINKING` | `disabled` | raciocínio do modelo nas gerações: `disabled` ou `adaptive` ([ADR-010](adr/ADR-010-thinking-disabled-and-haiku-demo.md)). `adaptive` é o caminho de volta sem deploy |
 | `BYOK_ALLOWED_MODELS` | `claude-haiku-5-5,claude-sonnet-5` | modelos que o visitante pode usar com a própria chave (F0B, sessão 2) |
 | `BYOK_DEFAULT_MODEL` | `claude-haiku-5-5` | o padrão quando o visitante não escolhe |
 | `RATE_LIMIT_REQUESTS` | `3` | gerações do demo por IP na janela |
@@ -56,7 +57,7 @@ Com a chave do visitante (cabeçalho `X-User-Api-Key`), a geração não conta n
 3. Procure na lista uma linha com a chave `ANTHROPIC_MODEL`.
    - **Não existe:** pronto, nada a fazer. O código usa o padrão.
    - **Existe:** anote o valor. Clique em **Edit**, troque o nome da chave para `DEMO_MODEL` mantendo o valor e clique em **Save Changes**. O Render reinicia o serviço sozinho.
-4. Se `DAILY_GENERATION_QUOTA` aparecer na lista com `20`, apague a linha (ícone de lixeira, depois **Save Changes**) para valer o novo padrão de 10.
+4. `DAILY_GENERATION_QUOTA` com `20` agora é igual ao padrão: pode ficar ou sair. Se `DEMO_MODEL` ou `ANTHROPIC_MODEL` existir com `claude-sonnet-5`, apague a linha para valer o Haiku do ADR-010.
 
 Enquanto `DEMO_MODEL` não existir, o código ainda lê `ANTHROPIC_MODEL`: um painel com o nome antigo não quebra o deploy.
 

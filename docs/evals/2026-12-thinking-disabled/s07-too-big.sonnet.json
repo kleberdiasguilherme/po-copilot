@@ -1,0 +1,140 @@
+{
+  "case": "s07-too-big",
+  "description": "Small shop owners need to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report, all in one place.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "thinking": "disabled",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3478,
+  "output_tokens": 1717,
+  "latency_ms": 19203,
+  "first_token_ms": 1116,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.02413,
+  "schema_valid": true,
+  "output": {
+    "title": "All-in-one shop management: inventory, orders, payments, shipping, profit report",
+    "as_a": "small shop owner",
+    "i_want": "to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report in one place",
+    "so_that": "I can run my entire shop's sales operations without switching between multiple tools",
+    "assumptions": [
+      "[confirm] The shop sells physical goods that are shipped to customers",
+      "[confirm] A web-based dashboard or app is the intended platform",
+      "[confirm] Card payments are processed via a third-party payment processor (e.g. Stripe) rather than built in-house",
+      "[confirm] Shipping labels are generated via integration with a carrier or shipping service",
+      "[confirm] The shop owner has one or more staff accounts with login access",
+      "[confirm] Profit is calculated as revenue minus cost of goods and fees, using data already in the system",
+      "[confirm] Online orders come through a storefront the shop owner also manages in this system",
+      "[confirm] Inventory counts update automatically when an order is placed or a label is printed"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Inventory updates when a sale occurs",
+        "given": [
+          "a product has a tracked stock quantity"
+        ],
+        "when": [
+          "an online order is placed for that product"
+        ],
+        "then": [
+          "the stock quantity decreases by the ordered amount",
+          "the owner can see the updated quantity in the inventory view"
+        ]
+      },
+      {
+        "scenario": "Accepting a card payment for an order",
+        "given": [
+          "a customer has placed an online order"
+        ],
+        "when": [
+          "the customer pays by card at checkout"
+        ],
+        "then": [
+          "the payment is marked as completed on the order",
+          "the order status changes to paid"
+        ]
+      },
+      {
+        "scenario": "Printing a shipping label for a paid order",
+        "given": [
+          "an order has been paid"
+        ],
+        "when": [
+          "the shop owner chooses to print a shipping label for that order"
+        ],
+        "then": [
+          "a shipping label is generated for the order",
+          "the order is marked as labeled/ready to ship"
+        ]
+      },
+      {
+        "scenario": "Viewing the monthly profit report",
+        "given": [
+          "orders and payments have been recorded during the current month"
+        ],
+        "when": [
+          "the shop owner opens the monthly profit report"
+        ],
+        "then": [
+          "the report shows total revenue, costs and resulting profit for the selected month"
+        ]
+      },
+      {
+        "scenario": "Attempting to sell out-of-stock inventory",
+        "given": [
+          "a product has zero remaining stock"
+        ],
+        "when": [
+          "a customer tries to order that product"
+        ],
+        "then": [
+          "the order cannot be completed for that item",
+          "the shop owner is shown that the item is out of stock"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "All five capabilities (inventory, orders, payments, shipping labels, profit report) are implemented and demoable end to end",
+      "Acceptance criteria pass in a test environment",
+      "Payment handling is reviewed for basic security practices (no raw card data stored)",
+      "Code reviewed and merged",
+      "Basic user documentation for the owner describing how to use each feature",
+      "Error states (out of stock, failed payment, label generation failure) are handled with a visible message to the owner"
+    ],
+    "edge_cases": [
+      "Customer attempts to order a quantity greater than available stock",
+      "Card payment is declined or fails during checkout",
+      "Shipping label generation fails or the carrier service is unavailable",
+      "An order is paid but later cancelled or refunded, and its effect on inventory and the profit report",
+      "Two orders are placed for the same last unit of stock at nearly the same time",
+      "A month with zero orders or payments, viewed in the profit report"
+    ],
+    "open_questions": [
+      "Which payment processor and shipping carrier(s) should be integrated first?",
+      "Does the shop owner need multi-user/staff access with different permissions, or is this single-owner only?",
+      "Should the profit report account for costs like shipping fees and payment processing fees, or only cost of goods sold?",
+      "Is there an existing storefront/website, or does this story include building one?"
+    ],
+    "out_of_scope": [
+      "Multi-currency or international tax handling",
+      "Marketing tools (discounts, email campaigns, loyalty programs)",
+      "Point-of-sale (in-person) payments, limited to online orders",
+      "Advanced analytics beyond the monthly profit report (e.g. forecasting, customer segmentation)"
+    ],
+    "success_metric": {
+      "metric": "Time the shop owner spends per week manually reconciling inventory, orders, payments and shipping across separate tools drops from current baseline to ≤ [confirm] 2 hours within [confirm] 8 weeks of adoption",
+      "how_to_measure": "Compare owner-reported weekly time spent on these tasks before use versus after, via a short survey or time log"
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "This bundles five largely independent capabilities (inventory management, order taking, payment processing, shipping label printing, and profit reporting), each substantial enough to be its own story and unlikely to fit in a single sprint",
+      "suggested_splits": [
+        "As a small shop owner, I want to track and update my product inventory, so that I always know what stock I have available.",
+        "As a small shop owner, I want to receive and manage online orders from customers, so that I can fulfill them accurately.",
+        "As a small shop owner, I want to accept card payments for orders, so that customers can pay online securely.",
+        "As a small shop owner, I want to generate and print shipping labels for paid orders, so that I can ship products without using a separate service.",
+        "As a small shop owner, I want to see a monthly profit report, so that I understand how my shop is performing financially."
+      ]
+    }
+  }
+}

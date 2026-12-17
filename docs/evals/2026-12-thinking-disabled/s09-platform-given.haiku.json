@@ -1,0 +1,115 @@
+{
+  "case": "s09-platform-given",
+  "description": "Gym members using our iOS app can't book a class less than 2 hours before it starts, even when there are free spots, so they just show up and the coach has no headcount.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "thinking": "disabled",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3483,
+  "output_tokens": 1078,
+  "latency_ms": 6146,
+  "first_token_ms": 1239,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00089,
+  "schema_valid": true,
+  "output": {
+    "title": "Allow late class booking with free spots until a cutoff",
+    "as_a": "gym member using the iOS app",
+    "i_want": "to book a class that has free spots even when it starts in less than 2 hours",
+    "so_that": "I can reserve my place in the class and the coach knows the headcount in advance",
+    "assumptions": [
+      "[confirm] The 2-hour booking cutoff is currently enforced by the iOS app and is the only restriction blocking the booking",
+      "[confirm] Bookings made close to start time must still be subject to a minimum lead time, to be set by the PO (this story assumes the cutoff is reduced rather than removed)",
+      "[confirm] Members book classes through the app with an account and login",
+      "[confirm] The coach can see the class roster from the gym's existing system"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Book a class with free spots inside the old cutoff",
+        "given": [
+          "a class starts in 90 minutes",
+          "the class has at least one free spot"
+        ],
+        "when": [
+          "the member books the class in the iOS app"
+        ],
+        "then": [
+          "the booking is confirmed",
+          "the member's place appears on the class roster"
+        ]
+      },
+      {
+        "scenario": "Booking closes at the new minimum lead time",
+        "given": [
+          "a class starts in less than the minimum lead time",
+          "the class has free spots"
+        ],
+        "when": [
+          "the member tries to book the class in the iOS app"
+        ],
+        "then": [
+          "the booking is refused",
+          "the member sees a message that booking for this class has closed"
+        ]
+      },
+      {
+        "scenario": "Class is full",
+        "given": [
+          "a class has no free spots"
+        ],
+        "when": [
+          "the member tries to book the class in the iOS app"
+        ],
+        "then": [
+          "the booking is refused",
+          "the member is told the class is full"
+        ]
+      },
+      {
+        "scenario": "Booking is reflected in headcount",
+        "given": [
+          "a member has booked a late class with a free spot"
+        ],
+        "when": [
+          "the coach views the class roster"
+        ],
+        "then": [
+          "the member is counted in the headcount"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Late booking is available in the iOS app for classes with free spots above the minimum lead time",
+      "Acceptance criteria are covered by automated or manual tests on iOS",
+      "Booking changes are reviewed and merged",
+      "Coach roster reflects the new booking"
+    ],
+    "edge_cases": [
+      "Class is full at the moment the member confirms the booking (concurrent bookings)",
+      "Member books right as the minimum lead time passes",
+      "Member cancels a late booking and the spot is released for others",
+      "Class is cancelled or its time changes after a late booking is made"
+    ],
+    "open_questions": [
+      "What is the new minimum lead time before class start (for example 30 minutes)?",
+      "Should the cutoff also apply to members booking via other channels such as web or front desk?",
+      "Should late cancellations be allowed, and do they count against the member?",
+      "Do coaches need to be notified when a late booking is made?"
+    ],
+    "out_of_scope": [
+      "Waitlists for full classes",
+      "Changes to booking rules on web or in-gym kiosks",
+      "Charging or penalties for late bookings or no-shows",
+      "Changes to the coach's roster tool beyond showing the new bookings"
+    ],
+    "success_metric": {
+      "metric": "Share of classes where the coach's headcount matches actual attendance rises to ≥ [confirm] 95% within [confirm] 6 weeks of release",
+      "how_to_measure": "Compare the roster headcount at class start with the number of members who check in, per class, over the period, against the baseline before release"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -40,7 +40,7 @@ from app.main import (
 )
 from app.providers.anthropic_provider import DEFAULT_MAX_TOKENS, AnthropicProvider, Completion
 from app.rate_limit import RateLimiter
-from app.user_story import UserStory
+from app.user_story import UserStoryV21
 
 FIXTURE = Path(__file__).parent / "fixtures" / "user_story_valid.json"
 DESCRIPTION = "Users cannot export the report."
@@ -184,7 +184,7 @@ def test_generates_with_the_users_key_and_the_default_byok_model(
     response = post(client)
 
     assert response.status_code == 200
-    UserStory.model_validate(response.json())
+    UserStoryV21.model_validate(response.json())
     sent = upstream.requests[0]
     assert sent.headers["x-api-key"] == USER_KEY
     body = json.loads(sent.content)
