@@ -25,7 +25,9 @@ User stories continue from US-037. F0 covers US-037 to US-043; F0B covers US-044
 
 F0B session 1 (US-044): the [Haiku 5.5 vs Sonnet 5 mini-eval](evals/2026-12-haiku55-vs-sonnet5.md) kept the demo on Sonnet 5 with a daily cap of 10. Its 10 seed cases in `evals/cases/` are the start of the F6 dataset.
 
-F0B session 2 (US-045): the API accepts the visitor's own Anthropic key (`X-User-Api-Key`, optional `X-User-Model`) on both generation endpoints. Those generations skip the demo's daily quota, have their own per-IP limit and their own error messages, and the key is masked in every log line ([ADR-009](adr/ADR-009-demo-model-and-bring-your-own-key.md)). The screen to enter a key is session 3, so this is not yet usable from the site.
+F0B session 2 (US-045): the API accepts the visitor's own Anthropic key (`X-User-Api-Key`, optional `X-User-Model`) on both generation endpoints. Those generations skip the demo's daily quota, have their own per-IP limit and their own error messages, and the key is masked in every log line ([ADR-009](adr/ADR-009-demo-model-and-bring-your-own-key.md)). The screen to enter a key came in session 3.
+
+F0B session 3 (US-046, US-047): the generator has a "Use your own Anthropic key" panel (password field with show/hide and clear; kept in `sessionStorage` by default, `localStorage` only with "Remember on this browser"; model picker with the measured cost per story) and an always-visible mode indicator ("Free demo — N generations left…" or "Using your key — <model>"). `GET /api/quota` reports the free generations left for the caller's IP and for the day without consuming either. When the demo limit is reached, the message offers the visitor's own key. F0B stays 🚧 until the phase's manual test (one story with your own key, one on the demo, both visible in the Render log).
 
 ---
 

@@ -118,6 +118,10 @@ export default function Home() {
                 Try the User Story Generator <span aria-hidden="true">→</span>
               </Link>
             </div>
+            <p className="mt-3 text-sm text-black/55 dark:text-white/55">
+              Free demo, limited to a few stories a day. For real use, bring
+              your own Anthropic key — it stays in your browser.
+            </p>
 
             <div className="mt-5 flex flex-wrap items-center gap-5 text-sm text-black/60 dark:text-white/60">
               <a

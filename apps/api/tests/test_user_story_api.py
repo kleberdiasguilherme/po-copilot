@@ -147,7 +147,7 @@ def test_rate_limit_returns_429_after_the_limit(
 
     assert response.status_code == 429
     assert int(response.headers["Retry-After"]) > 0
-    assert "Rate limit" in response.json()["detail"]
+    assert "limit reached" in response.json()["detail"]
     # A requisicao barrada nao chega ao modelo, que e o ponto do limite.
     assert provider.complete.call_count == limiter.limit
 
