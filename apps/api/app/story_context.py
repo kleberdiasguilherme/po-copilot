@@ -150,6 +150,13 @@ def build_user_message(
     return "\n".join(parts)
 
 
+def facts_text(description: str, context: StoryContext | None = None) -> str:
+    """O que a fonte "description" do v3 cobre: a descricao e os campos que o
+    PO preencheu, um por linha (F2-S2). Uma citacao do PO confere contra isto."""
+    values = list(context.filled().values()) if context else []
+    return "\n".join([description, *values])
+
+
 def log_summary(context: StoryContext | None, retrieval: Retrieval | None) -> str:
     """O que vai para o log de cada geracao: nomes dos campos e contagens,
     nunca os valores."""

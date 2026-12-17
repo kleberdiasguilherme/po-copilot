@@ -8,7 +8,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from pydantic_core import from_json
 
 from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.rag import RetrievedChunk, normalize, quote_in_chunk, source_label
+from app.story_context import neutralize
 
 logger = logging.getLogger(__name__)
 
@@ -101,13 +103,7 @@ class UserStory(BaseModel):
         # O marcador e a regra, nao um pedido: se o modelo esquece, o parse poe.
         # Recusar a story inteira por isso seria um 502 por um detalhe que da
         # para corrigir sem ambiguidade.
-        marked = []
-        for item in items:
-            text = item.strip()
-            if text.lower().startswith(CONFIRM_MARKER):
-                text = text[len(CONFIRM_MARKER) :].strip()
-            marked.append(f"{CONFIRM_MARKER} {text}")
-        return marked
+        return [_with_confirm(item) for item in items]
 
     @property
     def statement(self) -> str:
@@ -144,11 +140,109 @@ class UserStoryV21(UserStory):
     size_warning: SizeWarningV21
 
 
+# --- v3 (F2-S2, US-055): problema com evidencia, baseline e fatiamento --------
+
+# O id da "fonte" que e a propria descricao (com o contexto do PO). Os trechos
+# dos documentos sao S1, S2... (rag.source_label).
+DESCRIPTION_SOURCE_ID = "description"
+
+
+class EvidenceCitation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: str = Field(
+        description=f'The id of the cited source passage (e.g. "S1"), or "{DESCRIPTION_SOURCE_ID}"'
+    )
+    quote: str = Field(description="A short span of words copied verbatim from that source")
+
+
+ClaimKind = Literal["evidence", "assumption"]
+
+
+class ProblemClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    claim: str = Field(description="One short claim about the problem")
+    kind: ClaimKind
+    citation: EvidenceCitation | None = Field(
+        description="Required for evidence; null for an assumption"
+    )
+
+
+class SuccessMetricV3(SuccessMetricV21):
+    baseline: str | None = Field(description="Today's value when a fact states it, otherwise null")
+
+
+class SplitSuggestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(description="Short title of the smaller story")
+    reason: str = Field(description="Why it stands on its own, in one sentence")
+    # Vira botao no painel "What to do next": preenche o campo de descricao.
+    description: str = Field(
+        description="One or two sentences the PO can paste as a new problem description"
+    )
+
+
+class SizeWarningV3(SizeWarning):
+    split_suggestion: list[SplitSuggestion] = Field(
+        description="When too_big, 2 or 3 smaller stories; empty when too_big is false"
+    )
+
+
+def _with_confirm(text: str) -> str:
+    """O texto com o marcador [confirm] no comeco, uma vez so."""
+    text = text.strip()
+    if text.lower().startswith(CONFIRM_MARKER):
+        text = text[len(CONFIRM_MARKER) :].strip()
+    return f"{CONFIRM_MARKER} {text}"
+
+
+# Classe nova, e nao subclasse do v2.1: a ordem das chaves e a ordem em que o
+# modelo escreve, e o problema com evidencia precisa vir antes das premissas e
+# dos criterios (num subclasse, o campo novo iria para o fim).
+class UserStoryV3(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    as_a: str = Field(description='The role, without the leading "As a"')
+    i_want: str = Field(description='The capability, without the leading "I want"')
+    so_that: str = Field(description='The benefit, without the leading "so that"')
+    problem_and_evidence: list[ProblemClaim] = Field(
+        description="2 to 5 claims that explain the problem, each evidence or assumption"
+    )
+    assumptions: list[str] = Field(
+        description=(
+            "Every statement the story relies on that no fact gave "
+            f"(SLA, platform, channel, analytics, history...), each starting with {CONFIRM_MARKER}"
+        )
+    )
+    acceptance_criteria: list[AcceptanceCriterion] = Field(min_length=3, max_length=5)
+    definition_of_done: list[str] = Field(min_length=1)
+    edge_cases: list[str]
+    open_questions: list[str] = Field(
+        description="Questions the PO must answer before the story is ready"
+    )
+    out_of_scope: list[str] = Field(description="What this story deliberately does not cover")
+    success_metric: SuccessMetricV3
+    size_warning: SizeWarningV3
+
+    @field_validator("assumptions")
+    @classmethod
+    def _mark_assumptions(cls, items: list[str]) -> list[str]:
+        return [_with_confirm(item) for item in items]
+
+    @property
+    def statement(self) -> str:
+        return f"As a {self.as_a}, I want {self.i_want}, so that {self.so_that}"
+
+
 # O prompt e o schema andam juntos: o nome do arquivo do prompt escolhe a classe
 # que valida a resposta.
-STORY_MODELS: dict[str, type[UserStory]] = {
+STORY_MODELS: dict[str, type[UserStory] | type[UserStoryV3]] = {
     "user_story_v2": UserStory,
     "user_story_v2_1": UserStoryV21,
+    "user_story_v3": UserStoryV3,
 }
 
 # Calculados uma vez: o schema e o mesmo em toda chamada. Restricoes que a API
@@ -164,6 +258,111 @@ class InvalidUserStoryError(Exception):
     """A resposta do modelo nao valida contra o schema de UserStory."""
 
 
+# Qualquer versao no ar: as do v2 tem `assumptions` e as listas iguais; so o v3
+# tem o problema com evidencia.
+AnyUserStory = UserStory | UserStoryV3
+
+
+# --- Conferencia da evidencia (v3) -------------------------------------------
+# A mesma regra da F1 (rag.verify): a citacao precisa existir, palavra por
+# palavra, na fonte citada. A que nao confere vira premissa, nunca evidencia.
+
+
+@dataclass(frozen=True)
+class EvidenceBase:
+    """O que uma afirmacao do v3 pode citar."""
+
+    # A descricao e os valores do contexto do PO: a fonte "description".
+    facts: str
+    # Os trechos que foram ao modelo, na ordem dos ids S1, S2...
+    passages: list[RetrievedChunk] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class EvidenceCheck:
+    """Contagens para o log e para o relatorio de eval. Sem texto."""
+
+    evidence: int
+    from_sources: int
+    assumptions: int
+    downgraded: int
+
+    def log(self) -> str:
+        return (
+            f"evidence={self.evidence} from_sources={self.from_sources} "
+            f"assumption_claims={self.assumptions} downgraded={self.downgraded}"
+        )
+
+
+def _quote_in_facts(quote: str, facts: str) -> bool:
+    # O modelo leu a descricao com as tags da moldura neutralizadas.
+    return quote_in_chunk(quote, facts) or quote_in_chunk(quote, neutralize(facts))
+
+
+def _assumption_key(text: str) -> str:
+    return normalize(_with_confirm(text)).lower()
+
+
+def verify_evidence(story: UserStoryV3, base: EvidenceBase) -> tuple[UserStoryV3, EvidenceCheck]:
+    """Confere cada afirmacao do problema contra a fonte citada.
+
+    - evidencia cuja citacao confere: fica, com a citacao aparada;
+    - evidencia sem citacao, com fonte que nao existe ou com citacao que nao
+      confere: vira premissa `[confirm]`, sem citacao;
+    - premissa: sem citacao, com `[confirm]`.
+
+    Toda premissa do problema tambem fica em `assumptions` (sem repetir), para
+    a contagem "confirm the N assumptions" da tela valer.
+    """
+    by_label = {source_label(i): chunk for i, chunk in enumerate(base.passages)}
+    claims: list[ProblemClaim] = []
+    evidence = from_sources = downgraded = 0
+    for item in story.problem_and_evidence:
+        citation = item.citation
+        if item.kind == "evidence" and citation is not None:
+            source_id = citation.source_id.strip()
+            if source_id.lower() == DESCRIPTION_SOURCE_ID:
+                ok = _quote_in_facts(citation.quote, base.facts)
+                source_id = DESCRIPTION_SOURCE_ID
+            else:
+                chunk = by_label.get(source_id.upper())
+                ok = chunk is not None and quote_in_chunk(citation.quote, chunk.text)
+                source_id = source_id.upper()
+            if ok:
+                evidence += 1
+                from_sources += source_id != DESCRIPTION_SOURCE_ID
+                claims.append(
+                    ProblemClaim(
+                        claim=item.claim.strip(),
+                        kind="evidence",
+                        citation=EvidenceCitation(
+                            source_id=source_id, quote=citation.quote.strip()
+                        ),
+                    )
+                )
+                continue
+        if item.kind == "evidence":
+            downgraded += 1
+        claims.append(
+            ProblemClaim(claim=_with_confirm(item.claim), kind="assumption", citation=None)
+        )
+
+    assumptions = list(story.assumptions)
+    known = {_assumption_key(a) for a in assumptions}
+    for claim in claims:
+        if claim.kind == "assumption" and _assumption_key(claim.claim) not in known:
+            known.add(_assumption_key(claim.claim))
+            assumptions.append(claim.claim)
+
+    checked = story.model_copy(update={"problem_and_evidence": claims, "assumptions": assumptions})
+    return checked, EvidenceCheck(
+        evidence=evidence,
+        from_sources=from_sources,
+        assumptions=len(claims) - evidence,
+        downgraded=downgraded,
+    )
+
+
 @dataclass(frozen=True)
 class Prompt:
     version: str
@@ -172,12 +371,14 @@ class Prompt:
 
 @dataclass(frozen=True)
 class UserStoryGeneration:
-    story: UserStory
+    story: AnyUserStory
     prompt_version: str
     completion: Completion
     # Liga o voto de feedback (US-042) a linha de log desta geracao: tokens,
     # latencia e modelo, sem guardar o texto em lugar nenhum.
     generation_id: str
+    # So no v3: o resultado da conferencia das citacoes.
+    evidence_check: EvidenceCheck | None = None
 
 
 def load_prompt(name: str = PROMPT_NAME) -> Prompt:
@@ -190,7 +391,7 @@ def schema_for(prompt_version: str) -> dict[str, Any]:
     return STORY_SCHEMAS[prompt_version]
 
 
-def parse_user_story(text: str, prompt_version: str = PROMPT_NAME) -> UserStory:
+def parse_user_story(text: str, prompt_version: str = PROMPT_NAME) -> AnyUserStory:
     """Valida o JSON da resposta contra o schema da versao do prompt."""
     try:
         return STORY_MODELS[prompt_version].model_validate_json(text)
@@ -239,19 +440,28 @@ def generate_user_story(
     *,
     mode: GenerationMode = "demo",
     context_log: str = "",
+    evidence: EvidenceBase | None = None,
 ) -> UserStoryGeneration:
     """Gera uma user story a partir da descricao do problema.
 
     `description` e a mensagem inteira ao modelo: a descricao pura, ou a
     montada com o contexto e as fontes (story_context.build_user_message).
-    `context_log` so resume o contexto para o log, sem valores."""
+    `context_log` so resume o contexto para o log, sem valores. `evidence` e o
+    que as citacoes do v3 podem citar; sem ele, so a propria mensagem."""
     prompt = prompt or load_prompt()
     completion = provider.complete(
         system=prompt.text,
         messages=[{"role": "user", "content": description}],
         output_schema=schema_for(prompt.version),
     )
-    return _finish(completion, prompt, streamed=False, mode=mode, context_log=context_log)
+    return _finish(
+        completion,
+        prompt,
+        streamed=False,
+        mode=mode,
+        context_log=context_log,
+        evidence=evidence or EvidenceBase(facts=description),
+    )
 
 
 def stream_user_story(
@@ -263,6 +473,7 @@ def stream_user_story(
     clock: Callable[[], float] = time.monotonic,
     mode: GenerationMode = "demo",
     context_log: str = "",
+    evidence: EvidenceBase | None = None,
 ) -> Iterator[PartialUserStory | CompletedUserStory]:
     """Gera a user story em streaming.
 
@@ -300,7 +511,14 @@ def stream_user_story(
         yield PartialUserStory(final)
 
     yield CompletedUserStory(
-        _finish(completion, prompt, streamed=True, mode=mode, context_log=context_log)
+        _finish(
+            completion,
+            prompt,
+            streamed=True,
+            mode=mode,
+            context_log=context_log,
+            evidence=evidence or EvidenceBase(facts=description),
+        )
     )
 
 
@@ -311,6 +529,7 @@ def _finish(
     streamed: bool,
     mode: GenerationMode,
     context_log: str = "",
+    evidence: EvidenceBase,
 ) -> UserStoryGeneration:
     """Loga os metadados e valida a resposta — igual com e sem streaming.
 
@@ -340,9 +559,16 @@ def _finish(
             f"generation stopped early: stop_reason={completion.stop_reason}"
         )
 
+    story = parse_user_story(completion.text, prompt.version)
+    check: EvidenceCheck | None = None
+    if isinstance(story, UserStoryV3):
+        story, check = verify_evidence(story, evidence)
+        logger.info("user_story evidence generation_id=%s %s", generation_id, check.log())
+
     return UserStoryGeneration(
-        story=parse_user_story(completion.text, prompt.version),
+        story=story,
         prompt_version=prompt.version,
         completion=completion,
         generation_id=generation_id,
+        evidence_check=check,
     )

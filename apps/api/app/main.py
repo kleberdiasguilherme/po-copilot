@@ -37,13 +37,17 @@ from app.story_context import (
     SourceSelection,
     StoryContext,
     build_user_message,
+    facts_text,
     log_summary,
 )
 from app.user_story import (
+    AnyUserStory,
     CompletedUserStory,
+    EvidenceBase,
     GenerationMode,
     InvalidUserStoryError,
     UserStory,
+    UserStoryV3,
     UserStoryV21,
     generate_user_story,
     stream_user_story,
@@ -162,6 +166,8 @@ class StoryInput:
     message: str
     context_log: str
     sources: list[StorySource]
+    # O que as citacoes da story v3 podem citar (F2-S2).
+    evidence: EvidenceBase
 
 
 @lru_cache
@@ -591,14 +597,17 @@ def _story_input(
             )
             for p in passages
         ],
+        evidence=EvidenceBase(
+            facts=facts_text(request.description, request.context), passages=passages
+        ),
     )
 
 
 @app.post(
     "/api/user-story",
-    # As duas: com o v2_1 no ar, um response_model so de UserStory descartaria
-    # os campos novos (suggested_splits) na serializacao.
-    response_model=UserStoryV21 | UserStory,
+    # Todas as versoes: um response_model so de UserStory descartaria os campos
+    # novos (suggested_splits, problem_and_evidence) na serializacao.
+    response_model=UserStoryV3 | UserStoryV21 | UserStory,
 )
 def create_user_story(
     request: UserStoryRequest,
@@ -615,7 +624,7 @@ def create_user_story(
     x_user_api_key: str | None = Header(default=None),  # noqa: B008
     x_user_model: str | None = Header(default=None),  # noqa: B008
     x_workspace_token: str | None = Header(default=None),  # noqa: B008
-) -> UserStory:
+) -> AnyUserStory:
     """Gera uma user story a partir da descricao de um problema.
 
     Com `X-User-Api-Key`, gera com a chave do visitante ("Traga sua IA",
@@ -654,6 +663,7 @@ def create_user_story(
             generation.provider,
             mode=generation.mode,
             context_log=story_input.context_log,
+            evidence=story_input.evidence,
         ).story
     except InvalidUserStoryError as exc:
         # Resposta do modelo fora do schema (ADR-005): erro do upstream, nao do
@@ -743,6 +753,7 @@ def _user_story_events(
             generation.provider,
             mode=generation.mode,
             context_log=story_input.context_log,
+            evidence=story_input.evidence,
         ):
             if isinstance(event, CompletedUserStory):
                 completed = event.generation
