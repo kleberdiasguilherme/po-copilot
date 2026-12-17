@@ -8,7 +8,10 @@ import {
   EMPTY_FORM,
   backlogFromOpportunityHref,
   backlogFromStoryHref,
+  canSuggest,
   createBody,
+  suggestionNote,
+  unconfirmedSuggestions,
   evidenceSummary,
   fieldNote,
   formFromItem,
@@ -35,6 +38,9 @@ const ITEM: BacklogItem = {
   impact: 2,
   confidence: null,
   effort: 2,
+  business_value: null,
+  time_criticality: null,
+  risk_reduction: null,
   risk: null,
   dependencies: [],
   estimated_cost: null,
@@ -46,6 +52,7 @@ const ITEM: BacklogItem = {
   ],
   status: "new",
   provenance: { title: "imported", reach: "imported", impact: "imported", effort: "human", evidence: "imported" },
+  suggestions: {},
   story: null,
   story_linked: false,
   opportunity: null,
@@ -129,6 +136,43 @@ test("links from the story and from the opportunity open the backlog with the id
   assert.equal(incomingFromSearch("?story=nothex"), null);
   assert.equal(incomingUrl("w", { kind: "story", id: story }), `/api/workspaces/w/backlog/from-story/${story}`);
   assert.match(incomingNote({ kind: "opportunity", id: opp }, ITEM, false), /already in the backlog/);
+});
+
+test("WSJF inputs go in the body only when chosen", () => {
+  const fields = formToFields({ ...EMPTY_FORM, title: "Audit log", business_value: "8", risk_reduction: "3" });
+  assert.ok(typeof fields !== "string");
+  assert.deepEqual(createBody(fields), { title: "Audit log", status: "new", business_value: 8, risk_reduction: 3 });
+  const edit = formToFields({ ...formFromItem(ITEM), time_criticality: "13" });
+  assert.ok(typeof edit !== "string");
+  assert.deepEqual(patchBody(ITEM, edit), { time_criticality: 13 });
+});
+
+test("an old API response without WSJF fields still parses", () => {
+  const old: Record<string, unknown> = { ...ITEM };
+  delete old.business_value;
+  delete old.suggestions;
+  const parsed = parseBacklogList({ items: [old] });
+  assert.equal(parsed?.[0].business_value, null);
+  assert.deepEqual(parsed?.[0].suggestions, {});
+});
+
+test("AI suggestions stay marked until confirmed, and never sit on your values", () => {
+  const item: BacklogItem = {
+    ...ITEM,
+    provenance: { reach: "human", impact: "ai_suggested", confidence: "ai_suggested" },
+    suggestions: {
+      reach: { value: 900, reason: "Theme has 44 rows.", applied: false, kept: "human" },
+      impact: { value: 2, reason: "Customers are blocked.", applied: true },
+    },
+  };
+  assert.deepEqual(unconfirmedSuggestions(item), ["impact", "confidence"]);
+  assert.equal(canSuggest(item), true);
+  assert.equal(suggestionNote(item, "impact"), "AI reason: Customers are blocked.");
+  assert.equal(suggestionNote(item, "reach"), "AI suggested 900 (kept your value): Theme has 44 rows.");
+  assert.equal(suggestionNote(item, "confidence"), null);
+  const owned: BacklogItem = { ...ITEM, provenance: { reach: "human", impact: "imported", confidence: "human" } };
+  assert.equal(canSuggest(owned), false);
+  assert.deepEqual(unconfirmedSuggestions(owned), []);
 });
 
 test("import errors list the rows", () => {

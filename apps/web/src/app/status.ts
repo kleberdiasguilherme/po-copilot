@@ -87,14 +87,14 @@ export const MODULES: Module[] = [
   {
     slug: "backlog",
     label: "Backlog",
-    // Building desde a F4-S1: itens com proveniencia por campo, CSV e itens a
-    // partir de story/oportunidade. O ranking e a justificativa vem na S2;
-    // live na S4.
+    // Building desde a F4-S1. A S2 trouxe o ranking (RICE/WSJF no codigo), a
+    // sugestao da IA e a justificativa conferida; sensibilidade e decisoes
+    // vem na S3 e na S4 (live na S4).
     href: "/backlog",
     status: "building",
     phase: "F4",
     summary:
-      "Keeps backlog items with RICE inputs, risk, dependencies and evidence links, each value tagged with where it came from. The ranking with a written rationale you can audit is coming next.",
+      "Ranks backlog items with RICE or WSJF computed in code, every value tagged with where it came from. The AI can suggest inputs (marked until you confirm) and explain the ranking with numbers checked against the table. Sensitivity and your recorded decisions are coming next.",
     doneWhen: [
       "The ranking explains why each item is where it is.",
       "Your override is recorded next to the suggested score.",
@@ -211,12 +211,12 @@ export const YOU_ARE_HERE = {
     progress: { current: 1, total: 2, label: "Step 1 of 2: import, generate themes, create a story" },
   },
   backlog: {
-    stage: "Backlog — collect the items to rank",
+    stage: "Backlog — collect the items and rank them",
     nextStep:
-      "Add items: type one, import a CSV, or click Add to backlog on a feedback opportunity or at the end of a story. Then fill in Reach, Impact, Confidence and Effort.",
-    why: "A ranking is only as honest as its inputs. Every value shows where it came from — you, an import, or (next) an AI suggestion you still have to confirm — and items from feedback keep the link to the rows behind them.",
+      "Add items (type, import a CSV, or Add to backlog from feedback or a story), fill in the inputs or ask the AI to suggest them, confirm the suggestions, then read the ranking and click Explain the ranking.",
+    why: "A ranking is only as honest as its inputs. Every value shows where it came from — you, an import, or an AI suggestion you still have to confirm — and the order is computed in code, so the AI can explain it but never change it.",
     doneWhen:
-      "Each item you want ranked has the four RICE inputs, and the ones from feedback or stories link back to their evidence.",
-    progress: { current: 1, total: 3, label: "Step 1 of 3: collect items (ranking and decisions come next)" },
+      "Each item you want ranked has its inputs confirmed by you, and every position has an explanation whose numbers match the table.",
+    progress: { current: 2, total: 3, label: "Step 2 of 3: rank and explain (your decisions come next)" },
   },
 } satisfies Record<string, YouAreHere>;

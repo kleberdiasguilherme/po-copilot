@@ -1,0 +1,9 @@
+id,title,description,reach,impact,confidence,effort,risk,depends_on
+B-1,Faster dashboard,Cut dashboard load time below 2 s for teams with large projects,800,2,80,2,low,
+B-2,Clear billing invoices,Itemised invoices that explain proration and plan changes,450,1,70,1,,
+B-3,Stable mobile app,Fix the Android crashes right after login,600,2,60,3,medium,
+B-4,Exports that finish,Large CSV and PDF exports stop timing out,300,1,90,0.5,,
+B-5,Company sign-in (SSO),Sign in with Okta or Azure AD,150,3,50,4,high,B-8
+B-6,Guided onboarding checklist,A first-week checklist for new workspaces,200,0.5,50,1,low,B-7
+B-7,Calendar and Slack integrations,Reliable sync with Google Calendar and Slack,120,1,40,2,medium,
+B-8,Account audit log,Admins see who changed what and when,80,1,80,1,,

@@ -94,6 +94,7 @@ test("Backlog has its own page and is building since F4 Session 1", () => {
   assert.equal(backlog?.href, "/backlog");
   assert.equal(backlog?.status, "building");
   assert.equal(findPlannedModule("backlog"), undefined);
+  assert.match(backlog?.summary ?? "", /computed in code/);
   assert.match(backlog?.summary ?? "", /coming next/);
 });
 

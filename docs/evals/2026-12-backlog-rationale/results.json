@@ -1,0 +1,261 @@
+{
+  "model": "claude-haiku-5-5",
+  "prompts": [
+    "backlog_rationale_v1",
+    "backlog_suggest_v1"
+  ],
+  "rationale": {
+    "ranking": [
+      {
+        "position": 1,
+        "item": "B-1",
+        "title": "Faster dashboard",
+        "score": 640.0,
+        "explanation": "RICE = Reach 800 × Impact 2 × Confidence 80% ÷ Effort 2 = 640."
+      },
+      {
+        "position": 2,
+        "item": "B-4",
+        "title": "Exports that finish",
+        "score": 540.0,
+        "explanation": "RICE = Reach 300 × Impact 1 × Confidence 90% ÷ Effort 0.5 = 540."
+      },
+      {
+        "position": 3,
+        "item": "B-2",
+        "title": "Clear billing invoices",
+        "score": 315.0,
+        "explanation": "RICE = Reach 450 × Impact 1 × Confidence 70% ÷ Effort 1 = 315."
+      },
+      {
+        "position": 4,
+        "item": "B-3",
+        "title": "Stable mobile app",
+        "score": 192.0,
+        "explanation": "RICE = Reach 600 × Impact 2 × Confidence 60% ÷ Effort 3 = 240; × 0.8 for its risk = 192."
+      },
+      {
+        "position": 5,
+        "item": "B-8",
+        "title": "Account audit log",
+        "score": 64.0,
+        "explanation": "RICE = Reach 80 × Impact 1 × Confidence 80% ÷ Effort 1 = 64."
+      },
+      {
+        "position": 6,
+        "item": "B-5",
+        "title": "Company sign-in (SSO)",
+        "score": 33.75,
+        "explanation": "RICE = Reach 150 × Impact 3 × Confidence 50% ÷ Effort 4 = 56.25; × 0.6 for its risk = 33.75. Placed after “Account audit log”, which it depends on."
+      },
+      {
+        "position": 7,
+        "item": "B-7",
+        "title": "Calendar and Slack integrations",
+        "score": 19.200000000000003,
+        "explanation": "RICE = Reach 120 × Impact 1 × Confidence 40% ÷ Effort 2 = 24; × 0.8 for its risk = 19.2."
+      },
+      {
+        "position": 8,
+        "item": "B-6",
+        "title": "Guided onboarding checklist",
+        "score": 50.0,
+        "explanation": "RICE = Reach 200 × Impact 0.5 × Confidence 50% ÷ Effort 1 = 50. Placed after “Calendar and Slack integrations”, which it depends on."
+      }
+    ],
+    "items": [
+      {
+        "item": "B-1",
+        "position": 1,
+        "verified": true,
+        "attempts": 1,
+        "text": "#1 Faster dashboard scores highest with Reach 800, Impact 2, Confidence 80% and Effort 2, giving a score of 640. Its large reach and strong evidence from the 'Slow dashboard loading' theme with 55 rows make it the clear first priority. No risk factor applies, so the final score stays at 640.",
+        "problems": []
+      },
+      {
+        "item": "B-4",
+        "position": 2,
+        "verified": true,
+        "attempts": 1,
+        "text": "#2 Exports that finish follows with Reach 300, Impact 1, Confidence 90% and Effort 0.5, giving a score of 540. The very small Effort 0.5 pushes its score close to the top despite a moderate reach. No evidence is linked to this item, so its position rests on the table numbers alone.",
+        "problems": []
+      },
+      {
+        "item": "B-2",
+        "position": 3,
+        "verified": true,
+        "attempts": 1,
+        "text": "#3 Clear billing invoices has Reach 450, Impact 1, Confidence 70% and Effort 1, giving a score of 315. Its reach is solid and backed by strong evidence from the 'Confusing invoices' theme with 46 rows. Its lower Confidence 70% keeps it below the two items ahead of it.",
+        "problems": []
+      },
+      {
+        "item": "B-3",
+        "position": 4,
+        "verified": true,
+        "attempts": 1,
+        "text": "#4 Stable mobile app has Reach 600, Impact 2, Confidence 60% and Effort 3, giving a score before risk of 240. A high-risk-free but medium risk factor of 0.8 reduces the final score to 192. Its larger Effort 3 and no linked evidence place it below the billing item.",
+        "problems": []
+      },
+      {
+        "item": "B-8",
+        "position": 5,
+        "verified": true,
+        "attempts": 1,
+        "text": "#5 Account audit log has Reach 80, Impact 1, Confidence 80% and Effort 1, giving a score of 64. Its small reach is the main limit on its position, and no evidence is linked. It sits here without a risk factor, so the final score equals 64.",
+        "problems": []
+      },
+      {
+        "item": "B-5",
+        "position": 6,
+        "verified": true,
+        "attempts": 1,
+        "text": "#6 Company sign-in (SSO) has Reach 150, Impact 3, Confidence 50% and Effort 4, giving a score before risk of 56.25. A high risk factor of 0.6 lowers the final score to 33.75. It depends on R5, and the strong evidence from the 'SSO and login problems' theme with 25 rows does not offset its high effort and risk.",
+        "problems": []
+      },
+      {
+        "item": "B-7",
+        "position": 7,
+        "verified": true,
+        "attempts": 1,
+        "text": "#7 Calendar and Slack integrations has Reach 120, Impact 1, Confidence 40% and Effort 2, giving a score before risk of 24. A medium risk factor of 0.8 brings the final score to 19.2. Its low Confidence 40% and medium evidence from the 'Integration sync failures' theme with 15 rows keep it near the bottom.",
+        "problems": []
+      },
+      {
+        "item": "B-6",
+        "position": 8,
+        "verified": true,
+        "attempts": 1,
+        "text": "#8 Guided onboarding checklist has Reach 200, Impact 0.5, Confidence 50% and Effort 1, giving a score of 50. It depends on R7, so it is placed after that item even though its score is higher than R7's final score of 19.2. No evidence is linked to this item.",
+        "problems": []
+      }
+    ],
+    "first_attempt_verified": 8,
+    "verified": 8,
+    "retried": false,
+    "calls": [
+      {
+        "model": "claude-haiku-5-5",
+        "input_tokens": 2145,
+        "output_tokens": 954,
+        "stop_reason": "end_turn",
+        "latency_ms": 5265,
+        "cost_usd": 0.000691,
+        "text": "{\"rationales\":[{\"item\":\"R1\",\"text\":\"#1 Faster dashboard scores highest with Reach 800, Impact 2, Confidence 80% and Effort 2, giving a score of 640. Its large reach and strong evidence from the 'Slow dashboard loading' theme with 55 rows make it the clear first priority. No risk factor applies, so the final score stays at 640.\"},{\"item\":\"R2\",\"text\":\"#2 Exports that finish follows with Reach 300, Impact 1, Confidence 90% and Effort 0.5, giving a score of 540. The very small Effort 0.5 pushes its score close to the top despite a moderate reach. No evidence is linked to this item, so its position rests on the table numbers alone.\"},{\"item\":\"R3\",\"text\":\"#3 Clear billing invoices has Reach 450, Impact 1, Confidence 70% and Effort 1, giving a score of 315. Its reach is solid and backed by strong evidence from the 'Confusing invoices' theme with 46 rows. Its lower Confidence 70% keeps it below the two items ahead of it.\"},{\"item\":\"R4\",\"text\":\"#4 Stable mobile app has Reach 600, Impact 2, Confidence 60% and Effort 3, giving a score before risk of 240. A high-risk-free but medium risk factor of 0.8 reduces the final score to 192. Its larger Effort 3 and no linked evidence place it below the billing item.\"},{\"item\":\"R5\",\"text\":\"#5 Account audit log has Reach 80, Impact 1, Confidence 80% and Effort 1, giving a score of 64. Its small reach is the main limit on its position, and no evidence is linked. It sits here without a risk factor, so the final score equals 64.\"},{\"item\":\"R6\",\"text\":\"#6 Company sign-in (SSO) has Reach 150, Impact 3, Confidence 50% and Effort 4, giving a score before risk of 56.25. A high risk factor of 0.6 lowers the final score to 33.75. It depends on R5, and the strong evidence from the 'SSO and login problems' theme with 25 rows does not offset its high effort and risk.\"},{\"item\":\"R7\",\"text\":\"#7 Calendar and Slack integrations has Reach 120, Impact 1, Confidence 40% and Effort 2, giving a score before risk of 24. A medium risk factor of 0.8 brings the final score to 19.2. Its low Confidence 40% and medium evidence from the 'Integration sync failures' theme with 15 rows keep it near the bottom.\"},{\"item\":\"R8\",\"text\":\"#8 Guided onboarding checklist has Reach 200, Impact 0.5, Confidence 50% and Effort 1, giving a score of 50. It depends on R7, so it is placed after that item even though its score is higher than R7's final score of 19.2. No evidence is linked to this item.\"}]}"
+      }
+    ]
+  },
+  "suggestions": [
+    {
+      "id": "S1",
+      "expect": "strong theme",
+      "valid": true,
+      "suggestion": {
+        "reach_reason": "The theme has 55 feedback rows, which is a floor for customers who raised slow dashboard loading; the item targets teams with large projects, so I estimate roughly 300 affected per quarter, a judgment extrapolated from the 55 rows rather than an exact count.",
+        "reach": 300,
+        "impact_reason": "Customers report waits of 20 to 30 seconds or nearly a minute, and one says the app is too slow to use in meetings, which is a real productivity hit but not blocking or revenue-losing, so high is justified over massive.",
+        "impact": "high",
+        "confidence_reason": "The theme is strong with 55 rows from several sources (NPS, reviews, tickets) in both English and Portuguese, but the reach figure is extrapolated and no usage data on how many teams have large projects is linked.",
+        "confidence": 70
+      },
+      "plan": {
+        "reach": {
+          "value": 300.0,
+          "reason": "The theme has 55 feedback rows, which is a floor for customers who raised slow dashboard loading; the item targets teams with large projects, so I estimate roughly 300 affected per quarter, a judgment extrapolated from the 55 rows rather than an exact count.",
+          "applied": true
+        },
+        "impact": {
+          "value": 2.0,
+          "reason": "Customers report waits of 20 to 30 seconds or nearly a minute, and one says the app is too slow to use in meetings, which is a real productivity hit but not blocking or revenue-losing, so high is justified over massive.",
+          "applied": true
+        },
+        "confidence": {
+          "value": 70.0,
+          "reason": "The theme is strong with 55 rows from several sources (NPS, reviews, tickets) in both English and Portuguese, but the reach figure is extrapolated and no usage data on how many teams have large projects is linked.",
+          "applied": true
+        }
+      },
+      "input_tokens": 1898,
+      "output_tokens": 279,
+      "cost_usd": 0.000329,
+      "latency_ms": 3274
+    },
+    {
+      "id": "S2",
+      "expect": "weak theme (one source)",
+      "valid": true,
+      "suggestion": {
+        "reach_reason": "The theme has 10 feedback rows, which is a floor for customers who raised dark mode and contrast, not the total affected; I estimate about 300 users per quarter who would hit the white screen or small text regularly.",
+        "reach": 300,
+        "impact_reason": "The evidence describes discomfort and readability problems rather than customers blocked or leaving, so the impact is medium.",
+        "impact": "medium",
+        "confidence_reason": "The evidence is weak: 10 rows across a few reviews, and the accessibility asks (screen reader, font size, contrast) are only a handful of rows, so the numbers are a guess.",
+        "confidence": 35
+      },
+      "plan": {
+        "reach": {
+          "value": 300.0,
+          "reason": "The theme has 10 feedback rows, which is a floor for customers who raised dark mode and contrast, not the total affected; I estimate about 300 users per quarter who would hit the white screen or small text regularly.",
+          "applied": true
+        },
+        "impact": {
+          "value": 1.0,
+          "reason": "The evidence describes discomfort and readability problems rather than customers blocked or leaving, so the impact is medium.",
+          "applied": true
+        },
+        "confidence": {
+          "value": 35.0,
+          "reason": "The evidence is weak: 10 rows across a few reviews, and the accessibility asks (screen reader, font size, contrast) are only a handful of rows, so the numbers are a guess.",
+          "applied": true
+        }
+      },
+      "input_tokens": 1840,
+      "output_tokens": 216,
+      "cost_usd": 0.000292,
+      "latency_ms": 1747
+    },
+    {
+      "id": "S3",
+      "expect": "no evidence",
+      "valid": true,
+      "suggestion": {
+        "reach_reason": "No evidence is linked to this item, so the reach is a cautious guess based only on the title: two-way Outlook calendar sync is probably wanted by a subset of users who use Outlook and manage tasks with due dates.",
+        "reach": 200,
+        "impact_reason": "Syncing due dates into a calendar that users already check daily could save them manual re-entry, but it is a convenience rather than something that blocks their work, so medium is a reasonable estimate.",
+        "impact": "medium",
+        "confidence_reason": "Confidence is low because there is no feedback, story or other evidence linked to this item; the reach and impact figures rest on the title and description alone.",
+        "confidence": 15
+      },
+      "plan": {
+        "reach": {
+          "value": 200.0,
+          "reason": "No evidence is linked to this item, so the reach is a cautious guess based only on the title: two-way Outlook calendar sync is probably wanted by a subset of users who use Outlook and manage tasks with due dates.",
+          "applied": true
+        },
+        "impact": {
+          "value": 1.0,
+          "reason": "Syncing due dates into a calendar that users already check daily could save them manual re-entry, but it is a convenience rather than something that blocks their work, so medium is a reasonable estimate.",
+          "applied": true
+        },
+        "confidence": {
+          "value": 15.0,
+          "reason": "Confidence is low because there is no feedback, story or other evidence linked to this item; the reach and impact figures rest on the title and description alone.",
+          "applied": true
+        }
+      },
+      "input_tokens": 1467,
+      "output_tokens": 225,
+      "cost_usd": 0.000259,
+      "latency_ms": 1892
+    }
+  ],
+  "checks": {
+    "rationale_verified_at_least_7_of_8": true,
+    "suggest_3_of_3_valid": true,
+    "confidence_strong_gt_weak": true,
+    "confidence_no_evidence_le_50": true,
+    "reach_at_least_theme_rows": true
+  },
+  "rationale_passes": true,
+  "suggest_passes": true,
+  "total_cost_usd": 0.001572
+}
