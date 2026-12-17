@@ -20,6 +20,7 @@ import {
   type DocumentItem,
   type WorkspaceCredentials,
 } from "../context/workspace";
+import { backlogFromStoryHref } from "../backlog/backlog";
 import { YOU_ARE_HERE } from "../status";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
@@ -945,6 +946,7 @@ export function Generator({ children }: { children?: ReactNode }) {
               }
               onSaveEdit={saveSectionEdit}
               storeText={storeText(storeState, workspace !== null)}
+              hasWorkspace={workspace !== null}
               refine={{
                 state: refineState,
                 disabled: busy,
@@ -1478,6 +1480,7 @@ function ResultView({
   onSaveEdit,
   storeText,
   refine,
+  hasWorkspace,
 }: {
   result: SavedGeneration;
   outOfDate: boolean;
@@ -1487,6 +1490,7 @@ function ResultView({
   onSaveEdit: (section: EditableSection, story: UserStory) => void;
   storeText: string;
   refine: RefineControls;
+  hasWorkspace: boolean;
 }) {
   const edited = editedSections(result);
   return (
@@ -1544,6 +1548,7 @@ function ResultView({
         result={result}
         onUseSplit={onUseSplit}
         onAnswerQuestions={onAnswerQuestions}
+        hasWorkspace={hasWorkspace}
       />
     </div>
   );
@@ -1851,10 +1856,12 @@ function NextSteps({
   result,
   onUseSplit,
   onAnswerQuestions,
+  hasWorkspace,
 }: {
   result: SavedGeneration;
   onUseSplit: (text: string) => void;
   onAnswerQuestions: () => void;
+  hasWorkspace: boolean;
 }) {
   const { story } = result;
   const tooBig = isTooBig(story);
@@ -1953,6 +1960,19 @@ function NextSteps({
           </p>
           <ExportActions story={story} sources={result.sources} />
         </li>
+
+        {hasWorkspace && GENERATION_ID.test(result.generationId) && (
+          <li className={step}>
+            <p className={title}>Add to the backlog</p>
+            <p className={hint}>
+              Creates a backlog item from this story, linked to it and to the
+              feedback rows it cites, so it can be ranked.
+            </p>
+            <Link href={backlogFromStoryHref(result.generationId)} className={`${action} mt-3 inline-block`}>
+              Add to backlog
+            </Link>
+          </li>
+        )}
 
         {canVote && (
           <li className={step}>

@@ -45,7 +45,7 @@ test("every status has a label and every module a done criterion", () => {
 
 test("every module without its own page resolves to a planned page (no 404)", () => {
   const planned = plannedModules();
-  assert.equal(planned.length, 5);
+  assert.equal(planned.length, 4);
   for (const item of planned) {
     assert.notEqual(item.status, "live", `${item.slug} is live but has no page`);
     assert.equal(findPlannedModule(item.href.slice(1)), item);
@@ -87,6 +87,14 @@ test("Feedback has its own page and is live since F3 Session 4", () => {
   assert.equal(findPlannedModule("feedback"), undefined);
   assert.doesNotMatch(feedback?.summary ?? "", /^Will |\bnext\b/);
   assert.match(feedback?.summary ?? "", /turns an opportunity into a user story/);
+});
+
+test("Backlog has its own page and is building since F4 Session 1", () => {
+  const backlog = MODULES.find((item) => item.slug === "backlog");
+  assert.equal(backlog?.href, "/backlog");
+  assert.equal(backlog?.status, "building");
+  assert.equal(findPlannedModule("backlog"), undefined);
+  assert.match(backlog?.summary ?? "", /coming next/);
 });
 
 test("the hero announces RAG only if RAG is live", () => {

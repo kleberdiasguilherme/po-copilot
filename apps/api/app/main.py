@@ -33,6 +33,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app import (
+    backlog,
+    backlog_store,
     feedback_import,
     feedback_items,
     feedback_story,
@@ -2679,6 +2681,405 @@ def theme_rows_endpoint(
     if rows is None:
         raise _not_found()
     return ThemeRowsResponse(theme_id=theme_id, rows=[_row_out(r) for r in rows])
+
+
+# --- Backlog: itens (F4-S1, US-065) -----------------------------------------
+
+# Nada aqui chama modelo: o ranking, a sugestao e a justificativa sao da F4-S2.
+# O limite so impede um script de martelar o banco (gravar nao gasta API).
+backlog_write_rate_limit = RateLimiter(limit=300, window_seconds=3600)
+
+
+def get_backlog_write_rate_limit() -> RateLimiter:
+    """O limite de gravacoes do backlog como dependencia, para os testes trocarem."""
+    return backlog_write_rate_limit
+
+
+BACKLOG_ITEM_NOT_FOUND_DETAIL = "Backlog item not found."
+BACKLOG_FULL_DETAIL = (
+    f"This workspace can hold up to {backlog.MAX_ITEMS_PER_WORKSPACE} backlog items."
+    " Delete some first, or import a smaller file."
+)
+BACKLOG_RATE_LIMIT_DETAIL = "Too many backlog changes from this address. Try again later."
+BACKLOG_STORY_NOT_FOUND_DETAIL = (
+    "That story is not saved in this workspace. Stories are saved to the workspace when you"
+    " generate them with a workspace open; generate it again, then add it to the backlog."
+)
+BACKLOG_OPPORTUNITY_NOT_FOUND_DETAIL = (
+    "That opportunity no longer exists: the themes were generated again. Pick an opportunity"
+    " from the current themes."
+)
+MAX_BACKLOG_REQUEST_BYTES = 3 * backlog.MAX_IMPORT_BYTES + 16 * 1024
+
+
+class BacklogScales(BaseModel):
+    """As escalas que a tela mostra e que a API confere."""
+
+    impact_steps: list[float] = list(backlog.IMPACT_STEPS)
+    impact_words: dict[str, float] = dict(backlog.IMPACT_WORDS)
+    confidence: str = "percent, 0 to 100"
+    effort: str = "person-months, greater than 0"
+    reach: str = "people or events per period (e.g. per quarter)"
+    risks: list[str] = list(backlog.RISKS)
+    statuses: list[str] = list(backlog.STATUSES)
+    max_items: int = backlog.MAX_ITEMS_PER_WORKSPACE
+    max_import_rows: int = backlog.MAX_ROWS_PER_IMPORT
+    max_import_bytes: int = backlog.MAX_IMPORT_BYTES
+
+
+class BacklogItemOut(BaseModel):
+    item_id: uuid.UUID
+    external_id: str | None
+    title: str
+    description: str
+    reach: float | None
+    impact: float | None
+    confidence: float | None
+    effort: float | None
+    risk: str | None
+    dependencies: list[uuid.UUID]
+    estimated_cost: float | None
+    evidence: list[dict[str, Any]]
+    status: str
+    # {"reach": "human" | "ai_suggested" | "imported", ...}; campo vazio fica de fora.
+    provenance: dict[str, str]
+    story: dict[str, Any] | None
+    story_linked: bool
+    opportunity: dict[str, Any] | None
+    opportunity_linked: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class BacklogListResponse(BaseModel):
+    items: list[BacklogItemOut]
+    scales: BacklogScales = Field(default_factory=BacklogScales)
+
+
+class BacklogItemResponse(BaseModel):
+    item: BacklogItemOut
+    # False quando a story ou a oportunidade ja tinha virado item: devolve o
+    # que existe, sem duplicar.
+    created: bool = True
+
+
+class BacklogImportResponse(BaseModel):
+    imported: int
+    ignored_columns: list[str]
+    skipped_empty: int
+    items: list[BacklogItemOut]
+
+
+def _backlog_out(item: backlog_store.StoredItem) -> BacklogItemOut:
+    return BacklogItemOut(
+        item_id=item.id,
+        external_id=item.external_id,
+        title=item.title,
+        description=item.description,
+        reach=item.reach,
+        impact=item.impact,
+        confidence=item.confidence,
+        effort=item.effort,
+        risk=item.risk,
+        dependencies=item.dependencies,
+        estimated_cost=item.estimated_cost,
+        evidence=item.evidence,
+        status=item.status,
+        provenance=item.provenance,
+        story=item.story,
+        story_linked=item.story_linked,
+        opportunity=item.opportunity,
+        opportunity_linked=item.opportunity_linked,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+    )
+
+
+def _backlog_errors(exc: Exception) -> HTTPException:
+    if isinstance(exc, backlog_store.BacklogFullError):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=BACKLOG_FULL_DETAIL)
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
+
+
+def _authenticated(conn: psycopg.Connection, workspace_id: uuid.UUID, token: str | None) -> None:
+    workspaces.purge_expired(conn)
+    if not token or workspaces.authenticate(conn, workspace_id, token) is None:
+        raise _not_found()
+
+
+@app.get("/api/workspaces/{workspace_id}/backlog", response_model=BacklogListResponse)
+def list_backlog_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogListResponse:
+    """Os itens do backlog, na ordem em que entraram, com as escalas."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        items = backlog_store.list_items(conn, workspace_id)
+    return BacklogListResponse(items=[_backlog_out(i) for i in items])
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog",
+    status_code=status.HTTP_201_CREATED,
+    response_model=BacklogItemResponse,
+)
+def create_backlog_item_endpoint(
+    workspace_id: uuid.UUID,
+    body: backlog.ItemCreate,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogItemResponse:
+    """Um item digitado na tela: os campos preenchidos ficam `human`."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            item = backlog_store.create_item(conn, workspace_id, body, source="human")
+        except (backlog_store.BacklogFullError, backlog_store.DependencyError) as exc:
+            raise _backlog_errors(exc) from exc
+    logger.info("backlog item created workspace=%s item=%s from=screen", workspace_id, item.id)
+    return BacklogItemResponse(item=_backlog_out(item))
+
+
+@app.patch("/api/workspaces/{workspace_id}/backlog/{item_id}", response_model=BacklogItemResponse)
+def update_backlog_item_endpoint(
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    body: backlog.ItemPatch,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogItemResponse:
+    """Muda so os campos enviados; null apaga um valor opcional. O campo que
+    mudou de valor passa a `human`."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            item = backlog_store.update_item(conn, workspace_id, item_id, body)
+        except backlog_store.DependencyError as exc:
+            raise _backlog_errors(exc) from exc
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+        )
+    logger.info(
+        "backlog item updated workspace=%s item=%s fields=%s",
+        workspace_id,
+        item_id,
+        ",".join(sorted(body.model_fields_set)) or "-",
+    )
+    return BacklogItemResponse(item=_backlog_out(item), created=False)
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/backlog/{item_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_backlog_item_endpoint(
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Apaga o item e o tira das dependencias dos outros itens."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        deleted = backlog_store.delete_item(conn, workspace_id, item_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+        )
+    logger.info("backlog item deleted workspace=%s item=%s", workspace_id, item_id)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/from-story/{generation_id}",
+    response_model=BacklogItemResponse,
+)
+def backlog_from_story_endpoint(
+    workspace_id: uuid.UUID,
+    response: Response,
+    generation_id: str = Path(pattern=GENERATION_ID_PATTERN),  # noqa: B008
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogItemResponse:
+    """Um item a partir de uma story guardada no workspace, ligado a ela, a
+    oportunidade de origem e as linhas de feedback que ela citou. A mesma
+    story duas vezes devolve o item que ja existe (200, created=false)."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        found = backlog_store.story_for_backlog(conn, workspace_id, generation_id)
+        if found is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_STORY_NOT_FOUND_DETAIL
+            )
+        existing = backlog_store.find_linked(conn, workspace_id, story_generation_id=generation_id)
+        if existing is not None:
+            return BacklogItemResponse(item=_backlog_out(existing), created=False)
+        story, sources, opportunity, opportunity_linked = found
+        linked = backlog.from_story(generation_id, story, sources, opportunity, opportunity_linked)
+        try:
+            item = backlog_store.create_item(
+                conn, workspace_id, linked.fields, source="imported", linked=linked
+            )
+        except backlog_store.BacklogFullError as exc:
+            raise _backlog_errors(exc) from exc
+    response.status_code = status.HTTP_201_CREATED
+    logger.info(
+        "backlog item created workspace=%s item=%s from=story evidence=%d",
+        workspace_id,
+        item.id,
+        len(item.evidence),
+    )
+    return BacklogItemResponse(item=_backlog_out(item))
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/from-opportunity/{opportunity_id}",
+    response_model=BacklogItemResponse,
+)
+def backlog_from_opportunity_endpoint(
+    workspace_id: uuid.UUID,
+    opportunity_id: uuid.UUID,
+    response: Response,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogItemResponse:
+    """Um item a partir de uma oportunidade de feedback, ligado a ela e as
+    linhas de amostra do tema. A mesma oportunidade duas vezes devolve o item
+    que ja existe (200, created=false)."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        source = feedback_theme_store.opportunity_source(conn, workspace_id, opportunity_id)
+        if source is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=BACKLOG_OPPORTUNITY_NOT_FOUND_DETAIL,
+            )
+        existing = backlog_store.find_linked(conn, workspace_id, opportunity_id=opportunity_id)
+        if existing is not None:
+            return BacklogItemResponse(item=_backlog_out(existing), created=False)
+        linked = backlog.from_opportunity(
+            source.opportunity_id,
+            source.title,
+            source.hypothesis,
+            source.theme_id,
+            source.theme_name,
+            source.row_count,
+            source.strength,
+            [(r.item_id, feedback_story.row_title(r)) for r in source.rows],
+        )
+        try:
+            item = backlog_store.create_item(
+                conn, workspace_id, linked.fields, source="imported", linked=linked
+            )
+        except backlog_store.BacklogFullError as exc:
+            raise _backlog_errors(exc) from exc
+    response.status_code = status.HTTP_201_CREATED
+    logger.info(
+        "backlog item created workspace=%s item=%s from=opportunity evidence=%d",
+        workspace_id,
+        item.id,
+        len(item.evidence),
+    )
+    return BacklogItemResponse(item=_backlog_out(item))
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/import",
+    status_code=status.HTTP_201_CREATED,
+    response_model=BacklogImportResponse,
+)
+async def import_backlog_endpoint(
+    workspace_id: uuid.UUID,
+    request: Request,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> BacklogImportResponse:
+    """Importa um CSV com o modelo de colunas de docs/backlog-import.md. Tudo
+    ou nada: uma linha invalida recusa o arquivo (422), com o numero da linha
+    em `detail.errors`. Os campos importados ficam `imported`."""
+    if not x_workspace_token:
+        raise _not_found()
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BACKLOG_REQUEST_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Backlog imports are limited to {backlog.MAX_IMPORT_BYTES // 1024} KB.",
+        )
+    body = await request.body()
+    if len(body) > MAX_BACKLOG_REQUEST_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Backlog imports are limited to {backlog.MAX_IMPORT_BYTES // 1024} KB.",
+        )
+    try:
+        parsed_request = backlog.ImportRequest.model_validate_json(body)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail='Send JSON {"content": "<the CSV text>"}.',
+        ) from exc
+    try:
+        parsed = backlog.parse_csv(parsed_request.content)
+    except backlog.BacklogImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"message": str(exc), "errors": exc.errors},
+        ) from exc
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    return await run_in_threadpool(
+        _store_backlog_import, db, workspace_id, x_workspace_token, parsed
+    )
+
+
+def _store_backlog_import(
+    db: Database, workspace_id: uuid.UUID, token: str, parsed: backlog.ParsedBacklogImport
+) -> BacklogImportResponse:
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, token)
+        try:
+            items = backlog_store.import_rows(conn, workspace_id, parsed.rows)
+        except backlog_store.BacklogFullError as exc:
+            raise _backlog_errors(exc) from exc
+    logger.info(
+        "backlog imported workspace=%s rows=%d ignored_columns=%d skipped_empty=%d",
+        workspace_id,
+        len(items),
+        len(parsed.ignored_columns),
+        parsed.skipped_empty,
+    )
+    return BacklogImportResponse(
+        imported=len(items),
+        ignored_columns=parsed.ignored_columns,
+        skipped_empty=parsed.skipped_empty,
+        items=[_backlog_out(i) for i in items],
+    )
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
