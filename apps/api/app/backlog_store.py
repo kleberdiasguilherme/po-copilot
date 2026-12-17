@@ -1,0 +1,331 @@
+"""Itens de backlog no banco: tabela `backlog_items` (F4-S1, US-065).
+
+Chame tudo depois de workspaces.authenticate. Criar e importar travam a linha
+do workspace, como as stories: duas gravacoes ao mesmo tempo nao passam juntas
+do teto de itens.
+
+O texto e do visitante: nunca vai para o log (quem chama loga ids e contagens).
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from app.backlog import (
+    MAX_ITEMS_PER_WORKSPACE,
+    ImportedRow,
+    ItemCreate,
+    ItemPatch,
+    LinkedItem,
+    Provenance,
+    find_cycle,
+    has_value,
+    provenance_for,
+    values_of,
+)
+
+
+class BacklogFullError(Exception):
+    """O workspace ja tem (ou passaria de) MAX_ITEMS_PER_WORKSPACE itens."""
+
+
+class DependencyError(Exception):
+    """Dependencia para um item que nao existe neste workspace, para o proprio
+    item, ou que fecha um ciclo. A mensagem vai para a tela."""
+
+
+@dataclass(frozen=True)
+class StoredItem:
+    id: uuid.UUID
+    external_id: str | None
+    title: str
+    description: str
+    reach: float | None
+    impact: float | None
+    confidence: float | None
+    effort: float | None
+    risk: str | None
+    dependencies: list[uuid.UUID]
+    estimated_cost: float | None
+    evidence: list[dict[str, Any]]
+    status: str
+    provenance: dict[str, str]
+    story: dict[str, Any] | None
+    story_linked: bool
+    opportunity: dict[str, Any] | None
+    opportunity_linked: bool
+    created_at: datetime
+    updated_at: datetime
+
+    def value(self, name: str) -> Any:
+        return getattr(self, name)
+
+
+_COLUMNS = (
+    "id, external_id, title, description, reach, impact, confidence, effort, risk,"
+    " dependencies, estimated_cost, evidence, status, provenance, story,"
+    " story_generation_id, opportunity, opportunity_id, created_at, updated_at"
+)
+
+
+def _item(r: tuple[Any, ...]) -> StoredItem:
+    return StoredItem(
+        id=r[0],
+        external_id=r[1],
+        title=r[2],
+        description=r[3],
+        reach=r[4],
+        impact=r[5],
+        confidence=r[6],
+        effort=r[7],
+        risk=r[8],
+        dependencies=list(r[9] or []),
+        estimated_cost=r[10],
+        evidence=list(r[11] or []),
+        status=r[12],
+        provenance=dict(r[13] or {}),
+        story=r[14],
+        story_linked=r[15] is not None,
+        opportunity=r[16],
+        opportunity_linked=r[17] is not None,
+        created_at=r[18],
+        updated_at=r[19],
+    )
+
+
+def _lock_workspace(conn: psycopg.Connection, workspace_id: uuid.UUID) -> int:
+    conn.execute("SELECT 1 FROM workspaces WHERE id = %s FOR UPDATE", (workspace_id,))
+    row = conn.execute(
+        "SELECT count(*) FROM backlog_items WHERE workspace_id = %s", (workspace_id,)
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def _edges(conn: psycopg.Connection, workspace_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+    rows = conn.execute(
+        "SELECT id, dependencies FROM backlog_items WHERE workspace_id = %s", (workspace_id,)
+    ).fetchall()
+    return {r[0]: list(r[1] or []) for r in rows}
+
+
+def _check_dependencies(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    dependencies: list[uuid.UUID],
+) -> None:
+    if item_id in dependencies:
+        raise DependencyError("An item cannot depend on itself.")
+    edges = _edges(conn, workspace_id)
+    missing = [d for d in dependencies if d not in edges]
+    if missing:
+        raise DependencyError("A dependency is not an item of this backlog.")
+    edges[item_id] = list(dependencies)
+    if find_cycle(edges):
+        raise DependencyError(
+            "These dependencies would make a cycle (A depends on B depends on A)."
+        )
+
+
+def _insert(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    fields: ItemCreate,
+    source: Provenance,
+    *,
+    external_id: str | None = None,
+    dependencies: list[uuid.UUID] | None = None,
+    linked: LinkedItem | None = None,
+) -> StoredItem:
+    values = values_of(fields)
+    values["title"] = fields.title
+    if dependencies is not None:
+        values["dependencies"] = dependencies
+    provenance = provenance_for(values, source)
+    row = conn.execute(
+        "INSERT INTO backlog_items (id, workspace_id, external_id, title, description, reach,"
+        " impact, confidence, effort, risk, dependencies, estimated_cost, evidence, status,"
+        " provenance, story_generation_id, story, opportunity_id, opportunity)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        f" RETURNING {_COLUMNS}",
+        (
+            item_id,
+            workspace_id,
+            external_id,
+            values["title"],
+            values.get("description") or "",
+            values.get("reach"),
+            values.get("impact"),
+            values.get("confidence"),
+            values.get("effort"),
+            values.get("risk"),
+            values.get("dependencies") or [],
+            values.get("estimated_cost"),
+            Jsonb(values.get("evidence") or []),
+            values.get("status") or "new",
+            Jsonb(provenance),
+            linked.story_generation_id if linked else None,
+            Jsonb(linked.story) if linked and linked.story is not None else None,
+            linked.opportunity_id if linked else None,
+            Jsonb(linked.opportunity) if linked and linked.opportunity is not None else None,
+        ),
+    ).fetchone()
+    assert row is not None
+    return _item(row)
+
+
+def create_item(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    fields: ItemCreate,
+    *,
+    source: Provenance = "human",
+    linked: LinkedItem | None = None,
+) -> StoredItem:
+    """Um item novo. Os campos preenchidos ganham a proveniencia `source`."""
+    if _lock_workspace(conn, workspace_id) >= MAX_ITEMS_PER_WORKSPACE:
+        raise BacklogFullError
+    item_id = uuid.uuid4()
+    if fields.dependencies:
+        _check_dependencies(conn, workspace_id, item_id, fields.dependencies)
+    return _insert(conn, workspace_id, item_id, fields, source, linked=linked)
+
+
+def import_rows(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, rows: list[ImportedRow]
+) -> list[StoredItem]:
+    """Grava as linhas de um CSV ja conferido (app/backlog.parse_csv), todas
+    `imported`. As dependencias do arquivo (por `id`) viram os ids novos."""
+    if _lock_workspace(conn, workspace_id) + len(rows) > MAX_ITEMS_PER_WORKSPACE:
+        raise BacklogFullError
+    ids = [uuid.uuid4() for _ in rows]
+    by_external = {r.external_id: i for r, i in zip(rows, ids, strict=True) if r.external_id}
+    return [
+        _insert(
+            conn,
+            workspace_id,
+            item_id,
+            row.fields,
+            "imported",
+            external_id=row.external_id,
+            dependencies=[by_external[d] for d in row.depends_on],
+        )
+        for row, item_id in zip(rows, ids, strict=True)
+    ]
+
+
+def list_items(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[StoredItem]:
+    """Os itens do workspace, na ordem em que entraram."""
+    rows = conn.execute(
+        f"SELECT {_COLUMNS} FROM backlog_items WHERE workspace_id = %s ORDER BY created_at, id",
+        (workspace_id,),
+    ).fetchall()
+    return [_item(r) for r in rows]
+
+
+def get_item(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, item_id: uuid.UUID, *, lock: bool = False
+) -> StoredItem | None:
+    row = conn.execute(
+        f"SELECT {_COLUMNS} FROM backlog_items WHERE id = %s AND workspace_id = %s"
+        + (" FOR UPDATE" if lock else ""),
+        (item_id, workspace_id),
+    ).fetchone()
+    return _item(row) if row else None
+
+
+def update_item(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, item_id: uuid.UUID, patch: ItemPatch
+) -> StoredItem | None:
+    """Muda so os campos enviados. Um campo cujo valor mudou passa a `human`
+    (o usuario digitou); se ficou vazio, perde a proveniencia. Mandar o mesmo
+    valor de volta nao muda a proveniencia: um valor importado continua
+    `imported` se a tela reenviar o formulario inteiro. None se o item nao e
+    deste workspace."""
+    conn.execute("SELECT 1 FROM workspaces WHERE id = %s FOR UPDATE", (workspace_id,))
+    current = get_item(conn, workspace_id, item_id, lock=True)
+    if current is None:
+        return None
+    changed = {
+        name: value for name, value in values_of(patch).items() if value != current.value(name)
+    }
+    if not changed:
+        return current
+    if "dependencies" in changed:
+        _check_dependencies(conn, workspace_id, item_id, changed["dependencies"])
+    provenance = dict(current.provenance)
+    for name, value in changed.items():
+        if has_value(value):
+            provenance[name] = "human"
+        else:
+            provenance.pop(name, None)
+    assignments = [f"{name} = %s" for name in changed]
+    params: list[Any] = [
+        Jsonb(value) if name == "evidence" else value for name, value in changed.items()
+    ]
+    row = conn.execute(
+        f"UPDATE backlog_items SET {', '.join(assignments)}, provenance = %s, updated_at = now()"
+        f" WHERE id = %s AND workspace_id = %s RETURNING {_COLUMNS}",
+        (*params, Jsonb(provenance), item_id, workspace_id),
+    ).fetchone()
+    return _item(row) if row else None
+
+
+def delete_item(conn: psycopg.Connection, workspace_id: uuid.UUID, item_id: uuid.UUID) -> bool:
+    """Apaga o item e o tira das dependencias dos outros. False se nao e deste
+    workspace."""
+    cur = conn.execute(
+        "DELETE FROM backlog_items WHERE id = %s AND workspace_id = %s", (item_id, workspace_id)
+    )
+    if cur.rowcount == 0:
+        return False
+    conn.execute(
+        "UPDATE backlog_items SET dependencies = array_remove(dependencies, %s)"
+        " WHERE workspace_id = %s AND %s = ANY(dependencies)",
+        (item_id, workspace_id, item_id),
+    )
+    return True
+
+
+def find_linked(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    *,
+    story_generation_id: str | None = None,
+    opportunity_id: uuid.UUID | None = None,
+) -> StoredItem | None:
+    """O item que ja saiu desta story ou desta oportunidade: clicar duas vezes
+    em "Add to backlog" nao duplica o item."""
+    if story_generation_id is not None:
+        where: str = "story_generation_id = %s"
+        param: object = story_generation_id
+    elif opportunity_id is not None:
+        where, param = "opportunity_id = %s AND story_generation_id IS NULL", opportunity_id
+    else:
+        return None
+    row = conn.execute(
+        f"SELECT {_COLUMNS} FROM backlog_items WHERE workspace_id = %s AND {where}"
+        " ORDER BY created_at LIMIT 1",
+        (workspace_id, param),
+    ).fetchone()
+    return _item(row) if row else None
+
+
+def story_for_backlog(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, generation_id: str
+) -> tuple[dict[str, Any], list[dict[str, Any]] | None, dict[str, Any] | None, bool] | None:
+    """A story guardada (story, fontes, retrato da oportunidade, se a ligacao
+    ainda vale), ou None se nao esta neste workspace."""
+    row = conn.execute(
+        "SELECT story, sources, opportunity, opportunity_id FROM stories"
+        " WHERE workspace_id = %s AND generation_id = %s",
+        (workspace_id, generation_id),
+    ).fetchone()
+    if row is None:
+        return None
+    return row[0], row[1], row[2], row[3] is not None

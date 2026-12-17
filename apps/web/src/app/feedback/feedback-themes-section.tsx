@@ -12,6 +12,7 @@ import {
   usingOwnKey,
   type ByokSettings,
 } from "../user-story/byok";
+import { backlogFromOpportunityHref } from "../backlog/backlog";
 import { opportunityAnchor, storyHref, writeHandoff } from "../user-story/opportunity";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
@@ -398,7 +399,13 @@ export function FeedbackThemesSection({ credentials, totalRows, disabled, onExpi
                             >
                               Create story from opportunity
                             </Link>
-                          )}
+                          )}{" "}
+                          <Link
+                            href={backlogFromOpportunityHref(o.opportunity_id)}
+                            className="mt-1.5 inline-block rounded-lg border border-black/15 px-3 py-1 text-xs font-medium hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white"
+                          >
+                            Add to backlog
+                          </Link>
                           {stories.length > 0 && (
                             <p className="mt-1.5 text-xs text-black/60 dark:text-white/60">
                               Stories from this opportunity:{" "}

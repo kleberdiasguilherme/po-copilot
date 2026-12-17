@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<ModuleStatus, string> = {
 };
 
 // Rotas com pagina propria; os demais modulos usam a rota dinamica /[module].
-const BUILT_ROUTES = new Set(["/", "/user-story", "/context", "/feedback"]);
+const BUILT_ROUTES = new Set(["/", "/user-story", "/context", "/feedback", "/backlog"]);
 
 export const MODULES: Module[] = [
   {
@@ -87,11 +87,14 @@ export const MODULES: Module[] = [
   {
     slug: "backlog",
     label: "Backlog",
+    // Building desde a F4-S1: itens com proveniencia por campo, CSV e itens a
+    // partir de story/oportunidade. O ranking e a justificativa vem na S2;
+    // live na S4.
     href: "/backlog",
-    status: "planned",
+    status: "building",
     phase: "F4",
     summary:
-      "Will rank backlog items with a scoring model and a written rationale you can audit.",
+      "Keeps backlog items with RICE inputs, risk, dependencies and evidence links, each value tagged with where it came from. The ranking with a written rationale you can audit is coming next.",
     doneWhen: [
       "The ranking explains why each item is where it is.",
       "Your override is recorded next to the suggested score.",
@@ -206,5 +209,14 @@ export const YOU_ARE_HERE = {
     doneWhen:
       "Every theme shows how many rows back it, a quote you opened to its original row, and a story created from an opportunity that links back to it.",
     progress: { current: 1, total: 2, label: "Step 1 of 2: import, generate themes, create a story" },
+  },
+  backlog: {
+    stage: "Backlog — collect the items to rank",
+    nextStep:
+      "Add items: type one, import a CSV, or click Add to backlog on a feedback opportunity or at the end of a story. Then fill in Reach, Impact, Confidence and Effort.",
+    why: "A ranking is only as honest as its inputs. Every value shows where it came from — you, an import, or (next) an AI suggestion you still have to confirm — and items from feedback keep the link to the rows behind them.",
+    doneWhen:
+      "Each item you want ranked has the four RICE inputs, and the ones from feedback or stories link back to their evidence.",
+    progress: { current: 1, total: 3, label: "Step 1 of 3: collect items (ranking and decisions come next)" },
   },
 } satisfies Record<string, YouAreHere>;
