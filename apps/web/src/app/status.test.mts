@@ -45,7 +45,7 @@ test("every status has a label and every module a done criterion", () => {
 
 test("every module without its own page resolves to a planned page (no 404)", () => {
   const planned = plannedModules();
-  assert.equal(planned.length, 7);
+  assert.equal(planned.length, 6);
   for (const item of planned) {
     assert.notEqual(item.status, "live", `${item.slug} is live but has no page`);
     assert.equal(findPlannedModule(item.href.slice(1)), item);
@@ -59,6 +59,13 @@ test("only the User Story Generator and the home are live", () => {
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
     ["home", "user-stories"],
   );
+});
+
+test("RAG context has its own page and is not announced as live yet", () => {
+  const rag = MODULES.find((item) => item.slug === "rag-context");
+  assert.equal(rag?.href, "/context");
+  assert.equal(rag?.status, "building");
+  assert.equal(findPlannedModule("context"), undefined);
 });
 
 test("modules that are not live are described in the future tense", () => {

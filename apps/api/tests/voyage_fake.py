@@ -2,6 +2,7 @@
 Voyage de verdade (ADR-001)."""
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -20,6 +21,9 @@ class FakeVoyage:
         # Respostas programadas antes da de sucesso: (status, headers).
         self.failures: list[tuple[int, dict[str, str]]] = []
         self.dimensions = EMBEDDING_DIMENSIONS
+        # Opcional: o vetor de cada texto. Sem isto, todo vetor aponta para o
+        # mesmo lado (o que basta para a ingestao, nao para a busca).
+        self.embed: Callable[[str], list[float]] | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -30,8 +34,12 @@ class FakeVoyage:
             return httpx.Response(status, headers=headers, json={"detail": f"error with {KEY}"})
         texts = body["input"]
         data = [
-            {"object": "embedding", "index": i, "embedding": [float(i + 1)] * self.dimensions}
-            for i in range(len(texts))
+            {
+                "object": "embedding",
+                "index": i,
+                "embedding": self.embed(text) if self.embed else [float(i + 1)] * self.dimensions,
+            }
+            for i, text in enumerate(texts)
         ]
         # Fora de ordem de proposito: o cliente ordena pelo index.
         data.reverse()
@@ -48,6 +56,22 @@ class FakeVoyage:
     @property
     def texts(self) -> list[str]:
         return [t for r in self.requests for t in r["input"]]
+
+
+TOPICS = ("refund", "pricing", "login", "export")
+
+
+def topic_vector(text: str) -> list[float]:
+    """Um vetor por assunto: textos do mesmo assunto ficam proximos (cosseno
+    ~1), de assuntos diferentes ficam longe (~0). Uma componente pequena fixa
+    evita o vetor nulo."""
+    lowered = text.lower()
+    vector = [0.0] * EMBEDDING_DIMENSIONS
+    for i, topic in enumerate(TOPICS):
+        if topic in lowered:
+            vector[i] = 1.0
+    vector[-1] = 0.05
+    return vector
 
 
 def fake_embedder(

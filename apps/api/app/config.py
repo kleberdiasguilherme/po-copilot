@@ -86,6 +86,16 @@ class Settings(BaseSettings):
     document_upload_rate_limit_requests: int = 30
     document_upload_rate_limit_window_seconds: int = 3600
 
+    # Pergunta com fontes (F1-S4, US-051). Similaridade de cosseno minima do
+    # melhor trecho para chamar o modelo; abaixo dela a resposta e "not enough
+    # evidence" sem gastar nada. Calibrada na chamada live da F1-S4 (relatorio
+    # em docs/evals/2026-12-rag-threshold.md); trocar e decisao com medicao.
+    rag_min_similarity: float = 0.35
+    # Perguntas por IP: cada uma gasta um embedding (gratis) e abre o banco. As
+    # que chamam o modelo tambem contam no limite e na cota do demo.
+    ask_rate_limit_requests: int = 60
+    ask_rate_limit_window_seconds: int = 3600
+
     # Geracoes de user story por IP dentro da janela: um visitante nao toma a
     # cota diaria dos outros (veja rate_limit.py).
     rate_limit_requests: int = 3

@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import ingestion, workspaces
+from app import ingestion, rag, workspaces
 from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
@@ -30,6 +30,7 @@ from app.log_redaction import KEY_PATTERN, install_key_redaction
 from app.migrations import ensure_migrated
 from app.personal_data import detect_personal_data
 from app.providers.anthropic_provider import AnthropicProvider
+from app.providers.anthropic_provider import estimated_cost_usd as model_cost_usd
 from app.rate_limit import RateLimiter, client_ip
 from app.user_story import (
     CompletedUserStory,
@@ -235,8 +236,8 @@ def _resolve_generation(
     _enforce_limits). Com a chave do visitante, a cota do dia e o limite do demo
     nao sao tocados: o credito nao e do projeto.
     """
-    key = (user_key or "").strip()
-    if not key:
+    byok = _check_byok_headers(user_key, user_model)
+    if byok is None:
         if server_provider is None:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
@@ -244,6 +245,26 @@ def _resolve_generation(
         _enforce_limits(rate_limit, quota, ip)
         return Generation(server_provider, "demo")
 
+    key, model = byok
+    byok_limit.enforce(
+        ip,
+        RATE_LIMIT_DETAIL.format(
+            limit=byok_limit.limit, minutes=round(byok_limit.window_seconds / 60)
+        ),
+    )
+    return Generation(byok_factory(key, model), "byok")
+
+
+def _check_byok_headers(user_key: str | None, user_model: str | None) -> tuple[str, str] | None:
+    """A chave e o modelo do visitante, conferidos; None sem chave (demo).
+
+    So confere formato e lista: nao gasta limite nenhum. A pergunta com fontes
+    chama isto antes da busca, para uma chave malformada dar 422 mesmo quando o
+    modelo nao seria chamado.
+    """
+    key = (user_key or "").strip()
+    if not key:
+        return None
     # 422 com mensagem fixa: o valor recebido nunca volta na resposta.
     if not KEY_PATTERN.fullmatch(key):
         raise HTTPException(
@@ -256,13 +277,7 @@ def _resolve_generation(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=BYOK_MODEL_DETAIL.format(models=", ".join(allowed)),
         )
-    byok_limit.enforce(
-        ip,
-        RATE_LIMIT_DETAIL.format(
-            limit=byok_limit.limit, minutes=round(byok_limit.window_seconds / 60)
-        ),
-    )
-    return Generation(byok_factory(key, model), "byok")
+    return key, model
 
 
 def _byok_error(exc: anthropic.APIError) -> tuple[int, str] | None:
@@ -937,6 +952,323 @@ def _ingest_document(
         document_count=found_workspace.document_count + 1,
         personal_data=found,
         personal_data_warning=ingestion.personal_data_warning(found),
+    )
+
+
+class DocumentListItem(BaseModel):
+    document_id: uuid.UUID
+    title: str
+    source_format: str
+    size_bytes: int
+    chunk_count: int
+    created_at: datetime
+
+
+class DocumentListResponse(BaseModel):
+    documents: list[DocumentListItem]
+    notice: str = workspaces.UPLOAD_NOTICE
+    limits: WorkspaceLimits = Field(default_factory=WorkspaceLimits)
+
+
+DOCUMENT_NOT_FOUND_DETAIL = "Document not found."
+
+
+@app.get("/api/workspaces/{workspace_id}/documents", response_model=DocumentListResponse)
+def list_documents_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> DocumentListResponse:
+    """Os documentos do workspace, para a tela /context. So metadados."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        documents = workspaces.list_documents(conn, workspace_id) if found else []
+    if found is None:
+        raise _not_found()
+    return DocumentListResponse(
+        documents=[
+            DocumentListItem(
+                document_id=d.id,
+                title=d.title,
+                source_format=d.source_format,
+                size_bytes=d.size_bytes,
+                chunk_count=d.chunk_count,
+                created_at=d.created_at,
+            )
+            for d in documents
+        ]
+    )
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_document_endpoint(
+    workspace_id: uuid.UUID,
+    document_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Remove o documento e os trechos dele: a proxima pergunta ja nao os ve."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        deleted = found is not None and workspaces.delete_document(conn, workspace_id, document_id)
+    if found is None:
+        raise _not_found()
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=DOCUMENT_NOT_FOUND_DETAIL)
+    logger.info("document deleted workspace=%s document=%s", workspace_id, document_id)
+
+
+# --- Pergunta com fontes (US-051) -----------------------------------------
+
+
+class AskRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    # A pergunta vai inteira ao embedding e, acima do limiar, ao modelo.
+    question: str = Field(min_length=3, max_length=500)
+
+
+class Passage(BaseModel):
+    """Um trecho recuperado. O texto vai junto: clicar na citacao o abre."""
+
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_title: str
+    position: int
+    text: str
+    similarity: float
+
+
+class CitationOut(BaseModel):
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_title: str
+    quote: str
+
+
+class ConflictOut(BaseModel):
+    description: str
+    chunk_ids: list[uuid.UUID]
+
+
+class ConfidenceOut(BaseModel):
+    level: rag.ConfidenceLevel
+    reason: str
+
+
+class AskResponse(BaseModel):
+    not_found: bool
+    # no_documents | below_threshold (sem modelo) | model_not_found |
+    # unverified (o modelo respondeu, mas nenhuma citacao conferiu).
+    not_found_reason: rag.NotFoundReason | None
+    answer: str
+    citations: list[CitationOut]
+    confidence: ConfidenceOut | None
+    conflicts: list[ConflictOut]
+    # O top-k, do mais proximo ao menos. Num not_found: "closest, not sufficient".
+    passages: list[Passage]
+    citations_removed: int
+    # Quem respondeu. Null quando o modelo nao foi chamado.
+    model: str | None
+    mode: GenerationMode | None
+    threshold: float
+    retrieval: Literal["semantic"] = "semantic"
+
+
+ask_rate_limit = RateLimiter(
+    limit=settings.ask_rate_limit_requests,
+    window_seconds=settings.ask_rate_limit_window_seconds,
+)
+
+
+def get_ask_rate_limit() -> RateLimiter:
+    """O limite de perguntas como dependencia, para os testes trocarem."""
+    return ask_rate_limit
+
+
+def get_rag_min_similarity() -> float:
+    """O limiar como dependencia, para os testes trocarem."""
+    return settings.rag_min_similarity
+
+
+INVALID_ANSWER_DETAIL = (
+    "The model returned a response that is not a valid answer. Asking again usually works."
+)
+ASK_RATE_LIMIT_DETAIL = "Too many questions from this address. Try again later."
+
+
+@app.post("/api/workspaces/{workspace_id}/ask", response_model=AskResponse)
+def ask_endpoint(
+    workspace_id: uuid.UUID,
+    body: AskRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    ask_limit: RateLimiter = Depends(get_ask_rate_limit),  # noqa: B008
+    threshold: float = Depends(get_rag_min_similarity),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> AskResponse:
+    """Responde a pergunta so com os documentos do workspace, citando os trechos.
+
+    Busca os 6 trechos mais proximos. Se o melhor fica abaixo do limiar, a
+    resposta e not_found com os mais proximos, **sem chamar o modelo** e sem
+    gastar a cota do demo. Acima, o modelo responde (demo ou a chave do
+    visitante, com os mesmos limites do gerador) e cada citacao e conferida
+    contra o texto do trecho: a que nao confere sai, e sem nenhuma valida a
+    resposta vira not_found.
+    """
+    if not x_workspace_token:
+        raise _not_found()
+    _check_byok_headers(x_user_api_key, x_user_model)
+    if embedder is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
+        )
+    ask_limit.enforce(ip, ASK_RATE_LIMIT_DETAIL)
+    started = time.perf_counter()
+    result: rag.RagResult | None = None
+    retrieved: list[rag.RetrievedChunk] = []
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            workspaces.purge_expired(conn)
+            found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is None:
+            raise _not_found()
+        if workspaces.count_chunks(conn, workspace_id) == 0:
+            # Sem documento, nem o embedding da pergunta e preciso.
+            result = rag.not_found("no_documents", [])
+        else:
+            try:
+                vector = embedder.embed([body.question], input_type="query").vectors[0]
+            except EmbeddingError as exc:
+                logger.warning("ask failed: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+                ) from exc
+            retrieved = rag.search_chunks(conn, workspace_id, vector)
+
+    generation: Generation | None = None
+    if result is None:
+        sources = rag.passes_threshold(retrieved, threshold)
+        if not sources:
+            result = rag.not_found("below_threshold", retrieved)
+        else:
+            # So aqui o demo gasta: limite por IP e cota do dia, como o gerador.
+            generation = _resolve_generation(
+                user_key=x_user_api_key,
+                user_model=x_user_model,
+                ip=ip,
+                server_provider=provider,
+                byok_factory=byok_factory,
+                rate_limit=rate_limit,
+                quota=quota,
+                byok_limit=byok_limit,
+            )
+            try:
+                result = rag.answer_question(body.question, retrieved, sources, generation.provider)
+            except rag.InvalidAnswerError as exc:
+                logger.warning("rag invalid response: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_ANSWER_DETAIL
+                ) from exc
+            except anthropic.APIError as exc:
+                status_code, detail = _provider_error(exc, generation.mode)
+                raise HTTPException(status_code=status_code, detail=detail) from exc
+
+    _log_rag(workspace_id, result, generation, retrieved, threshold, started)
+    completion = result.completion
+    return AskResponse(
+        not_found=result.not_found,
+        not_found_reason=result.not_found_reason,
+        answer=result.answer,
+        citations=[
+            CitationOut(
+                chunk_id=c.chunk.id,
+                document_id=c.chunk.document_id,
+                document_title=c.chunk.document_title,
+                quote=c.quote,
+            )
+            for c in result.citations
+        ],
+        confidence=(
+            ConfidenceOut(level=result.confidence.level, reason=result.confidence.reason)
+            if result.confidence
+            else None
+        ),
+        conflicts=[
+            ConflictOut(description=c.description, chunk_ids=c.chunk_ids) for c in result.conflicts
+        ],
+        passages=[
+            Passage(
+                chunk_id=p.id,
+                document_id=p.document_id,
+                document_title=p.document_title,
+                position=p.position,
+                text=p.text,
+                similarity=round(p.similarity, 4),
+            )
+            for p in result.passages
+        ],
+        citations_removed=result.citations_removed,
+        model=completion.model if completion else None,
+        mode=generation.mode if generation else None,
+        threshold=threshold,
+    )
+
+
+def _log_rag(
+    workspace_id: uuid.UUID,
+    result: rag.RagResult,
+    generation: Generation | None,
+    retrieved: list[rag.RetrievedChunk],
+    threshold: float,
+    started: float,
+) -> None:
+    # Nem a pergunta nem os trechos: sao do visitante. A tabela rag_queries
+    # (F1-S5) guarda o resto.
+    completion = result.completion
+    cost = (
+        model_cost_usd(completion.model, completion.input_tokens, completion.output_tokens)
+        if completion
+        else 0.0
+    )
+    logger.info(
+        "rag answered workspace=%s not_found=%s reason=%s top_similarity=%s threshold=%.2f"
+        " passages=%d model_called=%s mode=%s model=%s input_tokens=%s output_tokens=%s"
+        " citations=%d citations_removed=%d estimated_cost_usd=%s latency_ms=%d",
+        workspace_id,
+        result.not_found,
+        result.not_found_reason,
+        f"{retrieved[0].similarity:.4f}" if retrieved else None,
+        threshold,
+        len(retrieved),
+        completion is not None,
+        generation.mode if generation else None,
+        completion.model if completion else None,
+        completion.input_tokens if completion else None,
+        completion.output_tokens if completion else None,
+        len(result.citations),
+        result.citations_removed,
+        f"{cost:.6f}" if cost is not None else "unknown",
+        round((time.perf_counter() - started) * 1000),
     )
 
 

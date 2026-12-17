@@ -152,6 +152,47 @@ def insert_document(
     return document_id
 
 
+@dataclass(frozen=True)
+class DocumentSummary:
+    id: uuid.UUID
+    title: str
+    source_format: str
+    size_bytes: int
+    chunk_count: int
+    created_at: datetime
+
+
+def list_documents(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[DocumentSummary]:
+    """Os documentos do workspace, do mais antigo ao mais novo. Chame depois de
+    authenticate. O texto nao sai daqui: a lista so mostra o que a tela usa."""
+    rows = conn.execute(
+        "SELECT d.id, d.title, d.source_format, d.size_bytes,"
+        " (SELECT count(*) FROM chunks c WHERE c.document_id = d.id), d.created_at"
+        " FROM documents d WHERE d.workspace_id = %s ORDER BY d.created_at, d.id",
+        (workspace_id,),
+    ).fetchall()
+    return [DocumentSummary(r[0], r[1], r[2], int(r[3]), int(r[4]), r[5]) for r in rows]
+
+
+def delete_document(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, document_id: uuid.UUID
+) -> bool:
+    """Apaga o documento e os trechos dele (cascata). False se o documento nao
+    e deste workspace: quem chama responde 404, sem dizer se existe noutro."""
+    cur = conn.execute(
+        "DELETE FROM documents WHERE id = %s AND workspace_id = %s", (document_id, workspace_id)
+    )
+    return cur.rowcount > 0
+
+
+def count_chunks(conn: psycopg.Connection, workspace_id: uuid.UUID) -> int:
+    row = conn.execute(
+        "SELECT count(*) FROM chunks WHERE workspace_id = %s AND embedding IS NOT NULL",
+        (workspace_id,),
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
 def insert_chunks(
     conn: psycopg.Connection,
     workspace_id: uuid.UUID,

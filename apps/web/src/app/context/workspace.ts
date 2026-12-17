@@ -1,0 +1,195 @@
+// Tela /context (F1-S4, US-051): workspace anonimo, documentos e pergunta com
+// fontes. Logica pura, sem React: o node --test a testa direto.
+//
+// O par id + token do workspace fica so no localStorage deste navegador (o
+// servidor guarda so o hash do token, ADR-011). Perder o par e perder o
+// workspace: nao ha recuperacao, de proposito.
+
+import type { StorageLike } from "../user-story/saved";
+
+export const WORKSPACE_KEY = "po-copilot:workspace:v1";
+
+export type WorkspaceCredentials = { id: string; token: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function readWorkspace(storage: StorageLike | null): WorkspaceCredentials | null {
+  try {
+    const raw = storage?.getItem(WORKSPACE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as unknown;
+    if (typeof value !== "object" || value === null) return null;
+    const { id, token } = value as Record<string, unknown>;
+    if (typeof id !== "string" || !UUID.test(id)) return null;
+    if (typeof token !== "string" || !token) return null;
+    return { id, token };
+  } catch {
+    return null;
+  }
+}
+
+export function writeWorkspace(
+  storage: StorageLike | null,
+  credentials: WorkspaceCredentials | null,
+): void {
+  try {
+    if (credentials) storage?.setItem(WORKSPACE_KEY, JSON.stringify(credentials));
+    else storage?.removeItem(WORKSPACE_KEY);
+  } catch {
+    // Bloqueado ou cheio: o workspace vale so ate o reload.
+  }
+}
+
+export function workspaceHeaders(credentials: WorkspaceCredentials): Record<string, string> {
+  return { "X-Workspace-Token": credentials.token };
+}
+
+/** Um documento da lista (GET /api/workspaces/{id}/documents). */
+export type DocumentItem = {
+  document_id: string;
+  title: string;
+  source_format: string;
+  size_bytes: number;
+  chunk_count: number;
+  created_at: string;
+};
+
+export function parseDocuments(value: unknown): DocumentItem[] | null {
+  if (typeof value !== "object" || value === null) return null;
+  const docs = (value as Record<string, unknown>).documents;
+  if (!Array.isArray(docs)) return null;
+  const ok = docs.every(
+    (d) =>
+      typeof d === "object" &&
+      d !== null &&
+      typeof d.document_id === "string" &&
+      typeof d.title === "string" &&
+      typeof d.source_format === "string" &&
+      typeof d.size_bytes === "number" &&
+      typeof d.chunk_count === "number",
+  );
+  return ok ? (docs as DocumentItem[]) : null;
+}
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+}
+
+const SUPPORTED = [".txt", ".md", ".markdown", ".csv"];
+
+/** O arquivo antes de enviar: o mesmo que a API confere, sem gastar nada. */
+export function fileError(name: string, size: number, maxBytes: number): string | null {
+  const lower = name.toLowerCase();
+  if (!SUPPORTED.some((ext) => lower.endsWith(ext))) {
+    return "Only .txt, .md and .csv files are supported. PDF is not supported yet.";
+  }
+  if (size > maxBytes + 3) return `Documents are limited to ${Math.round(maxBytes / 1024)} KB of text.`;
+  if (size === 0) return "The file is empty.";
+  return null;
+}
+
+// --- Resposta (POST /api/workspaces/{id}/ask) ---------------------------------
+
+export type Passage = {
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  position: number;
+  text: string;
+  similarity: number;
+};
+
+export type Citation = {
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  quote: string;
+};
+
+export type NotFoundReason = "no_documents" | "below_threshold" | "model_not_found" | "unverified";
+
+export type AskResponse = {
+  not_found: boolean;
+  not_found_reason: NotFoundReason | null;
+  answer: string;
+  citations: Citation[];
+  confidence: { level: "low" | "medium" | "high"; reason: string } | null;
+  conflicts: { description: string; chunk_ids: string[] }[];
+  passages: Passage[];
+  citations_removed: number;
+  model: string | null;
+  mode: "demo" | "byok" | null;
+  threshold: number;
+  retrieval: string;
+};
+
+export function parseAnswer(value: unknown): AskResponse | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const ok =
+    typeof v.not_found === "boolean" &&
+    typeof v.answer === "string" &&
+    Array.isArray(v.citations) &&
+    Array.isArray(v.conflicts) &&
+    Array.isArray(v.passages) &&
+    typeof v.citations_removed === "number" &&
+    typeof v.threshold === "number" &&
+    (v.confidence === null || typeof v.confidence === "object") &&
+    v.passages.every(
+      (p) => typeof p === "object" && p !== null && typeof p.chunk_id === "string" && typeof p.text === "string",
+    ) &&
+    v.citations.every(
+      (c) => typeof c === "object" && c !== null && typeof c.chunk_id === "string" && typeof c.quote === "string",
+    );
+  return ok ? (v as AskResponse) : null;
+}
+
+/** Por que nao ha resposta, em palavras de quem usa. */
+export function notFoundExplanation(answer: AskResponse): string | null {
+  switch (answer.not_found_reason) {
+    case "no_documents":
+      return "This workspace has no documents yet. Add one, then ask again.";
+    case "below_threshold":
+      return "No passage in your documents is close enough to the question, so the model was not called (no cost). The closest passages are below — closest, not sufficient.";
+    case "model_not_found":
+      return "The model read the closest passages and found that they do not answer the question.";
+    case "unverified":
+      return `The model answered, but none of its quotes exist word for word in the cited passages (${answer.citations_removed} removed), so the answer was discarded instead of shown without a source.`;
+    default:
+      return null;
+  }
+}
+
+export type Highlight = { before: string; match: string; after: string };
+
+/**
+ * Onde a citacao esta no trecho, para destacar ao abrir. Mesma regra da API:
+ * espacos colapsados. Sem achar (nao deveria acontecer: a API ja conferiu),
+ * devolve o trecho inteiro sem destaque.
+ */
+export function highlightQuote(text: string, quote: string): Highlight {
+  const words = quote
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['‘’]/g, "['‘’]").replace(/["“”]/g, '["“”]'));
+  if (words.length === 0) return { before: text, match: "", after: "" };
+  const found = new RegExp(words.join("\\s+")).exec(text);
+  if (!found) return { before: text, match: "", after: "" };
+  return {
+    before: text.slice(0, found.index),
+    match: found[0],
+    after: text.slice(found.index + found[0].length),
+  };
+}
+
+export function similarityPercent(similarity: number): string {
+  return `${Math.round(Math.max(0, Math.min(1, similarity)) * 100)}%`;
+}
+
+/** O trecho citado: o texto que abre ao clicar na citacao. */
+export function passageFor(answer: AskResponse, chunkId: string): Passage | undefined {
+  return answer.passages.find((p) => p.chunk_id === chunkId);
+}
