@@ -1,0 +1,113 @@
+{
+  "case": "s03-support-history",
+  "description": "Support agents can't see a customer's previous tickets when a new one arrives, so they ask the same questions again and customers get annoyed.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3461,
+  "output_tokens": 2109,
+  "latency_ms": 10431,
+  "first_token_ms": 5535,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0014,
+  "schema_valid": true,
+  "output": {
+    "title": "Show customer's previous tickets to agents when a new ticket arrives",
+    "as_a": "support agent",
+    "i_want": "to see a customer's previous tickets when a new ticket from that customer arrives",
+    "so_that": "I don't ask the customer the same questions again and the customer doesn't get annoyed",
+    "assumptions": [
+      "[confirm] Support agents work in a ticketing tool where each ticket is linked to a customer",
+      "[confirm] A returning customer can be recognised across tickets, for example by email address",
+      "[confirm] Agents are allowed to view all previous tickets of the customer they are handling",
+      "[confirm] Previous tickets are already stored and available in the tool, so no data migration is needed"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "New ticket from a customer with earlier tickets",
+        "given": [
+          "the customer has two or more previous tickets",
+          "a new ticket from this customer arrives"
+        ],
+        "when": [
+          "the agent opens the new ticket"
+        ],
+        "then": [
+          "the agent sees a list of the customer's previous tickets",
+          "each listed ticket shows its subject, date and status"
+        ]
+      },
+      {
+        "scenario": "Agent reads an earlier ticket from the new ticket",
+        "given": [
+          "the agent is viewing a new ticket with previous tickets listed"
+        ],
+        "when": [
+          "the agent selects one of the previous tickets"
+        ],
+        "then": [
+          "the agent can read the content of that earlier ticket",
+          "the agent is still able to reply to the new ticket"
+        ]
+      },
+      {
+        "scenario": "New ticket from a customer with no earlier tickets",
+        "given": [
+          "the customer has no previous tickets",
+          "a new ticket from this customer arrives"
+        ],
+        "when": [
+          "the agent opens the new ticket"
+        ],
+        "then": [
+          "the agent sees a message that no previous tickets exist for this customer"
+        ]
+      },
+      {
+        "scenario": "Customer cannot be recognised",
+        "given": [
+          "a new ticket arrives without information that identifies the customer"
+        ],
+        "when": [
+          "the agent opens the new ticket"
+        ],
+        "then": [
+          "the agent sees no previous tickets and no error is shown"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Acceptance criteria are verified in a test environment",
+      "Automated tests cover the listing of previous tickets and the empty state",
+      "Code is reviewed and approved by another developer",
+      "Support agents have checked the feature with real example tickets and confirmed it shows the expected history"
+    ],
+    "edge_cases": [
+      "Customer has a very large number of previous tickets; the team must decide how many are shown and in what order",
+      "Previous ticket is still open while the new ticket arrives; the team must decide whether it is shown with the same detail as closed tickets",
+      "The same customer writes from two different email addresses and appears as two customers",
+      "Previous tickets contain sensitive data; the team must decide whether all agents can see all of them",
+      "Loading previous tickets fails or is slow; the new ticket must still open and be answerable"
+    ],
+    "open_questions": [
+      "How is a returning customer identified across tickets: by email, phone number, or customer ID?",
+      "Should all previous tickets be shown, or only those from a set period such as the last 12 months?",
+      "Are closed tickets and open tickets shown the same way?"
+    ],
+    "out_of_scope": [
+      "Merging duplicate customer records",
+      "Automatically answering questions from previous tickets",
+      "Showing previous tickets to customers themselves",
+      "Changing how tickets are routed to agents"
+    ],
+    "success_metric": {
+      "metric": "Share of tickets in which the agent asks for information the customer already gave in an earlier ticket drops from the current baseline to at most [confirm] 10% within [confirm] 8 weeks of release",
+      "how_to_measure": "Team leads review a weekly random sample of [confirm] 50 tickets and count those where the agent asked again for information already given in an earlier ticket, comparing the share before and after release"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

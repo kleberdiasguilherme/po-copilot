@@ -1,0 +1,113 @@
+{
+  "case": "s10-internal-approval",
+  "description": "Managers approve team expense claims by replying to emails, and finance can't tell which claims were approved, rejected or are still waiting.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3460,
+  "output_tokens": 1981,
+  "latency_ms": 10548,
+  "first_token_ms": 5323,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00134,
+  "schema_valid": true,
+  "output": {
+    "title": "Show approval status of team expense claims to finance",
+    "as_a": "finance team member",
+    "i_want": "to see whether each team expense claim is approved, rejected or still waiting for a manager decision",
+    "so_that": "I can process approved claims and follow up on pending ones without chasing managers by email",
+    "assumptions": [
+      "[confirm] Managers record their decision in a shared place (a form or tool) instead of replying to emails, and that place is what finance will read from",
+      "[confirm] Each expense claim has a single approving manager who is known when the claim is submitted",
+      "[confirm] Finance does not need to approve or pay claims as part of this story, only to see their status"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Manager approves a waiting claim",
+        "given": [
+          "a team expense claim is in the waiting status",
+          "the claim belongs to a team the manager is responsible for"
+        ],
+        "when": [
+          "the manager records an approval for the claim"
+        ],
+        "then": [
+          "the claim status changes to approved",
+          "finance sees the claim as approved with the date and the manager who approved it"
+        ]
+      },
+      {
+        "scenario": "Manager rejects a waiting claim",
+        "given": [
+          "a team expense claim is in the waiting status"
+        ],
+        "when": [
+          "the manager records a rejection for the claim"
+        ],
+        "then": [
+          "the claim status changes to rejected",
+          "finance sees the claim as rejected with the date and the manager who rejected it"
+        ]
+      },
+      {
+        "scenario": "Finance filters claims by status",
+        "given": [
+          "there are claims in the approved, rejected and waiting statuses"
+        ],
+        "when": [
+          "finance filters the claims by one status"
+        ],
+        "then": [
+          "only the claims with that status are listed",
+          "every listed claim shows its status, date and deciding manager"
+        ]
+      },
+      {
+        "scenario": "Claim with no decision stays waiting",
+        "given": [
+          "a team expense claim has been submitted and no manager has recorded a decision"
+        ],
+        "when": [
+          "finance views the claim"
+        ],
+        "then": [
+          "the claim is shown as waiting",
+          "no approved or rejected status is shown for it"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Status transitions (waiting to approved, waiting to rejected) are covered by automated tests",
+      "Each status change records the date and the deciding manager",
+      "Product Owner and a finance representative have reviewed and accepted the status view",
+      "Short instructions for managers on how to record a decision are written and shared with the team"
+    ],
+    "edge_cases": [
+      "A manager changes a decision after it was recorded: the system must decide whether the change is allowed and whether the history is kept",
+      "A rejected claim is resubmitted: it should start again as waiting, and the earlier rejection should remain visible in its history",
+      "Two managers try to record a decision on the same claim at the same time: only one decision should be kept",
+      "The approving manager is absent for a long time and the claim stays waiting: finance needs a visible way to see how long it has waited",
+      "A claim is already paid but still shows as waiting because the status was not updated: the mismatch must be visible to finance"
+    ],
+    "open_questions": [
+      "Where do managers record decisions today, and will they accept a new place to do it instead of email?",
+      "Can a decision be changed after it is recorded, and who is allowed to change it?",
+      "Who approves a claim when the named manager is absent or no longer on the team?"
+    ],
+    "out_of_scope": [
+      "Approval limits or approval rules based on claim amount",
+      "Paying claims or sending payment information to finance systems",
+      "Notifying employees or managers by email when a status changes",
+      "Changing how claims are submitted"
+    ],
+    "success_metric": {
+      "metric": "Share of team expense claims with a recorded status (approved or rejected) visible to finance rises from the current baseline to at least [confirm] 95% of claims older than [confirm] 5 working days within [confirm] 4 weeks",
+      "how_to_measure": "Count of claims older than 5 working days with a recorded approved or rejected status, divided by all such claims, compared with the same count taken before the change"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

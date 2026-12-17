@@ -1,0 +1,125 @@
+{
+  "case": "s03-support-history",
+  "description": "Support agents can't see a customer's previous tickets when a new one arrives, so they ask the same questions again and customers get annoyed.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3459,
+  "output_tokens": 2511,
+  "latency_ms": 27453,
+  "first_token_ms": 12244,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.03203,
+  "schema_valid": true,
+  "output": {
+    "title": "Show customer's previous tickets to agents on new ticket arrival",
+    "as_a": "support agent",
+    "i_want": "to see a customer's previous tickets when a new ticket from that customer arrives",
+    "so_that": "I don't have to ask the customer the same questions again and they feel heard",
+    "assumptions": [
+      "[confirm] Tickets are linked to a reliable, unique customer identifier (e.g., email address or account ID) that lets the system match a new ticket to the same customer's past tickets.",
+      "[confirm] The previous-tickets view is shown inside the existing ticketing/support tool the agents already use.",
+      "[confirm] Ticket history shown to the agent is limited to a defined window (e.g., the last 12 months) or count (e.g., last 20 tickets) rather than an unlimited history.",
+      "[confirm] Any agent handling a customer's ticket is allowed to see that customer's full ticket history, regardless of who handled the earlier tickets.",
+      "[confirm] Each past ticket record includes at least a subject/summary and status so an agent can tell what was already asked or resolved without opening every ticket."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Agent opens a new ticket for a customer with prior tickets",
+        "given": [
+          "a customer has one or more previous tickets on file",
+          "a new ticket arrives from that same customer"
+        ],
+        "when": [
+          "the agent opens the new ticket"
+        ],
+        "then": [
+          "the agent sees a list of the customer's previous tickets alongside the new ticket",
+          "each previous ticket in the list shows at least its subject and status"
+        ]
+      },
+      {
+        "scenario": "Agent opens a new ticket for a first-time customer",
+        "given": [
+          "a customer has no previous tickets on file",
+          "a new ticket arrives from that customer"
+        ],
+        "when": [
+          "the agent opens the new ticket"
+        ],
+        "then": [
+          "the agent sees a clear empty state indicating there is no previous ticket history for this customer"
+        ]
+      },
+      {
+        "scenario": "Previous tickets are ordered for quick scanning",
+        "given": [
+          "a customer has three or more previous tickets with different dates"
+        ],
+        "when": [
+          "the agent opens a new ticket from that customer"
+        ],
+        "then": [
+          "the previous tickets are listed with the most recently created or updated ticket first"
+        ]
+      },
+      {
+        "scenario": "Agent views full detail of a previous ticket",
+        "given": [
+          "the agent is viewing the list of a customer's previous tickets"
+        ],
+        "when": [
+          "the agent selects one previous ticket from the list"
+        ],
+        "then": [
+          "the agent can view that previous ticket's full content, including the questions and answers exchanged"
+        ]
+      },
+      {
+        "scenario": "Previous ticket history fails to load",
+        "given": [
+          "a new ticket arrives from a customer who has previous tickets"
+        ],
+        "when": [
+          "the system is unable to retrieve the previous ticket history"
+        ],
+        "then": [
+          "the agent is shown a clear message that history could not be loaded",
+          "the agent can still open and work on the new ticket"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Previous tickets list is visible to the agent from within the new ticket view, without needing to search manually",
+      "Empty state and history-load-failure state are both implemented and reviewed",
+      "Feature is covered by automated tests for: history present, history empty, and history load failure",
+      "Changes reviewed and approved by at least one other engineer",
+      "Support team briefed on the new view before release"
+    ],
+    "edge_cases": [
+      "Customer contacts support using a different email or contact method than in past tickets, so the match may miss some history",
+      "Customer has a very large number of previous tickets that could overload the list view",
+      "Two customer records are later found to belong to the same person, so their ticket histories are split across records",
+      "The ticket history service is slow or unavailable when the new ticket is opened"
+    ],
+    "open_questions": [
+      "What field or identifier should be used to match a new ticket to a customer's previous tickets (email, account ID, phone number)?",
+      "Is there a maximum time range or number of past tickets that should be shown, or should all history be visible?",
+      "Should previous tickets from channels other than the one used for the new ticket (if multiple channels exist) also be included?"
+    ],
+    "out_of_scope": [
+      "Automatically merging or deduplicating customer records that use different contact details",
+      "Changing how tickets are routed or assigned to agents",
+      "Migrating or backfilling history for tickets created before this feature exists"
+    ],
+    "success_metric": {
+      "metric": "Share of tickets where the agent re-asks a question already answered in a previous ticket drops from the current baseline to ≤ [confirm] 5% within [confirm] 8 weeks of release",
+      "how_to_measure": "Sample a set of resolved tickets each week and have a QA reviewer flag whether the agent asked a question that was already answered in that customer's ticket history, tracking the flagged share over time"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "case": "s09-platform-given",
+  "description": "Gym members using our iOS app can't book a class less than 2 hours before it starts, even when there are free spots, so they just show up and the coach has no headcount.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3469,
+  "output_tokens": 2564,
+  "latency_ms": 13264,
+  "first_token_ms": 9058,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00163,
+  "schema_valid": true,
+  "output": {
+    "title": "Allow iOS members to book classes starting in less than 2 hours",
+    "as_a": "gym member using the iOS app",
+    "i_want": "to book a class that starts in less than 2 hours while it still has free spots",
+    "so_that": "I can attend classes I find out I can make at the last minute, and the coach gets an accurate headcount",
+    "assumptions": [
+      "[confirm] Members book through an account and are signed in when they book in the app",
+      "[confirm] The 2-hour booking cutoff applies to all classes and can be changed for the iOS app",
+      "[confirm] The app already shows the number of free spots in each class",
+      "[confirm] The coach can see the list of booked members for each class",
+      "[confirm] Last-minute bookings follow the same membership and payment rules as other bookings"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Book a class that starts within 2 hours with free spots",
+        "given": [
+          "a class starts in 90 minutes",
+          "the class has at least one free spot"
+        ],
+        "when": [
+          "I book the class in the iOS app"
+        ],
+        "then": [
+          "the booking is confirmed",
+          "the class appears in my bookings"
+        ]
+      },
+      {
+        "scenario": "Booking refused when the class is full",
+        "given": [
+          "a class starts in 90 minutes",
+          "the class has no free spots"
+        ],
+        "when": [
+          "I try to book the class in the iOS app"
+        ],
+        "then": [
+          "the booking is not created",
+          "I see a message that the class is full"
+        ]
+      },
+      {
+        "scenario": "Booking refused after the class has started",
+        "given": [
+          "a class has already started"
+        ],
+        "when": [
+          "I try to book the class in the iOS app"
+        ],
+        "then": [
+          "the booking is not created",
+          "I see a message that the class can no longer be booked"
+        ]
+      },
+      {
+        "scenario": "Coach headcount includes last-minute bookings",
+        "given": [
+          "I booked a class less than 2 hours before it started"
+        ],
+        "when": [
+          "the coach opens the booked members list for that class"
+        ],
+        "then": [
+          "my name is on the list"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Automated tests cover booking inside, at and after the cutoff, and for a full class",
+      "Booking list shows last-minute bookings to the coach",
+      "Code reviewed and merged",
+      "iOS app build tested on the supported iOS versions"
+    ],
+    "edge_cases": [
+      "The last free spot is booked by two members at the same time; only one booking succeeds and the other sees the class as full",
+      "A member books at the exact moment the class starts; the rule for this moment is decided and tested",
+      "A class time or capacity is changed after a member has booked it within the cutoff",
+      "A member cancels a last-minute booking; the freed spot becomes bookable again"
+    ],
+    "open_questions": [
+      "Why was the 2-hour cutoff set (coach preparation, check-in, cancellation policy)? This decides the new cutoff",
+      "Should the new cutoff be the class start time, or a shorter fixed time before it?",
+      "Should the coach be notified when a member books within the window?"
+    ],
+    "out_of_scope": [
+      "Android app and website booking",
+      "Changes to the cancellation policy or cancellation fees",
+      "Waitlist for full classes",
+      "Changes to membership types or pricing"
+    ],
+    "success_metric": {
+      "metric": "Share of class attendees who had no booking when they arrived falls from the current baseline to at most [confirm] 5% within [confirm] 6 weeks of release",
+      "how_to_measure": "For each class, count attendees who were not on the booked list when the class started, divided by total attendees, compared with the same figure before release"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

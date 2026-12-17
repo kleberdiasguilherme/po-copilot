@@ -45,4 +45,31 @@ def test_env_file_ignores_the_working_directory(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
 
-    assert Settings().anthropic_model != "from-working-directory"
+    assert Settings().demo_model != "from-working-directory"
+
+
+def test_demo_model_reads_demo_model_variable(monkeypatch) -> None:
+    monkeypatch.setenv("DEMO_MODEL", "model-from-demo-variable")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "model-from-old-variable")
+
+    assert Settings().demo_model == "model-from-demo-variable"
+
+
+def test_demo_model_falls_back_to_the_old_variable_name(monkeypatch) -> None:
+    """Um painel do Render que ainda tem ANTHROPIC_MODEL nao quebra no deploy."""
+    monkeypatch.delenv("DEMO_MODEL", raising=False)
+    monkeypatch.setenv("ANTHROPIC_MODEL", "model-from-old-variable")
+
+    assert Settings().demo_model == "model-from-old-variable"
+
+
+def test_byok_models_split_on_commas() -> None:
+    settings = Settings(byok_allowed_models="claude-haiku-5-5, claude-sonnet-5,")
+
+    assert settings.byok_allowed_model_list == ["claude-haiku-5-5", "claude-sonnet-5"]
+
+
+def test_byok_default_model_is_allowed() -> None:
+    settings = Settings()
+
+    assert settings.byok_default_model in settings.byok_allowed_model_list

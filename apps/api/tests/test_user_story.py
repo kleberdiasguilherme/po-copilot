@@ -10,9 +10,11 @@ from app.providers.anthropic_provider import AnthropicProvider, Completion
 from app.user_story import (
     USER_STORY_SCHEMA,
     InvalidUserStoryError,
+    UserStoryV21,
     generate_user_story,
     load_prompt,
     parse_user_story,
+    schema_for,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "user_story_valid.json"
@@ -95,6 +97,7 @@ def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvide
         (lambda d: d.pop("out_of_scope"), "sem fora de escopo"),
         (lambda d: d["success_metric"].pop("how_to_measure"), "metrica sem como medir"),
         (lambda d: d.pop("size_warning"), "sem aviso de tamanho"),
+        (lambda d: d["size_warning"].update(suggested_splits=[]), "campo do v2_1 no v2"),
     ],
 )
 def test_parse_rejects_response_outside_schema(valid_json: str, mutation, reason: str) -> None:
@@ -116,6 +119,61 @@ def test_prompt_v2_asks_for_marked_assumptions() -> None:
 
     assert "[confirm]" in text
     assert "never appear in the acceptance criteria" in text
+
+
+def test_prompt_v2_1_extends_the_assumption_rule_to_done_and_edge_cases() -> None:
+    """Teste do Kleber, 16/12: um DoD com "after logging out" supunha login."""
+    text = load_prompt("user_story_v2_1").text
+
+    assert "definition of done and the edge cases" in text
+    assert "logging out and back in" in text
+    assert "Never leave a hidden dependency" in text
+
+
+def test_prompt_v2_1_asks_for_a_numeric_target_and_time_frame() -> None:
+    text = load_prompt("user_story_v2_1").text
+
+    assert "numeric target and a time frame" in text
+    assert '"Readiness improves"' in text
+
+
+def test_each_prompt_version_has_its_own_schema() -> None:
+    """O v2 no ar fica igual ao medido na F0; so o v2_1 pede os recortes."""
+    assert schema_for("user_story_v2") == USER_STORY_SCHEMA
+    assert "suggested_splits" not in json.dumps(schema_for("user_story_v2"))
+    assert "suggested_splits" in json.dumps(schema_for("user_story_v2_1"))
+    assert "suggested_splits" in load_prompt("user_story_v2_1").text
+
+
+def test_v2_1_parse_keeps_the_suggested_splits(valid_json: str) -> None:
+    data = json.loads(valid_json)
+    data["size_warning"] = {
+        "too_big": True,
+        "reason": "Export and scheduling are two stories.",
+        "suggested_splits": ["Export the report as CSV.", "Schedule the report monthly."],
+    }
+
+    story = parse_user_story(json.dumps(data), "user_story_v2_1")
+
+    assert isinstance(story, UserStoryV21)
+    assert story.size_warning.suggested_splits[1] == "Schedule the report monthly."
+
+
+def test_v2_1_parse_requires_the_suggested_splits(valid_json: str) -> None:
+    with pytest.raises(InvalidUserStoryError):
+        parse_user_story(valid_json, "user_story_v2_1")
+
+
+def test_generate_uses_the_schema_of_the_prompt_version(provider: AnthropicProvider) -> None:
+    prompt = load_prompt("user_story_v2_1")
+    data = json.loads(provider.complete.return_value.text)
+    data["size_warning"]["suggested_splits"] = []
+    provider.complete.return_value = completion(json.dumps(data))
+
+    result = generate_user_story("any description", provider, prompt)
+
+    assert provider.complete.call_args.kwargs["output_schema"] == schema_for("user_story_v2_1")
+    assert result.prompt_version == "user_story_v2_1"
 
 
 def test_schema_has_the_v2_fields_with_assumptions_before_criteria() -> None:

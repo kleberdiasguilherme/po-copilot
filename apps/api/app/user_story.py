@@ -21,6 +21,9 @@ from app.providers.anthropic_provider import AnthropicProvider, Completion
 logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
+# O prompt no ar. O v2_1 esta no repo mas ainda nao entra: na mini-eval de
+# 16/12, com o teto de 3000 tokens, o raciocinio do modelo cortou 7 de 10
+# geracoes do Sonnet (docs/evals/2026-12-haiku55-vs-sonnet5.md).
 PROMPT_NAME = "user_story_v2"
 
 # O marcador de toda premissa: o que nao veio da descricao precisa de alguem
@@ -106,10 +109,50 @@ class UserStory(BaseModel):
         return f"As a {self.as_a}, I want {self.i_want}, so that {self.so_that}"
 
 
-# Calculado uma vez: o schema e o mesmo em toda chamada. Restricoes que a API
+# v2.1 (Correcoes pedidas de 16/12): a meta numerica da metrica e os recortes
+# do aviso de tamanho. Classes proprias, e nao campos novos no v2: o v2 continua
+# no ar exatamente como foi medido na F0, e o v2.1 so entra quando passar na
+# mini-eval (docs/evals/2026-12-haiku55-vs-sonnet5.md — com o teto de 3000
+# tokens, o Sonnet foi cortado em 7 de 10).
+class SuccessMetricV21(SuccessMetric):
+    metric: str = Field(
+        description=(
+            "What changes for the user, with a numeric target and a time frame; "
+            f"values the description did not give are marked {CONFIRM_MARKER}"
+        )
+    )
+
+
+class SizeWarningV21(SizeWarning):
+    # Viram botoes no painel "What to do next" da tela, que preenchem o campo de
+    # descricao com um deles.
+    suggested_splits: list[str] = Field(
+        description=(
+            "When too_big, 2 or 3 smaller problem descriptions, one per independent "
+            "capability; empty when too_big is false"
+        )
+    )
+
+
+class UserStoryV21(UserStory):
+    success_metric: SuccessMetricV21
+    size_warning: SizeWarningV21
+
+
+# O prompt e o schema andam juntos: o nome do arquivo do prompt escolhe a classe
+# que valida a resposta.
+STORY_MODELS: dict[str, type[UserStory]] = {
+    "user_story_v2": UserStory,
+    "user_story_v2_1": UserStoryV21,
+}
+
+# Calculados uma vez: o schema e o mesmo em toda chamada. Restricoes que a API
 # nao aceita (min/max de itens) viram texto na descricao, e o Pydantic as
 # confere no parse.
-USER_STORY_SCHEMA = transform_schema(UserStory)
+STORY_SCHEMAS: dict[str, dict[str, Any]] = {
+    version: transform_schema(model) for version, model in STORY_MODELS.items()
+}
+USER_STORY_SCHEMA = STORY_SCHEMAS["user_story_v2"]
 
 
 class InvalidUserStoryError(Exception):
@@ -137,10 +180,15 @@ def load_prompt(name: str = PROMPT_NAME) -> Prompt:
     return Prompt(version=name, text=(PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def parse_user_story(text: str) -> UserStory:
-    """Valida o JSON da resposta contra o schema."""
+def schema_for(prompt_version: str) -> dict[str, Any]:
+    """O schema de saida que acompanha a versao do prompt."""
+    return STORY_SCHEMAS[prompt_version]
+
+
+def parse_user_story(text: str, prompt_version: str = PROMPT_NAME) -> UserStory:
+    """Valida o JSON da resposta contra o schema da versao do prompt."""
     try:
-        return UserStory.model_validate_json(text)
+        return STORY_MODELS[prompt_version].model_validate_json(text)
     except ValidationError as exc:
         raise InvalidUserStoryError(str(exc)) from exc
 
@@ -189,7 +237,7 @@ def generate_user_story(
     completion = provider.complete(
         system=prompt.text,
         messages=[{"role": "user", "content": description}],
-        output_schema=USER_STORY_SCHEMA,
+        output_schema=schema_for(prompt.version),
     )
     return _finish(completion, prompt, streamed=False)
 
@@ -216,7 +264,7 @@ def stream_user_story(
     for chunk in provider.stream(
         system=prompt.text,
         messages=[{"role": "user", "content": description}],
-        output_schema=USER_STORY_SCHEMA,
+        output_schema=schema_for(prompt.version),
     ):
         if isinstance(chunk, Completion):
             completion = chunk
@@ -264,7 +312,7 @@ def _finish(completion: Completion, prompt: Prompt, *, streamed: bool) -> UserSt
         )
 
     return UserStoryGeneration(
-        story=parse_user_story(completion.text),
+        story=parse_user_story(completion.text, prompt.version),
         prompt_version=prompt.version,
         completion=completion,
         generation_id=generation_id,

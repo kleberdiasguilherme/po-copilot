@@ -17,6 +17,8 @@ export type SuccessMetric = {
 export type SizeWarning = {
   too_big: boolean;
   reason: string;
+  /** So no prompt v2.1: descricoes menores, uma por capacidade independente. */
+  suggested_splits?: string[];
 };
 
 // v2 (ADR-008): o que nao veio da descricao fica em `assumptions`, cada item

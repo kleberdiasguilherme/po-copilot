@@ -1,0 +1,10 @@
+{"id": "s01-sales-report", "description": "Our sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.", "tags": ["baseline", "f0-compare"]}
+{"id": "s02-abandoned-cart", "description": "Customers forget to come back to the items they left in their cart.", "tags": ["terse", "f0-compare"]}
+{"id": "s03-support-history", "description": "Support agents can't see a customer's previous tickets when a new one arrives, so they ask the same questions again and customers get annoyed.", "tags": ["baseline", "f0-compare"]}
+{"id": "s04-shift-handover", "description": "Night-shift nurses hand over patient notes to the morning team in a paper notebook, and sometimes the notebook goes missing.", "tags": ["regulated-domain", "f0-compare"]}
+{"id": "s05-overdue-pt", "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.", "tags": ["portuguese", "f0-compare"]}
+{"id": "s06-english-study-pt", "description": "estudar para teste de ingles", "tags": ["portuguese", "vague", "hidden-dependency"]}
+{"id": "s07-too-big", "description": "Small shop owners need to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report, all in one place.", "tags": ["too-big"]}
+{"id": "s08-with-constraint", "description": "Warehouse pickers on the night shift scan items with handheld scanners. When the Wi-Fi drops, scans are lost and they have to redo the picking list. The fix must work offline for at least a full 8-hour shift.", "tags": ["constraint-given"]}
+{"id": "s09-platform-given", "description": "Gym members using our iOS app can't book a class less than 2 hours before it starts, even when there are free spots, so they just show up and the coach has no headcount.", "tags": ["platform-given", "number-given"]}
+{"id": "s10-internal-approval", "description": "Managers approve team expense claims by replying to emails, and finance can't tell which claims were approved, rejected or are still waiting.", "tags": ["internal-tool"]}

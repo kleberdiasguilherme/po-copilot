@@ -10,7 +10,7 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 |---|---|---|---|
 | — | M1 User Story Generator | ✅ Live | Public URL, streaming, copy as Markdown/JSON |
 | 1 | F0 Trust in the generator | 🚧 In progress | A visitor understands the product in 30 s; nothing is lost on reload; assumptions are marked |
-| 2 | F0B Cost + bring your own AI key | 🔨 Planned | Demo on a cheaper model with a cap; the user's key works and is never stored |
+| 2 | F0B Cost + bring your own AI key | 🚧 In progress | Demo model chosen by measurement, with a cap; the user's key works and is never stored |
 | 3 | F1 Minimal RAG with sources | 🔨 Planned | An answer cites the passage, or says "not found" without inventing |
 | 4 | F2 Stories with evidence | 🔨 Planned | Every statement has a source or is marked as an assumption |
 | 5 | F3 Feedback synthesizer | 🔨 Planned | An opportunity traces back to the original feedback |
@@ -21,7 +21,9 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 | 10 | F8 Production, cost, guardrails | 🔨 Planned | Cost, quality and value on the same dashboard |
 | 11 | F9 Pilot and case study | 🔨 Planned | A case with evidence, limitations and next steps |
 
-User stories continue from US-037. F0 covers US-037 to US-043.
+User stories continue from US-037. F0 covers US-037 to US-043; F0B covers US-044 to US-047.
+
+F0B session 1 (US-044): the [Haiku 5.5 vs Sonnet 5 mini-eval](evals/2026-12-haiku55-vs-sonnet5.md) kept the demo on Sonnet 5 with a daily cap of 10. Its 10 seed cases in `evals/cases/` are the start of the F6 dataset.
 
 ---
 

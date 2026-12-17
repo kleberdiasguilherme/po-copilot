@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_CORS_ORIGINS = "http://localhost:3000"
@@ -26,9 +27,22 @@ class Settings(BaseSettings):
 
     anthropic_api_key: str = ""
 
-    # Modelo usado em todas as chamadas. Trocar de modelo e decisao registrada
-    # (ADR-004), nao detalhe de implementacao: mude aqui, junto com um ADR.
-    anthropic_model: str = "claude-sonnet-5"
+    # Modelo por modo (US-044). Trocar de modelo e decisao registrada, nao
+    # detalhe de implementacao: mude aqui, junto com o relatorio de eval.
+    #
+    # demo_model: o do demo gratis, pago pelo credito do projeto. Escolhido pela
+    # mini-eval (docs/evals/2026-12-haiku55-vs-sonnet5.md). Antes se chamava
+    # anthropic_model: a variavel antiga ANTHROPIC_MODEL ainda vale quando
+    # DEMO_MODEL nao existe, para um painel com o nome antigo nao quebrar.
+    demo_model: str = Field(
+        default="claude-sonnet-5",
+        validation_alias=AliasChoices("DEMO_MODEL", "ANTHROPIC_MODEL", "demo_model"),
+    )
+
+    # "Traga sua IA" (F0B, sessao 2): os modelos que o visitante pode escolher
+    # com a propria chave, separados por virgula, e o padrao quando nao escolhe.
+    byok_allowed_models: str = "claude-haiku-5-5,claude-sonnet-5"
+    byok_default_model: str = "claude-haiku-5-5"
 
     environment: str = "development"
 
@@ -38,9 +52,10 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = 3600
 
     # Geracoes por dia somando todos os visitantes: o teto de gasto que nenhum
-    # numero de IPs ultrapassa. Com o max_tokens do provider, o pior caso e
-    # ~US$0,66/dia (ADR-007).
-    daily_generation_quota: int = 20
+    # numero de IPs ultrapassa. Era 20 (ADR-007); caiu para 10 pela regra da
+    # mini-eval de 16/12 (o demo continua no Sonnet 5). Com o max_tokens do
+    # provider, o pior caso passa a ~US$0,37/dia.
+    daily_generation_quota: int = 10
 
     # Origens liberadas no CORS, separadas por virgula. Em producao recebe a
     # URL da Vercel. E uma string, e nao uma lista, porque o painel do Render
@@ -51,6 +66,11 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """As origens do CORS ja separadas e sem espacos em volta."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def byok_allowed_model_list(self) -> list[str]:
+        """Os modelos do "Traga sua IA" ja separados e sem espacos em volta."""
+        return [m.strip() for m in self.byok_allowed_models.split(",") if m.strip()]
 
 
 settings = Settings()

@@ -1,0 +1,120 @@
+{
+  "case": "s05-overdue-pt",
+  "description": "Os vendedores não sabem quais clientes estão com pagamento atrasado antes de fechar um novo pedido.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-sonnet-5",
+  "model": "claude-sonnet-5",
+  "input_tokens": 3456,
+  "output_tokens": 2767,
+  "latency_ms": 28916,
+  "first_token_ms": 16619,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.03458,
+  "schema_valid": true,
+  "output": {
+    "title": "Show customer overdue-payment status before closing a new order",
+    "as_a": "salesperson",
+    "i_want": "to see whether a customer currently has an overdue payment before I close a new order for them",
+    "so_that": "I can avoid finalizing orders with customers who have outstanding debts and reduce the company's bad-debt risk",
+    "assumptions": [
+      "[confirm] Customer overdue-payment status is already tracked in a financial/ERP system that can be made accessible from the sales order flow.",
+      "[confirm] Order creation happens inside a sales/CRM tool that can display customer data before the order is finalized.",
+      "[confirm] \"Overdue\" is defined as a payment past its due date by a specific number of days; the exact threshold needs to be set.",
+      "[confirm] Salespeople have permission to view customer payment/financial status.",
+      "[confirm] Payment status data is refreshed at least once per day.",
+      "[confirm] When a customer has an overdue payment, the system shows a warning rather than hard-blocking order creation (or vice versa)."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Customer has an overdue payment",
+        "given": [
+          "a salesperson is creating a new order for a customer",
+          "the customer has at least one overdue payment"
+        ],
+        "when": [
+          "the salesperson reaches the step to close the order"
+        ],
+        "then": [
+          "the system displays a clear indication that the customer has an overdue payment",
+          "the order is not closed automatically without the salesperson acknowledging the indication"
+        ]
+      },
+      {
+        "scenario": "Customer has no overdue payment",
+        "given": [
+          "a salesperson is creating a new order for a customer",
+          "the customer has no overdue payments"
+        ],
+        "when": [
+          "the salesperson reaches the step to close the order"
+        ],
+        "then": [
+          "no overdue-payment indication is shown",
+          "the salesperson can close the order following the normal flow"
+        ]
+      },
+      {
+        "scenario": "Salesperson proceeds after seeing the overdue warning",
+        "given": [
+          "a salesperson is creating a new order for a customer with an overdue payment",
+          "the overdue-payment indication has been shown"
+        ],
+        "when": [
+          "the salesperson chooses to continue closing the order"
+        ],
+        "then": [
+          "the system records that the order was closed while the customer had an overdue payment",
+          "the order is closed as requested"
+        ]
+      },
+      {
+        "scenario": "Payment status cannot be retrieved",
+        "given": [
+          "a salesperson is creating a new order for a customer",
+          "the system cannot retrieve the customer's current payment status"
+        ],
+        "when": [
+          "the salesperson reaches the step to close the order"
+        ],
+        "then": [
+          "the system informs the salesperson that payment status is unavailable",
+          "the salesperson is not shown a false 'no overdue payment' state"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Overdue-payment indication is visible at the order-closing step for all customers with such status",
+      "Acceptance criteria scenarios are covered by automated or manual tests",
+      "Behavior when payment status is unavailable has been verified",
+      "Feature has been reviewed by at least one other team member",
+      "Any new text shown to salespeople has been reviewed for clarity"
+    ],
+    "edge_cases": [
+      "Customer has no payment history at all (new customer)",
+      "Customer has a payment that is only partially overdue",
+      "Two salespeople are closing orders for the same customer at the same time",
+      "The customer's status changes from not-overdue to overdue while the order is being created"
+    ],
+    "open_questions": [
+      "How many days past the due date should a payment be considered 'overdue'?",
+      "Should closing the order be blocked, or just flagged with a warning the salesperson can override?",
+      "Which system is the source of truth for payment status, and is an integration already available or does it need to be built?",
+      "Who, if anyone, can override or approve closing an order despite an overdue-payment warning?"
+    ],
+    "out_of_scope": [
+      "Automated collection or dunning actions triggered by overdue status",
+      "Changes to credit limits or credit approval policies",
+      "Customer-facing visibility into their own payment status",
+      "Blocking or restricting other sales activities beyond order closing"
+    ],
+    "success_metric": {
+      "metric": "The number of new orders closed for customers with an overdue payment drops by [confirm] 50% within [confirm] 8 weeks of launch",
+      "how_to_measure": "Compare, before and after the change, the count of closed orders where the customer had an overdue payment at the time of closing, cross-referencing order records with payment status history"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

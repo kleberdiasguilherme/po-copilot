@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { YOU_ARE_HERE } from "../status";
 import { markAwake, wakeApi } from "../wake";
+import { YouAreHere } from "../you-are-here";
 import { FEEDBACK_REASONS, feedbackPayload, type FeedbackReason, type Vote } from "./feedback";
 import {
   SECTION_TITLES,
@@ -13,6 +15,7 @@ import {
   type StorySection,
 } from "./format";
 import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./input-guide";
+import { isTooBig, reviewStage, splitSuggestions, withKnownFacts } from "./next-steps";
 import {
   addToHistory,
   browserStorage,
@@ -57,7 +60,7 @@ const GENERATION_ID = /^[0-9a-f]{32}$/;
  * Sem NEXT_PUBLIC_API_URL (rodando local sem backend, ou num preview) o
  * formulario fica desabilitado com um aviso, em vez de falhar a cada clique.
  */
-export function Generator() {
+export function Generator({ children }: { children?: ReactNode }) {
   const [description, setDescription] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
   // Liga depois da primeira tentativa de enviar: a mensagem de minimo nao
@@ -107,7 +110,9 @@ export function Generator() {
   // O clique mostra o porque e nao envia nada.
   const validationError = attempted ? descriptionError(description) : null;
 
-  function fillExample(text: string) {
+  // Exemplos, recortes sugeridos e o bloco "Known facts" preenchem o campo do
+  // mesmo jeito. O foco leva a tela de volta ao campo, perto do Generate.
+  function fillDescription(text: string) {
     setDescription(text);
     setAttempted(false);
     textareaRef.current?.focus();
@@ -235,140 +240,151 @@ export function Generator() {
     }
   }
 
+  // Passo 2 so com a story concluida na tela; gerando, ainda e o passo 1.
+  const showingResult =
+    result !== null &&
+    (state.kind === "idle" || (state.kind === "error" && !(state.story && hasText(state.story))));
+
   return (
-    <div className="mt-10">
-      {!API_URL && (
-        <p className="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-black/70 dark:text-white/70">
-          This build is not connected to the API. To try the generator here,
-          clone the repository and run it locally with your own API key.
-        </p>
-      )}
-
-      <form onSubmit={generate} noValidate>
-        <label
-          htmlFor="description"
-          className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50"
-        >
-          Problem description
-        </label>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-black/55 dark:text-white/55">Try an example:</span>
-          {INPUT_EXAMPLES.map((example) => (
-            <button
-              key={example.label}
-              type="button"
-              onClick={() => fillExample(example.text)}
-              disabled={inputDisabled}
-              className="rounded-full border border-black/15 px-3 py-1 text-sm transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white"
-            >
-              {example.label}
-            </button>
-          ))}
-        </div>
-
-        <textarea
-          ref={textareaRef}
-          id="description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder={PLACEHOLDER}
-          rows={5}
-          maxLength={DESCRIPTION_MAX}
-          disabled={inputDisabled}
-          aria-invalid={validationError ? true : undefined}
-          aria-describedby={`description-notes${validationError ? " description-error" : ""}`}
-          className="mt-3 block w-full resize-y rounded-xl border border-black/15 bg-transparent px-4 py-3 text-base leading-relaxed placeholder:text-black/35 focus-visible:border-black/40 focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500/60 dark:border-white/20 dark:placeholder:text-white/35 dark:focus-visible:border-white/50"
-        />
-
-        {validationError && (
-          <p
-            id="description-error"
-            role="alert"
-            className="mt-2 text-sm text-red-700 dark:text-red-400"
-          >
-            {validationError}
+    <>
+      <YouAreHere data={showingResult ? reviewStage(result.story) : YOU_ARE_HERE.userStory} />
+      {children}
+      <div className="mt-10">
+        {!API_URL && (
+          <p className="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-black/70 dark:text-white/70">
+            This build is not connected to the API. To try the generator here,
+            clone the repository and run it locally with your own API key.
           </p>
         )}
 
-        <ul
-          id="description-notes"
-          className="mt-3 space-y-1 text-xs leading-relaxed text-black/55 dark:text-white/55"
-        >
-          {INPUT_NOTES.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
+        <form onSubmit={generate} noValidate>
+          <label
+            htmlFor="description"
+            className="text-sm font-medium tracking-wide text-black/50 uppercase dark:text-white/50"
+          >
+            Problem description
+          </label>
 
-        <div className="mt-4 flex flex-wrap items-center gap-4">
-          <button
-            type="submit"
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-black/55 dark:text-white/55">Try an example:</span>
+            {INPUT_EXAMPLES.map((example) => (
+              <button
+                key={example.label}
+                type="button"
+                onClick={() => fillDescription(example.text)}
+                disabled={inputDisabled}
+                className="rounded-full border border-black/15 px-3 py-1 text-sm transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white"
+              >
+                {example.label}
+              </button>
+            ))}
+          </div>
+
+          <textarea
+            ref={textareaRef}
+            id="description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder={PLACEHOLDER}
+            rows={5}
+            maxLength={DESCRIPTION_MAX}
             disabled={inputDisabled}
-            className="inline-flex items-center gap-2 rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
-          >
-            {busy && (
-              <span
-                aria-hidden="true"
-                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-              />
-            )}
-            {busy ? "Generating…" : "Generate"}
-          </button>
-          <span
-            className="font-mono text-xs text-black/45 dark:text-white/45"
-          >
-            {description.length.toLocaleString("en")} /{" "}
-            {DESCRIPTION_MAX.toLocaleString("en")} characters
-          </span>
-        </div>
-      </form>
+            aria-invalid={validationError ? true : undefined}
+            aria-describedby={`description-notes${validationError ? " description-error" : ""}`}
+            className="mt-3 block w-full resize-y rounded-xl border border-black/15 bg-transparent px-4 py-3 text-base leading-relaxed placeholder:text-black/35 focus-visible:border-black/40 focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500/60 dark:border-white/20 dark:placeholder:text-white/35 dark:focus-visible:border-white/50"
+          />
 
-      {history.length > 0 && (
-        <HistoryList
-          items={history}
-          currentId={result?.generationId}
-          disabled={busy}
-          onOpen={openSaved}
-          onDelete={deleteSaved}
-        />
-      )}
+          {validationError && (
+            <p
+              id="description-error"
+              role="alert"
+              className="mt-2 text-sm text-red-700 dark:text-red-400"
+            >
+              {validationError}
+            </p>
+          )}
 
-      <div aria-live="polite" className="mt-12">
-        {state.kind === "waking" && <Waking startedAt={state.startedAt} />}
-        {state.kind === "loading" && <Loading startedAt={state.startedAt} />}
-        {state.kind === "error" && (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75"
+          <ul
+            id="description-notes"
+            className="mt-3 space-y-1 text-xs leading-relaxed text-black/55 dark:text-white/55"
           >
-            {state.message}
-          </p>
+            {INPUT_NOTES.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            <button
+              type="submit"
+              disabled={inputDisabled}
+              className="inline-flex items-center gap-2 rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-white/80 dark:focus-visible:outline-white"
+            >
+              {busy && (
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+                />
+              )}
+              {busy ? "Generating…" : "Generate"}
+            </button>
+            <span
+              className="font-mono text-xs text-black/45 dark:text-white/45"
+            >
+              {description.length.toLocaleString("en")} /{" "}
+              {DESCRIPTION_MAX.toLocaleString("en")} characters
+            </span>
+          </div>
+        </form>
+
+        {history.length > 0 && (
+          <HistoryList
+            items={history}
+            currentId={result?.generationId}
+            disabled={busy}
+            onOpen={openSaved}
+            onDelete={deleteSaved}
+          />
         )}
-        {state.kind === "streaming" && (
-          <Provisional status="generating" startedAt={state.startedAt}>
-            <StoryView story={state.story} provisional />
-          </Provisional>
-        )}
-        {state.kind === "error" && state.story && hasText(state.story) && (
-          <Provisional status="incomplete">
-            <StoryView story={state.story} provisional />
-          </Provisional>
-        )}
-        {/* A story salva fica na tela fora de uma geracao em andamento — e
-            tambem junto de um erro que nao trouxe parcial (um 429, por
-            exemplo): o trabalho anterior nao some por causa dele. */}
-        {result &&
-          (state.kind === "idle" ||
-            (state.kind === "error" && !(state.story && hasText(state.story)))) && (
+
+        <div aria-live="polite" className="mt-12">
+          {state.kind === "waking" && <Waking startedAt={state.startedAt} />}
+          {state.kind === "loading" && <Loading startedAt={state.startedAt} />}
+          {state.kind === "error" && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75"
+            >
+              {state.message}
+            </p>
+          )}
+          {state.kind === "streaming" && (
+            <Provisional status="generating" startedAt={state.startedAt}>
+              <StoryView story={state.story} provisional />
+            </Provisional>
+          )}
+          {state.kind === "error" && state.story && hasText(state.story) && (
+            <Provisional status="incomplete">
+              <StoryView story={state.story} provisional />
+            </Provisional>
+          )}
+          {/* A story salva fica na tela fora de uma geracao em andamento — e
+              tambem junto de um erro que nao trouxe parcial (um 429, por
+              exemplo): o trabalho anterior nao some por causa dele. */}
+          {showingResult && (
             <ResultView
               key={result.generationId}
               result={result}
               outOfDate={isOutOfDate(result, description)}
               onRegenerate={() => generate()}
+              onUseSplit={fillDescription}
+              onAnswerQuestions={() =>
+                fillDescription(withKnownFacts(description, result.story.open_questions))
+              }
             />
           )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -413,10 +429,14 @@ function ResultView({
   result,
   outOfDate,
   onRegenerate,
+  onUseSplit,
+  onAnswerQuestions,
 }: {
   result: SavedGeneration;
   outOfDate: boolean;
   onRegenerate: () => void;
+  onUseSplit: (text: string) => void;
+  onAnswerQuestions: () => void;
 }) {
   return (
     <div>
@@ -447,14 +467,114 @@ function ResultView({
         <StoryView story={result.story} copyable />
       </div>
 
-      {/* A mesma barra no fim: quem leu ate aqui nao precisa voltar ao topo. */}
-      <div className="mt-12 border-t border-black/10 pt-8 dark:border-white/15">
-        <CopyActions story={result.story} />
-        {API_URL && GENERATION_ID.test(result.generationId) && result.promptVersion && (
-          <Feedback generation={result} />
-        )}
-      </div>
+      <NextSteps
+        result={result}
+        onUseSplit={onUseSplit}
+        onAnswerQuestions={onAnswerQuestions}
+      />
     </div>
+  );
+}
+
+/**
+ * "What to do next", no fim da story (teste do Kleber, 16/12): quem chega ao fim
+ * sabe o proximo passo, em ordem — dividir se for grande, responder as
+ * perguntas, levar para a ferramenta, votar.
+ */
+function NextSteps({
+  result,
+  onUseSplit,
+  onAnswerQuestions,
+}: {
+  result: SavedGeneration;
+  onUseSplit: (text: string) => void;
+  onAnswerQuestions: () => void;
+}) {
+  const { story } = result;
+  const tooBig = isTooBig(story);
+  const splits = splitSuggestions(story);
+  const questions = story.open_questions.length;
+  const canVote = Boolean(
+    API_URL && GENERATION_ID.test(result.generationId) && result.promptVersion,
+  );
+
+  const step = "border-t border-black/10 pt-6 first:border-t-0 first:pt-0 dark:border-white/15";
+  const title = "text-base font-semibold";
+  const hint = "mt-1 text-sm leading-relaxed text-black/60 dark:text-white/60";
+  const action =
+    "rounded-lg border border-black/15 px-3 py-1.5 text-left text-sm transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white";
+
+  return (
+    <section
+      aria-labelledby="next-steps-title"
+      className="mt-12 rounded-xl border border-black/10 p-5 sm:p-6 dark:border-white/15"
+    >
+      <h2 id="next-steps-title" className="text-lg font-semibold tracking-tight">
+        What to do next
+      </h2>
+      <ol className="mt-5 space-y-6">
+        {tooBig && (
+          <li className={step}>
+            <p className={title}>
+              This story is too big — describe just one part and generate again
+            </p>
+            {splits.length > 0 ? (
+              <>
+                <p className={hint}>Pick one part to fill in the description:</p>
+                <div className="mt-3 flex flex-col gap-2">
+                  {splits.map((text) => (
+                    <button
+                      key={text}
+                      type="button"
+                      onClick={() => onUseSplit(text)}
+                      className={action}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className={hint}>
+                Edit the description above so it covers one of the capabilities in
+                the size warning, then generate again.
+              </p>
+            )}
+          </li>
+        )}
+
+        {questions > 0 && (
+          <li className={step}>
+            <p className={title}>Answer the open questions</p>
+            <p className={hint}>
+              Adds a &ldquo;Known facts&rdquo; block to your description with one
+              line per question. Fill in the answers, then click Generate.
+            </p>
+            <button type="button" onClick={onAnswerQuestions} className={`${action} mt-3`}>
+              Add the {questions === 1 ? "question" : `${questions} questions`} to my
+              description
+            </button>
+          </li>
+        )}
+
+        <li className={step}>
+          <p className={title}>Copy to Jira / Azure / Linear</p>
+          <p className={hint}>
+            Paste the Markdown into your tool. A dedicated export is planned for
+            phase F2.
+          </p>
+          <div className="mt-3">
+            <CopyActions story={story} />
+          </div>
+        </li>
+
+        {canVote && (
+          <li className={step}>
+            <Feedback generation={result} />
+          </li>
+        )}
+      </ol>
+    </section>
   );
 }
 

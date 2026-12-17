@@ -1,0 +1,112 @@
+{
+  "case": "s01-sales-report",
+  "description": "Our sales managers rebuild the monthly report in a spreadsheet by hand every time finance asks for the numbers.",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3457,
+  "output_tokens": 2641,
+  "latency_ms": 16133,
+  "first_token_ms": 11859,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.00167,
+  "schema_valid": true,
+  "output": {
+    "title": "Generate the monthly sales report without rebuilding it by hand",
+    "as_a": "sales manager",
+    "i_want": "to get the monthly sales report generated from the sales data, without rebuilding it by hand in a spreadsheet each time finance asks for the numbers",
+    "so_that": "I can give finance the figures quickly and without the manual work of rebuilding the report",
+    "assumptions": [
+      "[confirm] The sales figures needed for the monthly report already exist in a system the sales managers can access",
+      "[confirm] Finance asks for the monthly numbers once per month",
+      "[confirm] The generated report keeps the same content and structure as the spreadsheet managers build today",
+      "[confirm] Only sales managers need access to the report"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Report matches the hand-built figures for a complete month",
+        "given": [
+          "the sales figures for the month are complete"
+        ],
+        "when": [
+          "a sales manager requests the report for that month"
+        ],
+        "then": [
+          "the report shows the same figures as the spreadsheet built by hand for that month"
+        ]
+      },
+      {
+        "scenario": "Manager takes the report out to share with finance",
+        "given": [
+          "a sales manager has generated the report for a month"
+        ],
+        "when": [
+          "the manager saves a copy of the report to pass on to finance"
+        ],
+        "then": [
+          "the copy contains the same figures as the report on screen",
+          "no figures need to be retyped or recalculated by the manager"
+        ]
+      },
+      {
+        "scenario": "Report for a month with missing sales data",
+        "given": [
+          "sales figures for part of the month are missing"
+        ],
+        "when": [
+          "a sales manager requests the report for that month"
+        ],
+        "then": [
+          "the report marks which data is missing",
+          "the report does not present the incomplete totals as final"
+        ]
+      },
+      {
+        "scenario": "No sales data for the requested month",
+        "given": [
+          "there are no sales figures for the requested month"
+        ],
+        "when": [
+          "a sales manager requests the report for that month"
+        ],
+        "then": [
+          "the system shows a message that there is no data for that month",
+          "no report is produced"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Report figures for a sample past month are checked against the hand-built spreadsheet and match",
+      "Sales managers and a finance representative review the generated report and confirm it covers what finance asks for",
+      "Acceptance criteria are covered by automated or manual tests",
+      "Short how-to note for managers is written and shared with the team"
+    ],
+    "edge_cases": [
+      "Sales data is corrected after the report for that month has already been generated",
+      "Sales data for the month arrives late, after finance has already asked for the numbers",
+      "A month with partial data is requested before the month has closed",
+      "A user without access to the report requests it",
+      "Very large numbers of sales records make generating the report slow"
+    ],
+    "open_questions": [
+      "Which exact figures and breakdowns does finance need in the monthly report?",
+      "Which system holds the sales data today, and is it the single source for these figures?",
+      "In what format does finance want the numbers, and how do they receive it?"
+    ],
+    "out_of_scope": [
+      "Changes to how sales data is entered or stored",
+      "Automatic sending of the report to finance",
+      "Forecasting or new analysis beyond what the hand-built report contains",
+      "Reports for roles other than sales managers"
+    ],
+    "success_metric": {
+      "metric": "Time sales managers spend building the monthly report falls by [confirm] 80% from the current baseline within [confirm] 2 months of release",
+      "how_to_measure": "Compare managers' reported hours per monthly report before release with the two months after release, and count how many finance requests still need the report rebuilt by hand"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}

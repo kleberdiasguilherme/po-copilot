@@ -59,6 +59,16 @@ def test_not_useful_vote_is_logged_with_reason_version_and_id(
     ]
 
 
+@pytest.mark.parametrize("version", ["user_story_v2_1", "user_story_v10"])
+def test_point_versions_of_the_prompt_are_accepted(client: TestClient, version: str) -> None:
+    assert client.post("/api/feedback", json=vote(prompt_version=version)).status_code == 204
+
+
+@pytest.mark.parametrize("version", ["user_story_v2_", "user_story_v2.1", "other_v2"])
+def test_malformed_prompt_versions_are_rejected(client: TestClient, version: str) -> None:
+    assert client.post("/api/feedback", json=vote(prompt_version=version)).status_code == 422
+
+
 def test_log_line_starts_with_the_feedback_prefix(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:

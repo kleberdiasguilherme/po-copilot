@@ -1,0 +1,102 @@
+{
+  "case": "s06-english-study-pt",
+  "description": "estudar para teste de ingles",
+  "prompt": "user_story_v2_1",
+  "requested_model": "claude-haiku-5-5",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3429,
+  "output_tokens": 1721,
+  "latency_ms": 9580,
+  "first_token_ms": 5754,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.0012,
+  "schema_valid": true,
+  "output": {
+    "title": "Study material for English test preparation",
+    "as_a": "student preparing for an English test",
+    "i_want": "to study practice material for the English test I am going to take",
+    "so_that": "I feel better prepared and do well on the test",
+    "assumptions": [
+      "[confirm] The learner is preparing for a specific English test that the app or content covers.",
+      "[confirm] The practice material is provided by the product, not created by the learner.",
+      "[confirm] The study material is available in a web or mobile app.",
+      "[confirm] Learners need an account to access the study material.",
+      "[confirm] A learner's progress is saved between sessions."
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Learner opens practice material for a chosen English test",
+        "given": [
+          "the learner is in the study area",
+          "practice material exists for the English test the learner chose"
+        ],
+        "when": [
+          "the learner selects that English test"
+        ],
+        "then": [
+          "the practice material for that test is shown",
+          "the learner can start studying right away"
+        ]
+      },
+      {
+        "scenario": "Learner answers a practice question",
+        "given": [
+          "the learner has opened practice material for an English test"
+        ],
+        "when": [
+          "the learner answers a practice question"
+        ],
+        "then": [
+          "the learner sees whether the answer is correct",
+          "the learner can move on to the next question"
+        ]
+      },
+      {
+        "scenario": "No material exists for the chosen test",
+        "given": [
+          "the learner is in the study area",
+          "no practice material exists for the English test the learner chose"
+        ],
+        "when": [
+          "the learner selects that English test"
+        ],
+        "then": [
+          "the learner sees a message that no material is available for this test",
+          "the learner is offered a way to choose another test"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Acceptance criteria are covered by automated or manual tests and pass",
+      "Code is reviewed and merged",
+      "Practice material for the supported tests is reviewed by the PO",
+      "Behaviour is checked on the platforms confirmed by the PO"
+    ],
+    "edge_cases": [
+      "The chosen English test has no practice material",
+      "The learner leaves the session in the middle of a practice question",
+      "The learner returns after a long break and wants to continue where they stopped (depends on saved progress)",
+      "The learner has no account and cannot save progress (depends on account assumption)"
+    ],
+    "open_questions": [
+      "Which English tests are covered in the first release?",
+      "Who creates and maintains the practice material?",
+      "Does the learner need an account to use the study area, or can they start immediately?"
+    ],
+    "out_of_scope": [
+      "Booking or taking the official English test",
+      "Grading or certifying the learner's English level",
+      "Feedback or corrections from a human teacher",
+      "Creating new practice material from the learner's own files"
+    ],
+    "success_metric": {
+      "metric": "Share of learners who complete at least one practice session before their test rises from the current baseline to ≥ [confirm] 60% within [confirm] 4 weeks of release",
+      "how_to_measure": "Count of learners who finish at least one practice session divided by all learners who open the study area, compared with the same figure before release"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  }
+}
