@@ -24,12 +24,17 @@ import {
   parseDocuments,
   passageFor,
   readWorkspace,
+  reindexNote,
+  reindexUrl,
   similarityPercent,
+  voteThanks,
+  voteUrl,
   workspaceHeaders,
   writeWorkspace,
   type AskResponse,
   type DocumentItem,
   type Passage,
+  type QueryVote,
   type WorkspaceCredentials,
 } from "./workspace";
 
@@ -44,7 +49,15 @@ const NOTICE =
 const EXPIRED_MESSAGE =
   "Your workspace was not found: it was deleted after 7 days without use, or from another tab. Start a new one.";
 
-type Busy = null | "waking" | "workspace" | "upload" | "ask" | `delete:${string}`;
+type Busy =
+  | null
+  | "waking"
+  | "workspace"
+  | "upload"
+  | "ask"
+  | "vote"
+  | `delete:${string}`
+  | `reindex:${string}`;
 
 type ApiResult = { status: number; body: unknown };
 
@@ -86,6 +99,7 @@ export function ContextWorkspace() {
   const [askedQuestion, setAskedQuestion] = useState("");
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [openChunk, setOpenChunk] = useState<string | null>(null);
+  const [vote, setVote] = useState<QueryVote | null>(null);
 
   // O storage so existe no navegador: a leitura espera a montagem.
   useEffect(() => {
@@ -266,6 +280,45 @@ export function ContextWorkspace() {
     });
   }
 
+  function reindexDocument(doc: DocumentItem) {
+    if (!credentials) return;
+    setUploadNote(null);
+    void run(`reindex:${doc.document_id}`, async () => {
+      const result = await call(reindexUrl(credentials.id, doc.document_id), {
+        method: "POST",
+        headers: workspaceHeaders(credentials),
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") {
+        return forget(EXPIRED_MESSAGE);
+      }
+      if (result.status !== 200) {
+        setError(detail(result, "Could not reindex the document. Try again."));
+        return;
+      }
+      setUploadNote(reindexNote(doc.title, result.body));
+      // Os trechos ganharam ids novos: a resposta na tela aponta para os antigos.
+      if (answer?.passages.some((p) => p.document_id === doc.document_id)) setAnswer(null);
+      await loadDocuments(credentials);
+    });
+  }
+
+  function sendVote(value: QueryVote) {
+    if (!credentials || !answer?.query_id) return;
+    const queryId = answer.query_id;
+    void run("vote", async () => {
+      const result = await call(voteUrl(credentials.id, queryId), {
+        method: "PUT",
+        body: JSON.stringify({ vote: value }),
+        headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+      });
+      if (result.status !== 204) {
+        setError(detail(result, "Could not record the vote. Try again."));
+        return;
+      }
+      setVote(value);
+    });
+  }
+
   function ask(event: FormEvent) {
     event.preventDefault();
     if (!credentials) return;
@@ -293,6 +346,7 @@ export function ContextWorkspace() {
       setAskedQuestion(q);
       setAnswer(parsed);
       setOpenChunk(null);
+      setVote(null);
     });
   }
 
@@ -305,7 +359,9 @@ export function ContextWorkspace() {
         ? "Splitting the document into passages and indexing them…"
         : busy === "ask"
           ? "Searching your documents…"
-          : null;
+          : busy?.startsWith("reindex:")
+            ? "Splitting the document again and re-embedding its passages…"
+            : null;
 
   return (
     <div>
@@ -398,15 +454,27 @@ export function ContextWorkspace() {
                         passage{doc.chunk_count === 1 ? "" : "s"}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className={SECONDARY}
-                      disabled={busy !== null}
-                      onClick={() => removeDocument(doc)}
-                      aria-label={`Remove ${doc.title}`}
-                    >
-                      {busy === `delete:${doc.document_id}` ? "Removing…" : "Remove"}
-                    </button>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        className={SECONDARY}
+                        disabled={busy !== null}
+                        onClick={() => reindexDocument(doc)}
+                        aria-label={`Reindex ${doc.title}`}
+                        title="Split the document into passages again and re-embed them"
+                      >
+                        {busy === `reindex:${doc.document_id}` ? "Reindexing…" : "Reindex"}
+                      </button>
+                      <button
+                        type="button"
+                        className={SECONDARY}
+                        disabled={busy !== null}
+                        onClick={() => removeDocument(doc)}
+                        aria-label={`Remove ${doc.title}`}
+                      >
+                        {busy === `delete:${doc.document_id}` ? "Removing…" : "Remove"}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -507,6 +575,28 @@ export function ContextWorkspace() {
                 openChunk={openChunk}
                 onToggle={(id) => setOpenChunk((current) => (current === id ? null : id))}
               />
+            )}
+            {answer?.query_id && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-black/60 dark:text-white/60">Was this answer useful?</span>
+                {(["useful", "not_useful"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`${SECONDARY} ${vote === value ? "bg-black/5 dark:bg-white/10" : ""}`}
+                    aria-pressed={vote === value}
+                    disabled={busy !== null}
+                    onClick={() => sendVote(value)}
+                  >
+                    {value === "useful" ? "Useful" : "Not useful"}
+                  </button>
+                ))}
+                {vote && (
+                  <span role="status" className="text-black/60 dark:text-white/60">
+                    {voteThanks(vote)}
+                  </span>
+                )}
+              </div>
             )}
           </section>
         </>

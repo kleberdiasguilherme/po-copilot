@@ -1,9 +1,9 @@
 # PO Copilot
 
 > A practical AI Product Manager toolkit for Product Owners and Product Managers.
-> Live today: the User Story Generator. Built with Claude, Next.js, and FastAPI.
+> Live today: the User Story Generator and RAG context (answers from your documents, with verified citations). Built with Claude, Next.js, and FastAPI.
 
-**Status:** M1 shipped — the User Story Generator is live. The evolution plan (phases F0–F9 below) adds the other modules one pull request at a time.
+**Status:** M1 shipped and F1 (RAG with sources) live. The evolution plan (phases F0–F9 below) adds the other modules one pull request at a time.
 **Live demo:** https://po-copilot-kleberdias.vercel.app
 **Author:** Kleber Dias Guilherme — [LinkedIn](https://www.linkedin.com/in/kleberdiasguilherme/)
 
@@ -31,7 +31,7 @@ Each module of the site shows the same status in its navigation; the single sour
 | M1 | User Story Generator | ✅ Live |
 | F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
 | F0B | Cost control and "bring your own AI key" | 🚧 In progress |
-| F1 | RAG context: answers from your documents, with the source passage cited | 🚧 In progress (the `/context` screen: add documents, ask, answers cite verified passages or say "not enough evidence"; remove/reindex logging and the eval seed next) |
+| F1 | RAG context: answers from your documents, with the source passage cited | ✅ Live (`/context`; [seed evals](docs/evals/2026-12-rag-seed.md): 10/10) |
 | F2 | Stories with evidence: every statement sourced or marked as an assumption | 🔨 Planned |
 | F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
 | F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |
@@ -47,6 +47,10 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 
 Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model. It streams as it generates, and the result copies as Markdown or JSON, whole or one section at a time. The input, the last story and the 10 most recent generations are kept in your browser's local storage (never on the server), so a reload loses nothing; editing the input flags the story as out of date. A useful / not useful vote sends only metadata (generation id, prompt version, reasons), never the story text.
 
+### RAG context — live
+
+Start an anonymous demo workspace (no login; deleted after 7 days without use), add up to 10 synthetic documents (pasted text, .txt, .md or .csv, up to 100 KB each) and ask questions answered only from them. Retrieval is semantic: Voyage embeddings in pgvector. When no passage is close enough, the answer is "not enough evidence" and no model is called. Above the threshold, the model answers with citations, and every quote is checked word for word against the passage it cites — a quote that does not match is removed, and an answer with none left becomes "not enough evidence". Clicking a citation opens the passage with the quote highlighted. Documents can be removed (their passages go with them) or reindexed; every question is logged in the workspace's own `rag_queries` table (passages used, model, tokens, latency, estimated cost, the useful / not useful vote) and never in the server log. The first 10 seed cases passed 10 of 10 ([report](docs/evals/2026-12-rag-seed.md)).
+
 ### The modules that follow — planned
 
 Every planned module already has a page on the site with its done criterion, so the navigation never leads to a dead end. None of them is described as working until the pull request that delivers it updates its status.
@@ -58,8 +62,8 @@ Every planned module already has a page on the site with its done criterion, so 
 | Frontend | Next.js 16 (App Router) + TypeScript + Tailwind | Fast to ship, familiar from prior work |
 | Backend | Python 3.13 + FastAPI + Pydantic | The retrieval and fine-tuning ecosystem is native to Python |
 | LLM | Claude Haiku 5.5 via Anthropic API for the free demo (chosen by the [mini-eval](docs/evals/2026-12-thinking-disabled.md)); Haiku 5.5 or Sonnet 5 with the visitor's own key | Daily working familiarity, and prompt caching to keep the project inside a US$100/month budget |
-| RAG *(in progress, F1)* | pgvector (on Neon) + Voyage `voyage-4-lite` embeddings, no framework ([ADR-001](docs/adr/ADR-001-retrieval-pgvector-neon-voyage.md)) | Low cost and full control over chunking, indexing, and retrieval |
-| Storage *(in progress, F1)* | PostgreSQL 18 on Neon | Vectors and application data in one system to reason about |
+| RAG | pgvector (on Neon) + Voyage `voyage-4-lite` embeddings, no framework ([ADR-001](docs/adr/ADR-001-retrieval-pgvector-neon-voyage.md)) | Low cost and full control over chunking, indexing, and retrieval |
+| Storage | PostgreSQL 18 on Neon | Vectors and application data in one system to reason about |
 | Deploy | Vercel (front) + Render free plan (API) | Zero added spend. Render's free plan runs a single instance, which keeps the in-memory cost limits valid; the price is a ~1 min cold start after 15 idle minutes (ADR-007) |
 | Observability *(planned, F8)* | PostHog (product) + Sentry (errors) + custom Anthropic cost dashboard | LLMOps discipline |
 | Fine-tuning (M4) | Hugging Face + Google Colab + DistilBERT | Cost-effective for a classification task |
@@ -89,7 +93,7 @@ Every planned module already has a page on the site with its done criterion, so 
 Architecture decisions are documented in `docs/adr/`:
 
 - **ADR-000** — Base architecture *(written)*
-- **ADR-001** — Retrieval: pgvector on Neon + Voyage embeddings, vs. Pinecone *(written; RAG itself is in progress, F1)*
+- **ADR-001** — Retrieval: pgvector on Neon + Voyage embeddings, vs. Pinecone *(written)*
 - **ADR-002** — LLMOps: observability, guardrails, cost control *(planned, M3)*
 - **ADR-003** — Fine-tuned classifier vs. LLM classification *(planned, M4)*
 - **ADR-004** — Update the model identifier to Claude Sonnet 5 *(written)*
@@ -97,7 +101,7 @@ Architecture decisions are documented in `docs/adr/`:
 - **ADR-006** — Stream the user story as partial JSON snapshots, parsed on the server *(written)*
 - **ADR-007** to **ADR-009** — Free hosting and cost guards; story separates facts, assumptions and questions; demo model and bring-your-own-key *(written)*
 - **ADR-010** — Generations run with thinking disabled; the demo moves to Haiku 5.5 *(written)*
-- **ADR-011** — Anonymous workspaces, 7-day retention and limits *(written; the API exists, the RAG screen is in progress, F1)*
+- **ADR-011** — Anonymous workspaces, 7-day retention and limits *(written)*
 
 ## Running locally
 

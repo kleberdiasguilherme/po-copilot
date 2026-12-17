@@ -1,0 +1,301 @@
+{
+  "voyage_model": "voyage-4-lite",
+  "demo_model": "claude-haiku-5-5",
+  "prompt": "rag_answer_v1",
+  "threshold": 0.35,
+  "top_k": 6,
+  "documents": [
+    "data-retention.md",
+    "mobile-release-4-3.md",
+    "subscription-policy.md"
+  ],
+  "chunks": 3,
+  "voyage_tokens": 569,
+  "passed": 10,
+  "total": 10,
+  "anthropic_cost_usd": 0.002084,
+  "cases": [
+    {
+      "id": "in-01-trial-length",
+      "question": "How long is the free trial?",
+      "expected": "answer",
+      "top_similarity": 0.4864,
+      "top_document": "subscription-policy.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2141,
+      "output_tokens": 189,
+      "latency_ms": 2925,
+      "estimated_cost_usd": 0.000309,
+      "not_found": false,
+      "not_found_reason": null,
+      "answer": "The free trial lasts 14 days, and no credit card is needed to start it. When the trial ends, the workspace switches to the Free plan unless a paid plan is chosen.",
+      "confidence": {
+        "level": "high",
+        "reason": "Source S1 (subscription-policy.md) states the 14-day trial length directly."
+      },
+      "citations": [
+        {
+          "document": "subscription-policy.md",
+          "quote": "Every new workspace starts with a free trial of 14 days."
+        },
+        {
+          "document": "subscription-policy.md",
+          "quote": "No credit card is needed to start the trial."
+        }
+      ],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "answered from the right document, with the expected fact"
+    },
+    {
+      "id": "in-02-cancel-access",
+      "question": "If we cancel our subscription, do we lose the paid features right away?",
+      "expected": "answer",
+      "top_similarity": 0.4993,
+      "top_document": "subscription-policy.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2154,
+      "output_tokens": 160,
+      "latency_ms": 1735,
+      "estimated_cost_usd": 0.000295,
+      "not_found": false,
+      "not_found_reason": null,
+      "answer": "No. After cancelling, the team keeps access to the paid features until the end of the current billing period; nothing is removed on the day of the cancellation.",
+      "confidence": {
+        "level": "high",
+        "reason": "Source S1 (subscription-policy.md) states directly that paid features remain until the end of the current billing period."
+      },
+      "citations": [
+        {
+          "document": "subscription-policy.md",
+          "quote": "the team keeps access to the paid features until the end of the current billing period"
+        }
+      ],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "answered from the right document, with the expected fact"
+    },
+    {
+      "id": "in-03-backup-retention",
+      "question": "How long are backups kept after an account is deleted?",
+      "expected": "answer",
+      "top_similarity": 0.6055,
+      "top_document": "data-retention.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2093,
+      "output_tokens": 171,
+      "latency_ms": 1613,
+      "estimated_cost_usd": 0.000295,
+      "not_found": false,
+      "not_found_reason": null,
+      "answer": "Encrypted backups that may still contain the data are kept for 90 days after an account is deleted, and then they are overwritten. The live database removes the data within 30 days.",
+      "confidence": {
+        "level": "high",
+        "reason": "The retention period for backups is stated directly in source S1 (data-retention.md)."
+      },
+      "citations": [
+        {
+          "document": "data-retention.md",
+          "quote": "Encrypted backups that may still contain the data are kept for 90 days and then overwritten."
+        }
+      ],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "answered from the right document, with the expected fact"
+    },
+    {
+      "id": "in-04-export-formats",
+      "question": "Which file formats can I export my workspace data in?",
+      "expected": "answer",
+      "top_similarity": 0.5506,
+      "top_document": "data-retention.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2093,
+      "output_tokens": 175,
+      "latency_ms": 1504,
+      "estimated_cost_usd": 0.000297,
+      "not_found": false,
+      "not_found_reason": null,
+      "answer": "You can export workspace data as JSON or as CSV files. CSV is delivered as one file per table in a zip archive, sent by e-mail link that expires after 24 hours. Any admin can start the export from Settings > Data > Export.",
+      "confidence": {
+        "level": "high",
+        "reason": "Source S1 (data-retention.md) states the export formats directly."
+      },
+      "citations": [
+        {
+          "document": "data-retention.md",
+          "quote": "The export is available as JSON or as CSV files, one file per table"
+        }
+      ],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "answered from the right document, with the expected fact"
+    },
+    {
+      "id": "in-05-android-version",
+      "question": "What is the minimum Android version for the new mobile app?",
+      "expected": "answer",
+      "top_similarity": 0.5482,
+      "top_document": "mobile-release-4-3.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2099,
+      "output_tokens": 171,
+      "latency_ms": 1430,
+      "estimated_cost_usd": 0.000295,
+      "not_found": false,
+      "not_found_reason": null,
+      "answer": "The minimum Android version for mobile app version 4.3 is Android 10. The document states that version 4.3 needs Android 10 or newer, or iOS 16 or newer.",
+      "confidence": {
+        "level": "high",
+        "reason": "Source S1 states the Android requirement for version 4.3 directly."
+      },
+      "citations": [
+        {
+          "document": "mobile-release-4-3.md",
+          "quote": "Version 4.3 needs Android 10 or newer, or iOS 16 or newer."
+        }
+      ],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "answered from the right document, with the expected fact"
+    },
+    {
+      "id": "in-06-offline-pt",
+      "question": "O app do celular funciona sem internet?",
+      "expected": "answer",
+      "top_similarity": 0.4978,
+      "top_document": "mobile-release-4-3.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2095,
+      "output_tokens": 213,
+      "latency_ms": 2366,
+      "estimated_cost_usd": 0.000316,
+      "not_found": false,
+      "not_found_reason": null,
+      "answer": "Parcialmente. A versão 4.3 do app tem modo offline para checklists: equipes de campo podem preenchê-los sem conexão, e as respostas são sincronizadas quando o celular volta a ter internet. Os documentos não dizem que o restante do app funcione sem internet.",
+      "confidence": {
+        "level": "medium",
+        "reason": "S1 states directly that offline mode exists for checklists only, but says nothing about other app features."
+      },
+      "citations": [
+        {
+          "document": "mobile-release-4-3.md",
+          "quote": "Offline mode for checklists: field teams can fill in checklists without an internet connection"
+        }
+      ],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "answered from the right document, with the expected fact"
+    },
+    {
+      "id": "out-01-enterprise-price",
+      "question": "How much does the Enterprise plan cost per month?",
+      "expected": "not_found",
+      "top_similarity": 0.3715,
+      "top_document": "subscription-policy.md",
+      "sources_over_threshold": 1,
+      "model_called": true,
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2149,
+      "output_tokens": 125,
+      "latency_ms": 1108,
+      "estimated_cost_usd": 0.000277,
+      "not_found": true,
+      "not_found_reason": "model_not_found",
+      "answer": "Not enough evidence in your documents to answer this question.",
+      "confidence": null,
+      "citations": [],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "not found, as expected"
+    },
+    {
+      "id": "out-02-ceo",
+      "question": "Who is the CEO of the company?",
+      "expected": "not_found",
+      "top_similarity": 0.146,
+      "top_document": "subscription-policy.md",
+      "sources_over_threshold": 0,
+      "model_called": false,
+      "model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "latency_ms": null,
+      "estimated_cost_usd": 0.0,
+      "not_found": true,
+      "not_found_reason": "below_threshold",
+      "answer": "Not enough evidence in your documents to answer this question.",
+      "confidence": null,
+      "citations": [],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "not found, as expected"
+    },
+    {
+      "id": "out-03-okta-sso",
+      "question": "Can we sign in with Okta single sign-on?",
+      "expected": "not_found",
+      "top_similarity": 0.1724,
+      "top_document": "subscription-policy.md",
+      "sources_over_threshold": 0,
+      "model_called": false,
+      "model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "latency_ms": null,
+      "estimated_cost_usd": 0.0,
+      "not_found": true,
+      "not_found_reason": "below_threshold",
+      "answer": "Not enough evidence in your documents to answer this question.",
+      "confidence": null,
+      "citations": [],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "not found, as expected"
+    },
+    {
+      "id": "out-04-weekend-support",
+      "question": "What are the customer support hours on weekends?",
+      "expected": "not_found",
+      "top_similarity": 0.2281,
+      "top_document": "subscription-policy.md",
+      "sources_over_threshold": 0,
+      "model_called": false,
+      "model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "latency_ms": null,
+      "estimated_cost_usd": 0.0,
+      "not_found": true,
+      "not_found_reason": "below_threshold",
+      "answer": "Not enough evidence in your documents to answer this question.",
+      "confidence": null,
+      "citations": [],
+      "citations_removed": 0,
+      "conflicts": [],
+      "passed": true,
+      "reason": "not found, as expected"
+    }
+  ]
+}

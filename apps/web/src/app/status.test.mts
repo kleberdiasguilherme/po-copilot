@@ -54,17 +54,18 @@ test("every module without its own page resolves to a planned page (no 404)", ()
   assert.equal(findPlannedModule("user-story"), undefined);
 });
 
-test("only the User Story Generator and the home are live", () => {
+test("only the home, RAG context and the User Story Generator are live", () => {
   assert.deepEqual(
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
-    ["home", "user-stories"],
+    ["home", "rag-context", "user-stories"],
   );
 });
 
-test("RAG context has its own page and is not announced as live yet", () => {
+test("RAG context has its own page and is live since F1 Session 5", () => {
   const rag = MODULES.find((item) => item.slug === "rag-context");
   assert.equal(rag?.href, "/context");
-  assert.equal(rag?.status, "building");
+  assert.equal(rag?.status, "live");
+  assert.doesNotMatch(rag?.summary ?? "", /^Will /);
   assert.equal(findPlannedModule("context"), undefined);
 });
 
@@ -74,8 +75,9 @@ test("modules that are not live are described in the future tense", () => {
   }
 });
 
-test("the hero does not announce RAG while it is not live", () => {
-  assert.doesNotMatch(HERO_TEXT, /RAG|retrieval/i);
+test("the hero announces RAG only if RAG is live", () => {
+  const rag = MODULES.find((item) => item.slug === "rag-context");
+  if (rag?.status !== "live") assert.doesNotMatch(HERO_TEXT, /RAG|retrieval/i);
 });
 
 test("you-are-here blocks have every field and a coherent progress", () => {
