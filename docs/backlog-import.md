@@ -17,7 +17,10 @@
 | `reach` | | no | Number ≥ 0: people or events per period (e.g. per quarter) |
 | `impact` | | no | One of `0.25`, `0.5`, `1`, `2`, `3`, or the words `minimal`, `low`, `medium`, `high`, `massive` |
 | `confidence` | | no | Percentage from 0 to 100; `80` and `80%` are the same |
-| `effort` | | no | Person-months, greater than 0 |
+| `effort` | | no | Person-months, greater than 0 (also the job size in WSJF) |
+| `business_value` | | no | WSJF input, one of `1`, `2`, `3`, `5`, `8`, `13`, `20` |
+| `time_criticality` | | no | WSJF input, same scale |
+| `risk_reduction` | `rr_oe` | no | WSJF input (risk reduction / opportunity enablement), same scale |
 | `risk` | | no | `low`, `medium` or `high` |
 | `depends_on` | `dependencies` | no | The `id` of other rows in the same file, separated by `\|`, spaces, or commas inside quotes. No self-dependency and no cycles |
 | `estimated_cost` | `cost` | no | Number ≥ 0, any currency |

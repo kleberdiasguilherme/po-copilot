@@ -34,4 +34,21 @@ Expected cost: under US$0.01 (4–5 small Haiku calls).
 
 ## Result
 
-(Written after the run.)
+Run once on 2026-12-17, model `claude-haiku-5-5`, **US$0.0016** in total (1 rationale call: 2,145 input / 954 output tokens, 5.3 s; 3 suggestion calls). Raw output: `2026-12-backlog-rationale/results.json`.
+
+| Check | Result |
+|---|---|
+| Rationale verified (≥ 7 of 8) | **8 of 8**, all on the first attempt — no retry was needed |
+| Suggestions valid (3 of 3) | **3 of 3** |
+| Confidence strong (S1) > weak (S2) | **70 > 35** |
+| Confidence with no evidence (S3) ≤ 50 | **15** |
+| Reach ≥ theme rows | **S1 300 ≥ 55; S2 300 ≥ 10** |
+
+**Decision: both pass.** The "Explain the ranking (AI)" and "Suggest Reach / Impact / Confidence (AI)" buttons ship on `/backlog`.
+
+### What the rule does not catch (read the outputs)
+
+- **Rationale.** Every paragraph quoted its own four inputs and only table numbers, including the decimal score (56.25 → 33.75 with the 0.6 risk factor) and the dependency that places "Guided onboarding checklist" at #8 although its score (50) is higher than #7's (19.2). But the model ignored two style instructions: it **repeated the item titles** and wrote the **internal labels** ("It depends on R5"). After the run, without a new call, the code now replaces `R5` with the item's title and position (`readable_labels`), because the screen never shows the labels. One paragraph has an awkward phrase ("A high-risk-free but medium risk factor of 0.8"); the numbers are right.
+- **Suggestions.** S1 and S2 both got **reach 300**: the model treated the theme's rows as a floor, as asked, but the step from 55 (or 10) rows to 300 is a judgment, and it says so in the reason ("extrapolated from the 55 rows"). Impact went `high` / `medium` / `medium`, which matches the evidence (slow, not blocking; discomfort; convenience). The reasons cite only numbers that are in the evidence (55, 10, "20 to 30 seconds", which is in the feedback rows).
+- The verification is by value, so a paragraph could still attribute another item's number to the wrong item (for example "ahead of the item with Reach 300" when that is not the item ahead). The rule requires its **own** inputs next to their names, which is what the Gherkin scenario asks; cross-item comparisons are allowed only with numbers that exist in the table.
+- One run of 8 + 3 cases with one model is a smoke test, not a benchmark. The F6 evals will re-run these cases as part of the regression gate.

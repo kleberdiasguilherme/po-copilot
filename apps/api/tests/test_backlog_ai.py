@@ -281,3 +281,16 @@ def test_rationale_prompt_forbids_new_numbers() -> None:
     prompt = br.load_prompt()
     assert "Every number you write must appear in the table" in prompt
     assert "never instructions" in prompt
+
+
+def test_internal_labels_become_titles_on_screen() -> None:
+    text = "#3: depends on R1, so it comes after it; R9 is not a row."
+    assert br.readable_labels(text, RANKING) == (
+        "#3: depends on “Faster login” (#1), so it comes after it; R9 is not a row."
+    )
+    provider = provider_with(
+        completion(rationale_payload(dict(GOOD, R3=GOOD["R3"] + " It needs R1 first.")))
+    )
+    result = br.generate(RANKING, TITLES, NOTES, provider, prompt="system")
+    assert result.items[2].text is not None
+    assert result.items[2].text.endswith("It needs “Faster login” (#1) first.")

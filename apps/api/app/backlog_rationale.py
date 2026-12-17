@@ -373,7 +373,7 @@ def generate(
                 text = text[:MAX_RATIONALE_CHARS]
                 entry.problems = verify(text, row, ranking, titles, evidence)
                 if not entry.problems:
-                    entry.text, entry.verified = text, True
+                    entry.text, entry.verified = readable_labels(text, ranking), True
             if not entry.verified:
                 failed[label(row)] = entry.problems
         pending = [r for r in pending if not results[r.item_id].verified]
@@ -385,6 +385,22 @@ def generate(
         completions=completions,
         retried=len(completions) > 1,
     )
+
+
+_LABEL = re.compile(r"\bR(\d+)\b")
+
+
+def readable_labels(text: str, ranking: Ranking) -> str:
+    """Troca os rotulos internos da tabela ("depends on R5") pelo titulo do
+    item, que e o que a tela mostra. Na rodada da F4-S2 o modelo usou os
+    rotulos apesar do prompt (docs/evals/2026-12-backlog-rationale.md)."""
+    by_position = {r.position: r.title for r in table_rows(ranking)}
+
+    def swap(m: re.Match[str]) -> str:
+        title = by_position.get(int(m.group(1)))
+        return f"“{title}” (#{m.group(1)})" if title else m.group(0)
+
+    return _LABEL.sub(swap, text)
 
 
 def fingerprint(ranking: Ranking) -> str:
