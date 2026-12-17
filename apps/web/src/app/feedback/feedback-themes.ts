@@ -5,6 +5,8 @@
 // a forca da evidencia calculada no codigo. Aqui so se valida a resposta, se
 // filtra por segmento e fonte e se escrevem os rotulos.
 
+import type { OpportunityHandoff } from "../user-story/opportunity";
+
 export type ThemeRow = {
   item_id: string;
   original_id: string | null;
@@ -20,12 +22,18 @@ export type ThemeQuote = { quote: string; origin: "model" | "central"; row: Them
 
 export type Strength = "strong" | "medium" | "weak";
 
+export type LinkedStory = { generation_id: string; title: string; created_at: string };
+
 export type Opportunity = {
   opportunity_id: string;
   title: string;
   hypothesis: string;
   strength: Strength;
   strength_reason: string;
+  // F3-S4 (US-064): a descricao que o gerador recebe e as stories ja criadas.
+  // Ausentes numa API anterior: o botao nao aparece.
+  story_description?: string;
+  stories?: LinkedStory[];
 };
 
 export type Trend = {
@@ -192,6 +200,38 @@ export function themeRowsText(theme: Pick<Theme, "row_count" | "unique_count">):
   const copies = theme.row_count - theme.unique_count;
   const base = `${theme.row_count} row${theme.row_count === 1 ? "" : "s"}`;
   return copies > 0 ? `${base} (${copies} duplicate${copies === 1 ? "" : "s"})` : base;
+}
+
+/**
+ * O que o botao "Create story from opportunity" grava para o gerador (F3-S4).
+ * Null quando a API nao mandou a descricao (versao anterior).
+ */
+export function storyHandoff(
+  workspaceId: string,
+  theme: Pick<Theme, "theme_id" | "name" | "row_count">,
+  opportunity: Opportunity,
+): OpportunityHandoff | null {
+  const description = opportunity.story_description?.trim();
+  if (!description) return null;
+  return {
+    workspaceId,
+    description,
+    opportunity: {
+      opportunity_id: opportunity.opportunity_id,
+      title: opportunity.title,
+      theme_id: theme.theme_id,
+      theme_name: theme.name,
+    },
+    rowCount: theme.row_count,
+    strengthLabel: STRENGTH_LABEL[opportunity.strength].toLowerCase(),
+  };
+}
+
+/** As stories ligadas a oportunidade, validadas (a lista pode faltar). */
+export function linkedStories(opportunity: Opportunity): LinkedStory[] {
+  return (opportunity.stories ?? []).filter(
+    (s) => typeof s.generation_id === "string" && typeof s.title === "string",
+  );
 }
 
 export function runNote(run: ThemeRun): string {

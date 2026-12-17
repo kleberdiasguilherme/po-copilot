@@ -54,10 +54,10 @@ test("every module without its own page resolves to a planned page (no 404)", ()
   assert.equal(findPlannedModule("user-story"), undefined);
 });
 
-test("only the home, RAG context and the User Story Generator are live", () => {
+test("only the home, RAG context, the User Story Generator and Feedback are live", () => {
   assert.deepEqual(
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
-    ["home", "rag-context", "user-stories"],
+    ["home", "rag-context", "user-stories", "feedback"],
   );
 });
 
@@ -81,11 +81,12 @@ test("a module still being built says what is not there yet", () => {
   }
 });
 
-test("Feedback has its own page since F3 Session 2 and is still building", () => {
+test("Feedback has its own page and is live since F3 Session 4", () => {
   const feedback = MODULES.find((item) => item.slug === "feedback");
-  assert.equal(feedback?.status, "building");
+  assert.equal(feedback?.status, "live");
   assert.equal(findPlannedModule("feedback"), undefined);
-  assert.match(feedback?.summary ?? "", /groups it into themes.*opportunity into a story is next/);
+  assert.doesNotMatch(feedback?.summary ?? "", /^Will |\bnext\b/);
+  assert.match(feedback?.summary ?? "", /turns an opportunity into a user story/);
 });
 
 test("the hero announces RAG only if RAG is live", () => {

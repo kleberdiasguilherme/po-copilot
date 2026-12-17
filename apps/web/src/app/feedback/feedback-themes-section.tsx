@@ -12,6 +12,7 @@ import {
   usingOwnKey,
   type ByokSettings,
 } from "../user-story/byok";
+import { opportunityAnchor, storyHref, writeHandoff } from "../user-story/opportunity";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
 import {
@@ -21,10 +22,12 @@ import {
   countsText,
   filterOptions,
   filterThemes,
+  linkedStories,
   parseThemeRows,
   parseThemes,
   rowLabel,
   runNote,
+  storyHandoff,
   themeRowsText,
   trendText,
   type Strength,
@@ -113,6 +116,15 @@ export function FeedbackThemesSection({ credentials, totalRows, disabled, onExpi
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recarrega quando o feedback muda
   }, [credentials.id, totalRows]);
+
+  // O link "Open it in Feedback" da story (F3-S4) traz #opportunity-<id>: os
+  // temas chegam depois do carregamento, entao a rolagem espera por eles.
+  useEffect(() => {
+    if (!state?.run) return;
+    const id = window.location.hash.slice(1);
+    if (!id.startsWith("opportunity-")) return;
+    document.getElementById(id)?.scrollIntoView({ block: "center" });
+  }, [state]);
 
   const themes = useMemo(() => state?.run?.themes ?? [], [state]);
   const segments = useMemo(() => filterOptions(themes, "segments"), [themes]);
@@ -360,19 +372,52 @@ export function FeedbackThemesSection({ credentials, totalRows, disabled, onExpi
                     No opportunity proposed for this group.
                   </p>
                 ) : (
-                  <ul className="mt-1 space-y-2">
-                    {theme.opportunities.map((o) => (
-                      <li key={o.opportunity_id} className="text-sm">
-                        <span className="font-medium">{o.title}</span>{" "}
-                        <span
-                          className={`ml-1 rounded px-1.5 py-0.5 text-xs ${STRENGTH_STYLE[o.strength]}`}
-                          title={STRENGTH_RULE}
+                  <ul className="mt-1 space-y-3">
+                    {theme.opportunities.map((o) => {
+                      const handoff = storyHandoff(credentials.id, theme, o);
+                      const stories = linkedStories(o);
+                      return (
+                        <li
+                          key={o.opportunity_id}
+                          id={opportunityAnchor(o.opportunity_id)}
+                          className="scroll-mt-24 rounded-lg text-sm target:bg-sky-500/10 target:p-2"
                         >
-                          {STRENGTH_LABEL[o.strength]} — {o.strength_reason}
-                        </span>
-                        <p className="mt-0.5 text-black/70 dark:text-white/70">{o.hypothesis}</p>
-                      </li>
-                    ))}
+                          <span className="font-medium">{o.title}</span>{" "}
+                          <span
+                            className={`ml-1 rounded px-1.5 py-0.5 text-xs ${STRENGTH_STYLE[o.strength]}`}
+                            title={STRENGTH_RULE}
+                          >
+                            {STRENGTH_LABEL[o.strength]} — {o.strength_reason}
+                          </span>
+                          <p className="mt-0.5 text-black/70 dark:text-white/70">{o.hypothesis}</p>
+                          {handoff && (
+                            <Link
+                              href="/user-story"
+                              onClick={() => writeHandoff(browserStorage(), handoff)}
+                              className="mt-1.5 inline-block rounded-lg border border-black/15 px-3 py-1 text-xs font-medium hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white"
+                            >
+                              Create story from opportunity
+                            </Link>
+                          )}
+                          {stories.length > 0 && (
+                            <p className="mt-1.5 text-xs text-black/60 dark:text-white/60">
+                              Stories from this opportunity:{" "}
+                              {stories.map((s, i) => (
+                                <span key={s.generation_id}>
+                                  {i > 0 && " · "}
+                                  <Link
+                                    href={storyHref(s.generation_id)}
+                                    className="underline underline-offset-2"
+                                  >
+                                    {s.title}
+                                  </Link>
+                                </span>
+                              ))}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
 

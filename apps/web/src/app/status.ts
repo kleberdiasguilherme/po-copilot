@@ -72,13 +72,13 @@ export const MODULES: Module[] = [
   {
     slug: "feedback",
     label: "Feedback",
-    // Building: importacao e limpeza (F3-S2), temas e oportunidades (F3-S3)
-    // estao no ar; oportunidade -> story chega na F3-S4.
+    // Live desde a F3-S4: importacao e limpeza (S2), temas e oportunidades
+    // (S3) e oportunidade -> story com as linhas como fontes (S4).
     href: "/feedback",
-    status: "building",
+    status: "live",
     phase: "F3",
     summary:
-      "Imports raw feedback (tickets, NPS comments, reviews), flags duplicates and noise, and groups it into themes with checked quotes and opportunities. Turning an opportunity into a story is next.",
+      "Imports raw feedback (tickets, NPS comments, reviews), flags duplicates and noise, groups it into themes with checked quotes and opportunities, and turns an opportunity into a user story that cites the original rows.",
     doneWhen: [
       "Every opportunity traces back to the original feedback rows.",
       "An opportunity can become a user story in one step.",
@@ -199,12 +199,12 @@ export const YOU_ARE_HERE = {
     progress: { current: 1, total: 2, label: "Step 1 of 2: add documents, then ask" },
   },
   feedback: {
-    stage: "Feedback — import, then find themes",
+    stage: "Feedback — import, find themes, then turn an opportunity into a story",
     nextStep:
-      "Import a synthetic CSV (or paste one comment per line) and map the text column. Then click Generate themes and open a quote to see the original row.",
-    why: "Themes are only as trustworthy as the rows behind them. Duplicates are grouped and noise is flagged, never deleted; every quote is checked word for word against its row, and the strength of evidence comes from row counts and sources, not from the model.",
+      "Import a synthetic CSV (or paste one comment per line) and map the text column. Click Generate themes, open a quote to see the original row, then click Create story from opportunity.",
+    why: "Themes are only as trustworthy as the rows behind them. Duplicates are grouped and noise is flagged, never deleted; every quote is checked word for word against its row, and the strength of evidence comes from row counts and sources, not from the model. A story made from an opportunity cites those same rows.",
     doneWhen:
-      "Every theme shows how many rows back it, a quote you opened to its original row, and opportunities labelled strong, medium or weak hypothesis.",
-    progress: { current: 1, total: 2, label: "Step 1 of 2: import, then generate themes" },
+      "Every theme shows how many rows back it, a quote you opened to its original row, and a story created from an opportunity that links back to it.",
+    progress: { current: 1, total: 2, label: "Step 1 of 2: import, generate themes, create a story" },
   },
 } satisfies Record<string, YouAreHere>;

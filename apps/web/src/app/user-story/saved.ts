@@ -5,6 +5,7 @@
 // Tudo fica no navegador de quem usa. Nada daqui vai para o servidor.
 
 import type { EditableSection } from "./edits";
+import type { StoryOpportunity } from "./opportunity";
 import type { StorySource } from "./story-options";
 import type { UserStory } from "./types";
 import type { StoryVersion } from "./versions";
@@ -33,6 +34,8 @@ export type SavedGeneration = {
   // F2-S4 (US-058): cada geracao, edicao e refinamento, da mais antiga para a
   // mais nova (versions.ts). Ausente nas stories gravadas antes.
   versions?: StoryVersion[];
+  // F3-S4 (US-064): a oportunidade de feedback de que a story saiu.
+  opportunity?: StoryOpportunity | null;
 };
 
 export type Draft = {
