@@ -99,7 +99,7 @@ def test_applying_migrations_twice_changes_nothing(pg: Database) -> None:
     with pg.connect() as conn:
         versions = conn.execute("SELECT version FROM schema_migrations").fetchall()
 
-    assert sorted(versions) == [("001",), ("002",), ("003",)]
+    assert sorted(versions) == [("001",), ("002",), ("003",), ("004",)]
 
 
 def test_chunk_embedding_is_a_1024_vector(pg: Database) -> None:

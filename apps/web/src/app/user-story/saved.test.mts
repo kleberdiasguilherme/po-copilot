@@ -12,6 +12,7 @@ import {
   readDraft,
   readHistory,
   removeFromHistory,
+  updateInHistory,
   writeDraft,
   writeHistory,
   type SavedGeneration,
@@ -153,6 +154,28 @@ test("a history item can be deleted", () => {
     removeFromHistory(history, "id-2").map((item) => item.generationId),
     ["id-1", "id-3"],
   );
+});
+
+test("an edited story keeps its place in the history", () => {
+  const history = [generation(3), generation(2), generation(1)];
+  const edited = { ...generation(2), story: { ...STORY, title: "Edited" }, edited: ["story" as const] };
+
+  const updated = updateInHistory(history, edited);
+  assert.deepEqual(
+    updated.map((item) => item.generationId),
+    ["id-3", "id-2", "id-1"],
+  );
+  assert.equal(updated[1].story.title, "Edited");
+  // Fora do historico, entra no topo.
+  assert.equal(updateInHistory([generation(1)], generation(9))[0].generationId, "id-9");
+});
+
+test("an edited story with its provenance survives a reload", () => {
+  const storage = new MemoryStorage();
+  const edited = { ...generation(1), edited: ["definition_of_done" as const], updatedAt: "2026-12-17T11:00:00.000Z" };
+  writeDraft(storage, { description: edited.input, result: edited });
+
+  assert.deepEqual(readDraft(storage)?.result, edited);
 });
 
 test("history survives a round trip", () => {

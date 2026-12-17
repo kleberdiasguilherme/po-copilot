@@ -14,13 +14,13 @@ from typing import Any, Literal
 
 import anthropic
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import ingestion, rag, rag_queries, workspaces
+from app import ingestion, rag, rag_queries, stories, workspaces
 from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
@@ -1538,6 +1538,134 @@ def vote_query_endpoint(
     if not voted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=QUERY_NOT_FOUND_DETAIL)
     logger.info("rag vote workspace=%s query=%s vote=%s", workspace_id, query_id, body.vote)
+
+
+# --- Stories guardadas no workspace (US-056) --------------------------------
+
+
+GENERATION_ID_PATTERN = r"^[0-9a-f]{32}$"
+STORY_NOT_FOUND_DETAIL = "Story not found."
+STORY_LIMIT_DETAIL = (
+    f"This workspace already keeps the maximum of {stories.MAX_STORIES} stories."
+    " Delete an old one first."
+)
+
+# Gravar nao gasta API: a tela grava a cada edicao salva. O limite so impede um
+# script de martelar o banco.
+story_save_rate_limit = RateLimiter(limit=300, window_seconds=3600)
+
+
+def get_story_save_rate_limit() -> RateLimiter:
+    """O limite de gravacoes como dependencia, para os testes trocarem."""
+    return story_save_rate_limit
+
+
+class StoredStoryOut(BaseModel):
+    generation_id: str
+    prompt_version: str
+    input: str
+    story: dict[str, Any]
+    sources: list[dict[str, Any]] | None
+    edited_sections: list[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class StoryListResponse(BaseModel):
+    stories: list[StoredStoryOut]
+    max_stories: int = stories.MAX_STORIES
+    retention_days: int = workspaces.RETENTION_DAYS
+
+
+def _story_out(record: stories.StoredRecord) -> StoredStoryOut:
+    return StoredStoryOut(
+        generation_id=record.generation_id,
+        prompt_version=record.prompt_version,
+        input=record.input,
+        story=record.story,
+        sources=record.sources,
+        edited_sections=record.edited_sections,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+@app.put("/api/workspaces/{workspace_id}/stories/{generation_id}", response_model=StoredStoryOut)
+def save_story_endpoint(
+    workspace_id: uuid.UUID,
+    body: stories.StoryRecordIn,
+    generation_id: str = Path(pattern=GENERATION_ID_PATTERN),  # noqa: B008
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_story_save_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> StoredStoryOut:
+    """Grava a story como a tela a mostra, edicoes e proveniencia incluidas.
+    PUT: gravar de novo a mesma geracao troca a gravada."""
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, "Too many saves from this address. Try again later.")
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is None:
+            raise _not_found()
+        try:
+            saved = stories.save_story(conn, workspace_id, generation_id, body)
+        except stories.StoryLimitError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=STORY_LIMIT_DETAIL
+            ) from exc
+    # Nem titulo nem texto no log: sao do visitante.
+    logger.info(
+        "story saved workspace=%s generation=%s edited=%s",
+        workspace_id,
+        generation_id,
+        ",".join(saved.edited_sections) or "-",
+    )
+    return _story_out(saved)
+
+
+@app.get("/api/workspaces/{workspace_id}/stories", response_model=StoryListResponse)
+def list_stories_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> StoryListResponse:
+    """As stories guardadas no workspace, da mais recente para a mais antiga."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        records = stories.list_stories(conn, workspace_id) if found else []
+    if found is None:
+        raise _not_found()
+    return StoryListResponse(stories=[_story_out(r) for r in records])
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/stories/{generation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_story_endpoint(
+    workspace_id: uuid.UUID,
+    generation_id: str = Path(pattern=GENERATION_ID_PATTERN),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Apaga a story do workspace (o "Delete" do historico da tela)."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        deleted = found is not None and stories.delete_story(conn, workspace_id, generation_id)
+    if found is None:
+        raise _not_found()
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=STORY_NOT_FOUND_DETAIL)
+    logger.info("story deleted workspace=%s generation=%s", workspace_id, generation_id)
 
 
 # --- Reindexar (US-052) -----------------------------------------------------
