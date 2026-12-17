@@ -31,7 +31,13 @@ from app.user_story import (
 
 logger = logging.getLogger(__name__)
 
-PROMPT_NAME = "user_story_refine_v1"
+# v2 (F2-S5): sem a saida "devolva como esta" do v1, metas claras por acao, e
+# add_questions pede so as perguntas novas (o codigo junta as existentes).
+# Medido em docs/evals/2026-12-story-refine-v2.md.
+PROMPT_NAME = "user_story_refine_v2"
+
+# No maximo 3 perguntas novas por pedido (a instrucao pede de 1 a 3).
+MAX_NEW_QUESTIONS = 3
 
 # Um refinamento e uma secao: bem menos que uma story inteira (~1000-1700
 # tokens de saida). O teto limita o custo de uma chamada (ADR-007).
@@ -71,26 +77,32 @@ NEEDS_ASSUMPTIONS = ("remove_assumptions", "criteria_only", "add_questions")
 # O que o modelo le como instrucao da acao. Em ingles, como o prompt.
 ACTION_INSTRUCTIONS: dict[str, str] = {
     "shorten": (
-        "Rewrite the section shorter and tighter: fewer words, fewer items when some "
-        "overlap, the same meaning. Do not add anything new."
+        "Rewrite the section to at most about 70% of its current length in characters: "
+        "merge items that overlap, cut filler words and anything that only repeats the story "
+        "summary, keep the same meaning. Do not add anything new. The same text back is a "
+        "failed answer."
     ),
     "split": (
         "The story is too big for one sprint. Split it into 2 or 3 smaller stories, one per "
         "independent capability, as split suggestions."
     ),
     "remove_assumptions": (
-        "Rewrite the section so that it no longer depends on any of the listed assumptions: "
-        "remove or generalise every detail that only holds if an assumption is true. Keep "
-        "everything else."
+        "Rewrite the section so that no item states as a requirement anything that is only in "
+        "the assumptions block. Go through every item: if it holds only when an assumption is "
+        "true, generalise it so it holds either way, or delete it. Keep everything else. If "
+        "any item depended on an assumption, the same text back is a failed answer."
     ),
     "add_questions": (
-        "Keep the existing questions and add 1 to 3 new ones that the PO must answer before "
-        "the story is ready, especially about the listed assumptions. No generic questions, "
-        "no duplicates."
+        "Write 1 to 3 NEW questions that the PO must answer before the story is ready, "
+        "especially about the listed assumptions. Return only the new questions: the existing "
+        "ones are shown so you do not repeat or rephrase them, and the system keeps them. "
+        "No generic questions."
     ),
     "criteria_only": (
         "Write the acceptance criteria again from the story summary: 3 to 5 Gherkin scenarios, "
-        "the main success path first, then the most important alternative or failure paths."
+        "the main success path first, then the most important alternative or failure paths. "
+        "No step may state as a requirement anything that is only in the assumptions block, "
+        "and no step contains [confirm]."
     ),
 }
 
@@ -276,8 +288,37 @@ class InvalidRefinementError(Exception):
     """A resposta do modelo nao forma a secao pedida."""
 
 
-def to_patch(action: str, section: str, output: BaseModel) -> dict[str, Any]:
-    """Os campos da story que a acao troca."""
+def _question_key(text: str) -> str:
+    return " ".join(text.lower().split()).rstrip("?").strip()
+
+
+def merge_questions(existing: list[str], new: list[str]) -> list[str]:
+    """As perguntas de antes, na ordem, mais ate 3 novas que nao repetem nenhuma.
+
+    O modelo so escreve as novas (v2): manter as antigas nao depende dele. Uma
+    nova igual a uma antiga (sem contar maiusculas, espacos e o "?") sai.
+    """
+    seen = {_question_key(q) for q in existing}
+    added: list[str] = []
+    for question in new:
+        key = _question_key(question)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        added.append(question.strip())
+    if not added:
+        raise InvalidRefinementError("no new open question came back")
+    return [*existing, *added[:MAX_NEW_QUESTIONS]]
+
+
+def to_patch(
+    action: str, section: str, output: BaseModel, story: StoredStory | None = None
+) -> dict[str, Any]:
+    """Os campos da story que a acao troca.
+
+    `story` so e preciso no add_questions: o patch e a lista inteira (as
+    perguntas de antes mais as novas), para a tela trocar a secao de uma vez.
+    """
     if isinstance(output, RefinedSplit):
         return {
             "size_warning": {
@@ -294,6 +335,8 @@ def to_patch(action: str, section: str, output: BaseModel) -> dict[str, Any]:
         return {"success_metric": output.model_dump()}
     assert isinstance(output, RefinedItems)
     items = [i.strip() for i in output.items if i.strip()]
+    if action == "add_questions":
+        return {section: merge_questions(list(story.open_questions) if story else [], items)}
     if section == "assumptions":
         # O marcador e a regra (ADR-008): se o modelo esquece, o parse poe.
         items = [_with_confirm(i) for i in items]
@@ -357,6 +400,6 @@ def refine_section(
         action=request.action,
         section=request.section,
         prompt_version=PROMPT_NAME,
-        patch=to_patch(request.action, request.section, output),
+        patch=to_patch(request.action, request.section, output, request.story),
         completion=completion,
     )

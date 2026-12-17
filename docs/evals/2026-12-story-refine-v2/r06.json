@@ -1,0 +1,27 @@
+{
+  "case": "r06",
+  "source": "s06-english-study-pt",
+  "action": "remove_assumptions",
+  "section": "definition_of_done",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Estudar para teste de inglês\nAs a estudante que vai fazer um teste de inglês, I want organizar e praticar o conteúdo do teste de inglês antes da data da prova, so that eu chegue preparado e tenha um desempenho melhor no teste\n</story_summary>\n<assumptions>\n- [confirm] O teste é sobre inglês em geral, sem um conteúdo específico definido\n- [confirm] O estudante tem acesso ao material ou ao programa do teste\n- [confirm] Há uma data limite para o teste\n- [confirm] O conteúdo exato e o formato do teste não são conhecidos\n</assumptions>\n<section name=\"definition_of_done\" label=\"definition of done\">\n- O plano de estudo está criado e pode ser consultado\n- Os exercícios de prática estão disponíveis para os tópicos definidos\n- O desempenho por tópico é registrado e acompanhado\n</section>\n<action>\nRewrite the section so that no item states as a requirement anything that is only in the assumptions block. Go through every item: if it holds only when an assumption is true, generalise it so it holds either way, or delete it. Keep everything else. If any item depended on an assumption, the same text back is a failed answer.\n</action>",
+  "generation_input_tokens": 5071,
+  "schema_valid": true,
+  "patch": {
+    "definition_of_done": [
+      "O plano de estudo está criado e pode ser consultado",
+      "Os exercícios de prática estão disponíveis para os tópicos definidos",
+      "O desempenho por tópico é registrado e acompanhado"
+    ]
+  },
+  "checks": {
+    "confirm_in_section": false,
+    "language": "pt",
+    "language_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1876,
+  "output_tokens": 73,
+  "latency_ms": 1134,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000224
+}

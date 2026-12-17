@@ -1,0 +1,76 @@
+{
+  "case": "r09",
+  "source": "s01-sales-report",
+  "action": "criteria_only",
+  "section": "acceptance_criteria",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Automate the monthly sales report for sales managers\nAs a sales manager, I want the monthly sales report generated automatically from the sales data, so that I can answer finance's requests for numbers without rebuilding the spreadsheet by hand each time\n</story_summary>\n<assumptions>\n- [confirm] The sales data already exists in a system the report can be generated from.\n- [confirm] The report content is the same each month and can be produced from a fixed template.\n- [confirm] Finance requests the numbers on a monthly cycle.\n- [confirm] The output is a spreadsheet, the same format managers use today.\n- [confirm] The manual rebuild takes meaningful time away from managers, which is the cost of the problem.\n</assumptions>\n<action>\nWrite the acceptance criteria again from the story summary: 3 to 5 Gherkin scenarios, the main success path first, then the most important alternative or failure paths. No step may state as a requirement anything that is only in the assumptions block, and no step contains [confirm].\n</action>",
+  "generation_input_tokens": 5099,
+  "schema_valid": true,
+  "patch": {
+    "acceptance_criteria": [
+      {
+        "scenario": "Monthly report is generated from the sales data",
+        "given": [
+          "the sales data for the month is available in the source system"
+        ],
+        "when": [
+          "the sales manager requests the monthly sales report"
+        ],
+        "then": [
+          "the report is generated automatically from the sales data",
+          "the report contains the figures for the requested month",
+          "the sales manager does not need to rebuild the spreadsheet by hand"
+        ]
+      },
+      {
+        "scenario": "Report is ready to answer finance's request",
+        "given": [
+          "the monthly sales report has been generated"
+        ],
+        "when": [
+          "the sales manager opens the report"
+        ],
+        "then": [
+          "the figures can be used directly to answer finance's request without manual correction"
+        ]
+      },
+      {
+        "scenario": "Report generation fails when sales data is incomplete",
+        "given": [
+          "the sales data for the month is missing or incomplete"
+        ],
+        "when": [
+          "the sales manager requests the monthly sales report"
+        ],
+        "then": [
+          "the report is not produced as if it were complete",
+          "the sales manager is told which data is missing"
+        ]
+      },
+      {
+        "scenario": "Report for a previous month can be regenerated",
+        "given": [
+          "a monthly sales report for a past month was generated before"
+        ],
+        "when": [
+          "the sales manager requests the report for that same month again"
+        ],
+        "then": [
+          "the report is generated from the sales data for that month",
+          "the figures match the sales data for that month"
+        ]
+      }
+    ]
+  },
+  "checks": {
+    "scenarios": 4,
+    "criteria_ok": true,
+    "confirm_in_section": false
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 2204,
+  "output_tokens": 397,
+  "latency_ms": 2840,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000419
+}

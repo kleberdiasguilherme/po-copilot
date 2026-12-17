@@ -1,0 +1,30 @@
+{
+  "case": "r07",
+  "source": "s10-internal-approval",
+  "action": "add_questions",
+  "section": "open_questions",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Track approval status of team expense claims\nAs a finance team member, I want to see whether each team expense claim is approved, rejected or still waiting for a manager's decision, so that I can process payments and reconcile expenses without chasing managers or guessing from email threads\n</story_summary>\n<assumptions>\n- [confirm] Expense claims are currently submitted and tracked outside a shared system of record\n- [confirm] Managers have access to a system or link through which they can record an approval or rejection\n- [confirm] Finance needs claim status in order to make payments and reconcile expenses\n- [confirm] Claims have a single approver (their line manager)\n- [confirm] Finance has to work out claim status manually from email threads\n</assumptions>\n<section name=\"open_questions\" label=\"open questions\">\n- Who exactly is allowed to approve or reject a claim, and what happens when a manager is absent?\n- Is there a system of record today for expense claims, or are they all email-based?\n- Should rejected claims be resubmittable, and does a rejection need a reason?\n</section>\n<action>\nWrite 1 to 3 NEW questions that the PO must answer before the story is ready, especially about the listed assumptions. Return only the new questions: the existing ones are shown so you do not repeat or rephrase them, and the system keeps them. No generic questions.\n</action>",
+  "generation_input_tokens": 5102,
+  "schema_valid": true,
+  "patch": {
+    "open_questions": [
+      "Who exactly is allowed to approve or reject a claim, and what happens when a manager is absent?",
+      "Is there a system of record today for expense claims, or are they all email-based?",
+      "Should rejected claims be resubmittable, and does a rejection need a reason?",
+      "Which claims can still be in the waiting state when finance needs to pay, and how long does a manager usually take to decide?",
+      "If a claim is approved by a manager other than the line manager (for example a delegate or a cost-centre owner), should finance see that approver's name on the claim?",
+      "Do finance and managers both need to see status changes as they happen, or is a status that is refreshed once a day enough?"
+    ]
+  },
+  "checks": {
+    "kept_all_old": true,
+    "added": 3,
+    "questions_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1896,
+  "output_tokens": 130,
+  "latency_ms": 1839,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000255
+}

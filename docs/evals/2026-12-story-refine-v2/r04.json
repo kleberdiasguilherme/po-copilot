@@ -1,0 +1,42 @@
+{
+  "case": "r04",
+  "source": "e04-too-big",
+  "action": "split",
+  "section": "story",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Unified stock, orders, card payments and shipping labels for shop owners\nAs a small shop owner who sells both in a physical store and online, I want one tool to manage stock across the store and the website, take online orders, accept card payments and print shipping labels, so that I can run my shop from a single place instead of juggling several tools and selling items that are already out of stock\n</story_summary>\n<action>\nThe story is too big for one sprint. Split it into 2 or 3 smaller stories, one per independent capability, as split suggestions.\n</action>",
+  "generation_input_tokens": 5388,
+  "schema_valid": true,
+  "patch": {
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles four independent capabilities (stock management across store and website, online order handling, card payments, shipping labels) that can each be delivered and valued on their own, so it cannot fit in one sprint.",
+      "split_suggestion": [
+        {
+          "title": "Shared stock across store and website",
+          "reason": "Keeping one stock count for the physical store and the website delivers value on its own by preventing sales of out-of-stock items.",
+          "description": "As a small shop owner who sells in a physical store and online, I want one stock count shared between the store and the website, so that I do not sell items that are already out of stock. Stock levels update in both channels when an item is sold or adjusted in either one."
+        },
+        {
+          "title": "Online order handling",
+          "reason": "Receiving, viewing and tracking online orders is a self-contained capability that works without payment or shipping features.",
+          "description": "As a small shop owner who sells online, I want to receive and manage online orders in one place, so that I can see and fulfil every order without using a separate tool. Each order shows its items, customer and status."
+        },
+        {
+          "title": "Card payments and shipping labels",
+          "reason": "Accepting card payments and printing shipping labels are separate integrations, but both depend on an order existing and can be delivered as one follow-up slice.",
+          "description": "As a small shop owner who sells online, I want to accept card payments for orders and print shipping labels from the same screen, so that I can get paid and ship without switching tools. Payment status and a printable label are attached to each order."
+        }
+      ]
+    }
+  },
+  "checks": {
+    "splits": 3,
+    "split_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1968,
+  "output_tokens": 479,
+  "latency_ms": 3414,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000436
+}

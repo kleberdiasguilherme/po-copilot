@@ -1,0 +1,42 @@
+{
+  "case": "r03",
+  "source": "s07-too-big",
+  "action": "split",
+  "section": "story",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Single dashboard for small shop owners to manage inventory, orders, card payments, shipping labels and monthly profit reports\nAs a small shop owner, I want to manage inventory, take online orders, accept card payments, print shipping labels and see a monthly profit report in one place, so that I do not have to juggle several separate tools to run my shop\n</story_summary>\n<action>\nThe story is too big for one sprint. Split it into 2 or 3 smaller stories, one per independent capability, as split suggestions.\n</action>",
+  "generation_input_tokens": 5107,
+  "schema_valid": true,
+  "patch": {
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles five independent capabilities (inventory, orders, card payments, shipping labels, profit reporting) that each deliver value separately and cannot fit in one sprint.",
+      "split_suggestion": [
+        {
+          "title": "Manage product inventory",
+          "reason": "Inventory stock levels can be maintained and used on their own, without orders or payments.",
+          "description": "As a small shop owner, I want to add products and update their stock quantities in one place, so that I always know what I have available to sell."
+        },
+        {
+          "title": "Receive and track online orders",
+          "reason": "Taking and tracking orders is a complete capability that delivers value without payment or shipping features.",
+          "description": "As a small shop owner, I want to see incoming online orders and update their status, so that I can keep track of what each customer has bought and what still needs to be done."
+        },
+        {
+          "title": "Print shipping labels and see monthly profit report",
+          "reason": "Shipping labels and the monthly profit report are each independent outputs from the shop's data, so they can be delivered as one follow-on story.",
+          "description": "As a small shop owner, I want to print shipping labels for orders and view a monthly profit summary, so that I can ship my orders and understand how my shop performed."
+        }
+      ]
+    }
+  },
+  "checks": {
+    "splits": 3,
+    "split_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1965,
+  "output_tokens": 391,
+  "latency_ms": 3485,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000392
+}

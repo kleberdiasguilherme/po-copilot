@@ -162,7 +162,7 @@ def test_criteria_only_patch_has_only_the_criteria() -> None:
     mock = provider_returning(CRITERIA)
     result = refine.refine_section(request("criteria_only", "acceptance_criteria"), mock)
     assert result.patch == CRITERIA
-    assert result.prompt_version == "user_story_refine_v1"
+    assert result.prompt_version == "user_story_refine_v2"
     kwargs = mock.complete.call_args.kwargs  # type: ignore[attr-defined]
     assert kwargs["max_tokens"] == refine.REFINE_MAX_TOKENS
     assert kwargs["output_schema"] == refine.SCHEMAS[refine.RefinedCriteria]
@@ -207,12 +207,48 @@ def test_split_patch_is_the_size_warning() -> None:
     assert result.patch == {"size_warning": {"too_big": True, **split}}
 
 
-def test_add_questions_returns_the_whole_list() -> None:
-    questions = {"items": ["How long should a reset request stay valid?", "Who can unlock?"]}
+def test_add_questions_keeps_the_old_ones_and_appends_only_new_ones() -> None:
+    # v2: o modelo so escreve as novas; manter as antigas e trabalho do codigo.
+    old = story()["open_questions"]
+    questions = {
+        "items": [
+            "how long should a reset request stay valid",  # repete uma antiga
+            "Who can unlock an account?",
+            "Who can unlock an account?",  # repete a nova
+        ]
+    }
     result = refine.refine_section(
         request("add_questions", "open_questions"), provider_returning(questions)
     )
-    assert result.patch == {"open_questions": questions["items"]}
+    assert result.patch == {"open_questions": [*old, "Who can unlock an account?"]}
+
+
+def test_add_questions_keeps_at_most_three_new() -> None:
+    new = [f"New question {n}?" for n in range(5)]
+    merged = refine.merge_questions(["Old?"], new)
+    assert merged == ["Old?", *new[:3]]
+
+
+def test_add_questions_with_nothing_new_is_invalid() -> None:
+    old = story()["open_questions"]
+    with pytest.raises(refine.InvalidRefinementError, match="no new"):
+        refine.refine_section(
+            request("add_questions", "open_questions"), provider_returning({"items": old})
+        )
+
+
+def test_message_asks_for_new_questions_only() -> None:
+    message = refine.refine_message(request("add_questions", "open_questions"))
+    assert "Return only the new questions" in message
+
+
+def test_v2_prompt_has_no_return_unchanged_exit() -> None:
+    # O v1 terminava com "devolva a secao como esta": o modelo usou essa saida
+    # em 3 de 10 casos (docs/evals/2026-12-story-refine.md).
+    prompt = refine.load_refine_prompt()
+    assert "return the section as it is" not in prompt
+    assert "failed answer" in prompt
+    assert "70%" in refine.ACTION_INSTRUCTIONS["shorten"]
 
 
 def test_empty_definition_of_done_is_invalid() -> None:
@@ -283,7 +319,7 @@ def test_endpoint_criteria_only(limits: dict[str, RateLimiter]) -> None:
     assert data["patch"] == CRITERIA
     assert data["action"] == "criteria_only"
     assert data["section"] == "acceptance_criteria"
-    assert data["prompt_version"] == "user_story_refine_v1"
+    assert data["prompt_version"] == "user_story_refine_v2"
     assert data["model"] == "claude-haiku-5-5"
     assert len(data["refine_id"]) == 32
     # Conta no limite do demo, como uma geracao.
