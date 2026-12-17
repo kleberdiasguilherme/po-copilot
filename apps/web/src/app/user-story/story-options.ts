@@ -146,17 +146,41 @@ export function toggleDocument(choice: SourceChoice, documentId: string): Source
   };
 }
 
-/** O corpo do POST: sem contexto nem fonte, exatamente { description }. */
+/**
+ * O objeto `sources` de uma story criada a partir de uma oportunidade (F3-S4):
+ * as linhas do tema sempre, e os documentos so se o PO marcou alguns. Com a
+ * oportunidade, "todos os documentos" nao vai: a API so busca nos marcados.
+ */
+export function opportunitySourcesPayload(
+  workspace: WorkspaceCredentials,
+  opportunityId: string,
+  choice: SourceChoice,
+): { workspace_id: string; opportunity_id: string; document_ids?: string[] } {
+  const documents =
+    choice.use && !choice.all && choice.documentIds.length > 0
+      ? { document_ids: [...choice.documentIds] }
+      : {};
+  return { workspace_id: workspace.id, opportunity_id: opportunityId, ...documents };
+}
+
+/**
+ * O corpo do POST: sem contexto nem fonte, exatamente { description }. Com
+ * `opportunityId` (F3-S4), as linhas de feedback da oportunidade vao como fontes.
+ */
 export function requestBody(
   description: string,
   options: StoryOptions,
   workspace: WorkspaceCredentials | null,
   choice: SourceChoice,
+  opportunityId: string | null = null,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = { description };
   const context = contextPayload(options);
   if (context) body.context = context;
-  const sources = sourcesPayload(workspace, choice);
+  const sources =
+    workspace && opportunityId
+      ? opportunitySourcesPayload(workspace, opportunityId, choice)
+      : sourcesPayload(workspace, choice);
   if (sources) body.sources = sources;
   return body;
 }
@@ -170,6 +194,9 @@ export type StorySource = {
   position: number;
   text: string;
   similarity: number;
+  // F3-S4: "feedback" e uma linha de feedback de uma oportunidade (chunk_id e o
+  // id da linha, document_id o do tema). Ausente nas stories de antes: documento.
+  kind?: "document" | "feedback";
 };
 
 /** `sources` do evento done: lista (pode ser vazia) ou null (nao pediu). */
@@ -193,9 +220,18 @@ export function sourcesNote(sources: StorySource[] | null | undefined): string |
   if (sources.length === 0) {
     return "No passage in the selected documents was close enough to the description, so the story was written from the description alone.";
   }
-  const titles = [...new Set(sources.map((s) => s.document_title))];
-  const passages = `${sources.length} passage${sources.length === 1 ? "" : "s"}`;
-  return `Written with ${passages} from: ${titles.join(", ")}.`;
+  const feedback = sources.filter((s) => s.kind === "feedback");
+  const documents = sources.filter((s) => s.kind !== "feedback");
+  const parts: string[] = [];
+  if (feedback.length > 0) {
+    parts.push(`${feedback.length} customer feedback row${feedback.length === 1 ? "" : "s"}`);
+  }
+  if (documents.length > 0) {
+    const titles = [...new Set(documents.map((s) => s.document_title))];
+    const passages = `${documents.length} passage${documents.length === 1 ? "" : "s"}`;
+    parts.push(`${passages} from: ${titles.join(", ")}`);
+  }
+  return `Written with ${parts.join(" and ")}.`;
 }
 
 // --- Guardar no navegador -------------------------------------------------------

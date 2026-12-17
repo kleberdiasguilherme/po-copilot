@@ -37,6 +37,9 @@ from app.providers.anthropic_provider import AnthropicProvider, Completion
 from app.rag import normalize, quote_in_chunk
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
+# O v2 (oportunidades em todo grupo com assunto majoritario) foi medido na
+# F3-S4 e nao passou na regra commitada: o tema de integracoes continuou sem
+# oportunidade (docs/evals/2026-12-feedback-themes-v2.md). O v1 segue no ar.
 PROMPT_NAME = "feedback_theme_v1"
 
 # Similaridade media minima (cosseno dos vetores centralizados, ligacao media)

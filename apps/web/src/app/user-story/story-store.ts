@@ -5,6 +5,7 @@
 
 import { HISTORY_LIMIT, isSavedGeneration, isUserStory, type SavedGeneration } from "./saved.ts";
 import { editedSections } from "./edits.ts";
+import { parseStoryOpportunity } from "./opportunity.ts";
 import { parseVersions, versionPayload, type StoryVersion } from "./versions.ts";
 
 // O formato do generation_id da API: so uma story com ele vai para o banco. A
@@ -28,6 +29,8 @@ export function storyRecordPayload(saved: SavedGeneration, version?: StoryVersio
     sources: saved.sources ?? null,
     edited_sections: editedSections(saved),
     ...(version ? { version: versionPayload(version) } : {}),
+    // F3-S4: a ligacao com a oportunidade de origem (o servidor guarda o retrato).
+    ...(saved.opportunity ? { opportunity: saved.opportunity } : {}),
   };
 }
 
@@ -54,6 +57,9 @@ export function parseStoredStories(body: unknown): SavedGeneration[] {
       edited: editedSections({ edited: item.edited_sections as SavedGeneration["edited"] }),
       updatedAt: typeof item.updated_at === "string" ? item.updated_at : undefined,
       versions: parseVersions(item.versions, isUserStory),
+      ...(parseStoryOpportunity(item.opportunity)
+        ? { opportunity: parseStoryOpportunity(item.opportunity) }
+        : {}),
     };
     if (GENERATION_ID.test(candidate.generationId) && isSavedGeneration(candidate)) {
       parsed.push(candidate);

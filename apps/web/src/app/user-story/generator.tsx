@@ -101,6 +101,14 @@ import {
   storyRecordPayload,
 } from "./story-store";
 import {
+  feedbackHref,
+  parseStoryOpportunity,
+  storyFromSearch,
+  takeHandoff,
+  type OpportunityHandoff,
+  type StoryOpportunity,
+} from "./opportunity";
+import {
   EMPTY_OPTIONS,
   filledCount,
   keepExisting,
@@ -157,6 +165,8 @@ type DoneEvent = {
   generation_id?: string;
   prompt_version?: string;
   sources?: unknown;
+  // F3-S4: a oportunidade de origem, ou null.
+  opportunity?: unknown;
 };
 
 // Onde a story na tela esta guardada (US-056): so no navegador, ou tambem no
@@ -213,6 +223,11 @@ export function Generator({ children }: { children?: ReactNode }) {
   const [documents, setDocuments] = useState<DocumentsState>({ kind: "idle" });
   const [storeState, setStoreState] = useState<StoreState>("browser");
   const [refineState, setRefineState] = useState<RefineState>({ kind: "idle" });
+  // F3-S4 (US-064): a story sai de uma oportunidade de feedback; as linhas do
+  // tema vao como fontes. Vale ate o PO tirar.
+  const [fromOpportunity, setFromOpportunity] = useState<OpportunityHandoff | null>(null);
+  // ?story=<id>: a story a abrir quando o historico chegar (link da /feedback).
+  const [pendingStory, setPendingStory] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
@@ -238,10 +253,32 @@ export function Generator({ children }: { children?: ReactNode }) {
     const savedOptions = readOptions(storage);
     setOptions(savedOptions);
     if (filledCount(savedOptions) > 0) setContextOpen(true);
-    setWorkspace(readWorkspace(storage));
+    const savedWorkspace = readWorkspace(storage);
+    setWorkspace(savedWorkspace);
+    // Vindo do "Create story from opportunity": a descricao preenchida e as
+    // linhas do tema como fontes. So no mesmo workspace (o token esta aqui).
+    const handoff = takeHandoff(storage);
+    if (handoff && savedWorkspace && savedWorkspace.id === handoff.workspaceId) {
+      setDescription(handoff.description);
+      setFromOpportunity(handoff);
+    }
+    setPendingStory(storyFromSearch(window.location.search));
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
+
+  // O link "story criada a partir desta oportunidade" abre a story quando ela
+  // aparece no historico (local, ou trazido do workspace).
+  useEffect(() => {
+    if (!pendingStory) return;
+    const item = history.find((h) => h.generationId === pendingStory);
+    if (!item) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- reage ao historico que chegou */
+    setPendingStory(null);
+    setDescription(item.input);
+    setResult(item);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [history, pendingStory]);
 
   useEffect(() => {
     if (restored) writeDraft(browserStorage(), { description, result });
@@ -534,6 +571,7 @@ export function Generator({ children }: { children?: ReactNode }) {
         input,
         story: done.story,
         sources: parseStorySources(done.sources),
+        opportunity: parseStoryOpportunity(done.opportunity),
       },
       "ai",
       "generate",
@@ -568,8 +606,11 @@ export function Generator({ children }: { children?: ReactNode }) {
       setContextOpen(true);
       return;
     }
-    const body = requestBody(trimmed, options, workspace, sourceChoice);
-    const withSources = workspace !== null && sourcesPayload(workspace, sourceChoice) !== undefined;
+    const opportunityId = fromOpportunity?.opportunity.opportunity_id ?? null;
+    const body = requestBody(trimmed, options, workspace, sourceChoice, opportunityId);
+    const withSources =
+      workspace !== null &&
+      (opportunityId !== null || sourcesPayload(workspace, sourceChoice) !== undefined);
 
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -622,7 +663,13 @@ export function Generator({ children }: { children?: ReactNode }) {
       // 422, 429 e 503 saem antes do stream abrir, como JSON comum.
       if (!response.ok || !response.body) {
         const errorBody = await response.json().catch(() => null);
-        const workspaceGone = withSources && response.status === 404;
+        // Com oportunidade, o 404 pode ser so ela (os temas foram gerados de
+        // novo): a mensagem da API diz isso, e o workspace continua valendo.
+        const opportunityGone =
+          opportunityId !== null &&
+          response.status === 404 &&
+          /opportunity/i.test(String((errorBody as { detail?: unknown } | null)?.detail ?? ""));
+        const workspaceGone = withSources && response.status === 404 && !opportunityGone;
         if (workspaceGone) setDocuments({ kind: "missing" });
         // Com fontes, um 503 pode ser o banco ou a Voyage: a propria chave nao
         // resolveria, entao nao e oferecida.
@@ -767,6 +814,40 @@ export function Generator({ children }: { children?: ReactNode }) {
               <li key={note}>{note}</li>
             ))}
           </ul>
+
+          {API_URL && fromOpportunity && (
+            <div
+              role="status"
+              className="mt-4 rounded-lg border border-sky-500/30 bg-sky-500/5 px-4 py-3 text-sm text-black/75 dark:text-white/75"
+            >
+              <p>
+                <span className="font-medium">Sources: customer feedback.</span> The sample rows of
+                the theme &ldquo;{fromOpportunity.opportunity.theme_name}&rdquo;
+                {fromOpportunity.rowCount > 0 && ` (${fromOpportunity.rowCount} rows`}
+                {fromOpportunity.rowCount > 0 &&
+                  (fromOpportunity.strengthLabel ? `, ${fromOpportunity.strengthLabel})` : ")")}{" "}
+                go to the AI as sources, up to 12. Each quote in &ldquo;Problem and evidence&rdquo;
+                is checked word for word against its row. The story will be linked to the
+                opportunity &ldquo;{fromOpportunity.opportunity.title}&rdquo;.
+              </p>
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                <Link
+                  href={feedbackHref(fromOpportunity.opportunity)}
+                  className="underline underline-offset-4"
+                >
+                  Back to the opportunity
+                </Link>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setFromOpportunity(null)}
+                  className="underline underline-offset-4 disabled:opacity-40"
+                >
+                  Don&rsquo;t use the feedback rows
+                </button>
+              </p>
+            </div>
+          )}
 
           {API_URL && (
             <ContextPanel
@@ -1127,6 +1208,27 @@ function ContextPanel({
   );
 }
 
+/**
+ * De qual oportunidade de feedback a story saiu (F3-S4, US-064): o caminho de
+ * volta story -> oportunidade -> tema -> linhas originais.
+ */
+function OpportunityOrigin({ opportunity }: { opportunity: StoryOpportunity }) {
+  return (
+    <p className="mb-3 rounded-lg border border-sky-500/30 bg-sky-500/5 px-4 py-3 text-sm text-black/75 dark:text-white/75">
+      From the feedback opportunity{" "}
+      <span className="font-medium">&ldquo;{opportunity.title}&rdquo;</span> in the theme{" "}
+      <span className="font-medium">&ldquo;{opportunity.theme_name}&rdquo;</span>.{" "}
+      <Link href={feedbackHref(opportunity)} className="font-medium underline underline-offset-4">
+        Open it in Feedback
+      </Link>{" "}
+      <span className="text-xs text-black/55 dark:text-white/55">
+        (the theme lists all its original rows; if the themes were generated again, the
+        opportunity is gone, and the rows this story cites stay below)
+      </span>
+    </p>
+  );
+}
+
 /** Os trechos que foram ao modelo com a descricao (US-054). */
 function SourcesUsed({ sources }: { sources: StorySource[] | null | undefined }) {
   const note = sourcesNote(sources);
@@ -1137,7 +1239,7 @@ function SourcesUsed({ sources }: { sources: StorySource[] | null | undefined })
       {sources && sources.length > 0 && (
         <details className="mt-2">
           <summary className="cursor-pointer text-xs text-black/55 dark:text-white/55">
-            Show the passages
+            {sources.some((s) => s.kind === "feedback") ? "Show the sources" : "Show the passages"}
           </summary>
           <ol className="mt-2 space-y-3">
             {sources.map((source, index) => (
@@ -1145,7 +1247,9 @@ function SourcesUsed({ sources }: { sources: StorySource[] | null | undefined })
                 <p className="font-medium">
                   [S{index + 1}] {source.document_title}{" "}
                   <span className="font-normal text-black/45 dark:text-white/45">
-                    · similarity {Math.round(source.similarity * 100)}%
+                    {source.kind === "feedback"
+                      ? "· customer feedback row"
+                      : `· similarity ${Math.round(source.similarity * 100)}%`}
                   </span>
                 </p>
                 <p className="mt-1 whitespace-pre-wrap text-black/65 dark:text-white/65">
@@ -1420,6 +1524,7 @@ function ResultView({
           : "Every section has an Edit button: fix it in place, no need to generate again. Most sections also have Refine (shorten, split, add questions, regenerate criteria): the AI changes just that section."}
       </p>
 
+      {result.opportunity && <OpportunityOrigin opportunity={result.opportunity} />}
       <SourcesUsed sources={result.sources} />
       <CopyActions story={result.story} sources={result.sources} />
       <RefineStatus refine={refine} />

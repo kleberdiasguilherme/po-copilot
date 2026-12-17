@@ -35,6 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from app import (
     feedback_import,
     feedback_items,
+    feedback_story,
     feedback_theme_store,
     feedback_themes,
     ingestion,
@@ -172,7 +173,12 @@ class UserStoryRequest(BaseModel):
 
 
 class StorySource(BaseModel):
-    """Um trecho que foi ao modelo como fonte da story."""
+    """Um trecho que foi ao modelo como fonte da story.
+
+    `kind` "feedback" (F3-S4): uma linha de feedback de uma oportunidade.
+    `chunk_id` e o id da linha (feedback_items), `document_id` o do tema,
+    `position` o numero da linha na importacao e `document_title` o rotulo
+    ("Feedback FB-0014 · ticket · 2026-11-03")."""
 
     chunk_id: uuid.UUID
     document_id: uuid.UUID
@@ -180,6 +186,16 @@ class StorySource(BaseModel):
     position: int
     text: str
     similarity: float
+    kind: Literal["document", "feedback"] = "document"
+
+
+class StoryOpportunityOut(BaseModel):
+    """A oportunidade de que a story saiu (F3-S4), no evento done."""
+
+    opportunity_id: uuid.UUID
+    title: str
+    theme_id: uuid.UUID
+    theme_name: str
 
 
 @dataclass(frozen=True)
@@ -191,6 +207,7 @@ class StoryInput:
     sources: list[StorySource]
     # O que as citacoes da story v3 podem citar (F2-S2).
     evidence: EvidenceBase
+    opportunity: StoryOpportunityOut | None = None
 
 
 @lru_cache
@@ -542,6 +559,10 @@ def get_rag_min_similarity() -> float:
 
 
 SOURCE_SEARCH_RATE_LIMIT_DETAIL = "Too many source searches from this address. Try again later."
+OPPORTUNITY_NOT_FOUND_DETAIL = (
+    "This opportunity no longer exists: the themes were generated again. "
+    "Open Feedback and pick an opportunity from the current themes."
+)
 
 
 def _story_input(
@@ -565,6 +586,8 @@ def _story_input(
     """
     selection = request.sources
     retrieval: Retrieval | None = None
+    feedback: list[rag.RetrievedChunk] = []
+    opportunity: feedback_story.OpportunitySource | None = None
     if selection is not None:
         # Os erros que nao dependem do banco, antes de abrir conexao: chave do
         # visitante malformada e demo sem chave no servidor.
@@ -574,7 +597,8 @@ def _story_input(
             )
         if not workspace_token:
             raise _not_found()
-        if embedder is None:
+        searches = selection.searches_documents()
+        if searches and embedder is None:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
@@ -588,7 +612,21 @@ def _story_input(
                 found = workspaces.authenticate(conn, selection.workspace_id, workspace_token)
             if found is None:
                 raise _not_found()
-            if workspaces.count_chunks(conn, selection.workspace_id) > 0:
+            if selection.opportunity_id is not None:
+                opportunity = feedback_theme_store.opportunity_source(
+                    conn, selection.workspace_id, selection.opportunity_id
+                )
+                if opportunity is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=OPPORTUNITY_NOT_FOUND_DETAIL,
+                    )
+                feedback = feedback_story.feedback_passages(opportunity.theme_id, opportunity.rows)
+            if (
+                searches
+                and embedder is not None
+                and (workspaces.count_chunks(conn, selection.workspace_id) > 0)
+            ):
                 try:
                     vector = embedder.embed([request.description], input_type="query").vectors[0]
                 except EmbeddingError as exc:
@@ -605,10 +643,16 @@ def _story_input(
             retrieved=len(retrieved),
             top_similarity=retrieved[0].similarity if retrieved else None,
         )
-    passages = retrieval.passages if retrieval else []
+    documents = retrieval.passages if retrieval else []
+    # As linhas de feedback primeiro (S1, S2...), depois os documentos.
+    passages = feedback + documents
     return StoryInput(
-        message=build_user_message(request.description, request.context, passages),
-        context_log=log_summary(request.context, retrieval),
+        message=build_user_message(
+            request.description, request.context, passages, feedback_rows=len(feedback)
+        ),
+        context_log=log_summary(
+            request.context, retrieval, len(feedback) if opportunity is not None else None
+        ),
         sources=[
             StorySource(
                 chunk_id=p.id,
@@ -617,11 +661,22 @@ def _story_input(
                 position=p.position,
                 text=p.text,
                 similarity=round(p.similarity, 4),
+                kind="feedback" if index < len(feedback) else "document",
             )
-            for p in passages
+            for index, p in enumerate(passages)
         ],
         evidence=EvidenceBase(
             facts=facts_text(request.description, request.context), passages=passages
+        ),
+        opportunity=(
+            StoryOpportunityOut(
+                opportunity_id=opportunity.opportunity_id,
+                title=opportunity.title,
+                theme_id=opportunity.theme_id,
+                theme_name=opportunity.theme_name,
+            )
+            if opportunity is not None
+            else None
         ),
     )
 
@@ -790,6 +845,12 @@ def _user_story_events(
                         "sources": (
                             [s.model_dump(mode="json") for s in story_input.sources]
                             if sources_requested
+                            else None
+                        ),
+                        # F3-S4: a oportunidade de origem, ou null.
+                        "opportunity": (
+                            story_input.opportunity.model_dump(mode="json")
+                            if story_input.opportunity is not None
                             else None
                         ),
                     },
@@ -1674,6 +1735,10 @@ class StoredStoryOut(BaseModel):
     updated_at: datetime
     # US-058: da mais antiga para a mais nova (so as guardadas: as mais novas).
     versions: list[StoryVersionOut] = Field(default_factory=list)
+    # F3-S4 (US-064): a oportunidade de origem (o retrato gravado) e se a
+    # ligacao ainda vale; false depois de os temas serem gerados de novo.
+    opportunity: dict[str, Any] | None = None
+    opportunity_linked: bool = False
 
 
 class StoryListResponse(BaseModel):
@@ -1704,6 +1769,8 @@ def _story_out(record: stories.StoredRecord) -> StoredStoryOut:
             )
             for v in record.versions
         ],
+        opportunity=record.opportunity,
+        opportunity_linked=record.opportunity_linked,
     )
 
 
@@ -2244,6 +2311,12 @@ class ThemeQuoteOut(BaseModel):
     row: FeedbackRowOut
 
 
+class LinkedStoryOut(BaseModel):
+    generation_id: str
+    title: str
+    created_at: datetime
+
+
 class OpportunityOut(BaseModel):
     opportunity_id: uuid.UUID
     title: str
@@ -2251,6 +2324,10 @@ class OpportunityOut(BaseModel):
     # A mesma do tema: calculada no codigo a partir das linhas e das fontes.
     strength: str
     strength_reason: str
+    # F3-S4 (US-064): a descricao que o gerador recebe preenchida, e as stories
+    # ja criadas a partir desta oportunidade.
+    story_description: str
+    stories: list[LinkedStoryOut] = Field(default_factory=list)
 
 
 class ThemeOut(BaseModel):
@@ -2358,6 +2435,27 @@ def _themes_response(conn: psycopg.Connection, workspace_id: uuid.UUID) -> Theme
                             hypothesis=o.hypothesis,
                             strength=t.strength,
                             strength_reason=t.strength_reason,
+                            story_description=feedback_story.story_description(
+                                feedback_story.OpportunitySource(
+                                    opportunity_id=o.id,
+                                    title=o.title,
+                                    hypothesis=o.hypothesis,
+                                    theme_id=t.id,
+                                    theme_name=t.name,
+                                    row_count=t.row_count,
+                                    strength=t.strength,
+                                    strength_reason=t.strength_reason,
+                                    rows=[],
+                                )
+                            ),
+                            stories=[
+                                LinkedStoryOut(
+                                    generation_id=s.generation_id,
+                                    title=s.title,
+                                    created_at=s.created_at,
+                                )
+                                for s in o.stories
+                            ],
                         )
                         for o in t.opportunities
                     ],

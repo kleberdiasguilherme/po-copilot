@@ -24,6 +24,7 @@ import csv
 import json
 import sys
 import time
+import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,6 +37,7 @@ API_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = API_DIR.parent.parent
 sys.path.insert(0, str(API_DIR))
 
+from app import feedback_story as fs  # noqa: E402
 from app import feedback_themes as ft  # noqa: E402
 from app.embeddings import VoyageEmbedder, estimated_cost_usd  # noqa: E402
 from app.feedback_import import (  # noqa: E402
@@ -46,6 +48,13 @@ from app.feedback_import import (  # noqa: E402
 )
 from app.providers.anthropic_provider import AnthropicProvider  # noqa: E402
 from app.providers.anthropic_provider import estimated_cost_usd as model_cost  # noqa: E402
+from app.rag import source_label as rag_source_label  # noqa: E402
+from app.story_context import build_user_message, facts_text  # noqa: E402
+from app.user_story import (  # noqa: E402
+    EvidenceBase,
+    InvalidUserStoryError,
+    generate_user_story,
+)
 
 FIXTURE_DIR = REPO_DIR / "evals" / "fixtures" / "feedback"
 DATASET = FIXTURE_DIR / "saas_feedback_synthetic.csv"
@@ -161,20 +170,121 @@ def sweep(rows: list[ft.ThemeRow], labels: dict[str, str]) -> None:
         )
 
 
-def run(rows: list[ft.ThemeRow], labels: dict[str, str]) -> None:
+def out_dir(prompt_name: str) -> Path:
+    """A pasta do relatorio: a da S3 para o v1, uma com sufixo para os outros."""
+    if prompt_name == "feedback_theme_v1":
+        return OUT_DIR
+    return OUT_DIR.with_name(f"{OUT_DIR.name}-{prompt_name.rsplit('_', 1)[-1]}")
+
+
+# F3-S4: as oportunidades que viram story na rodada paga. A primeira
+# oportunidade do tema que acha cada um destes temas plantados: T1 (o maior) e
+# T5 (o que ficou sem oportunidade com o v1).
+STORY_LABELS = ("T1", "T5")
+
+
+def opportunity_source(theme: ft.Theme, by_key: dict[str, ft.ThemeRow]) -> fs.OpportunitySource:
+    """O mesmo OpportunitySource que o app monta do banco, com as amostras do
+    tema na ordem de importacao (a do banco). O id da linha e um uuid5 da chave."""
+    order = {key: index for index, key in enumerate(by_key)}
+    samples = sorted(theme.sample_keys, key=order.__getitem__)
+    opportunity = theme.opportunities[0]
+    return fs.OpportunitySource(
+        opportunity_id=uuid.uuid5(uuid.NAMESPACE_URL, f"opportunity:{opportunity.title}"),
+        title=opportunity.title,
+        hypothesis=opportunity.hypothesis,
+        theme_id=uuid.uuid5(uuid.NAMESPACE_URL, f"theme:{theme.member_keys[0]}"),
+        theme_name=theme.name,
+        row_count=theme.row_count,
+        strength=theme.evidence.strength,
+        strength_reason=theme.evidence.reason,
+        rows=[
+            fs.FeedbackRow(
+                item_id=uuid.uuid5(uuid.NAMESPACE_URL, f"row:{key}"),
+                original_id=key,
+                row_number=order[key] + 1,
+                text=by_key[key].text,
+                feedback_date=by_key[key].feedback_date,
+                source=by_key[key].source,
+                segment=by_key[key].segment,
+            )
+            for key in samples
+        ],
+    )
+
+
+def story_from_opportunity(
+    source: fs.OpportunitySource, provider: AnthropicProvider, labels: dict[str, str]
+) -> dict:
+    """A story gerada como o app gera: descricao preenchida, linhas como fontes
+    (S1, S2...), conferencia das citacoes contra as linhas."""
+    description = fs.story_description(source)
+    passages = fs.feedback_passages(source.theme_id, source.rows)
+    message = build_user_message(description, None, passages, feedback_rows=len(passages))
+    entry: dict = {
+        "opportunity": source.title,
+        "theme": source.theme_name,
+        "description": description,
+        "sources": [p.document_title for p in passages],
+    }
+    try:
+        generation = generate_user_story(
+            message,
+            provider,
+            evidence=EvidenceBase(facts=facts_text(description), passages=passages),
+        )
+    except InvalidUserStoryError as exc:
+        entry.update({"valid": False, "error": str(exc)[:300]})
+        return entry
+    story = generation.story
+    check = generation.evidence_check
+    by_label = {rag_source_label(i): p for i, p in enumerate(passages)}
+    cited = [
+        c.citation.source_id
+        for c in getattr(story, "problem_and_evidence", [])
+        if c.kind == "evidence" and c.citation is not None
+    ]
+    cited_rows = [by_label[s].document_title for s in cited if s in by_label]
+    c = generation.completion
+    entry.update(
+        {
+            "valid": True,
+            "prompt": generation.prompt_version,
+            "story": story.model_dump(),
+            "evidence": check.evidence if check else 0,
+            "from_feedback_rows": check.from_sources if check else 0,
+            "downgraded": check.downgraded if check else 0,
+            "assumption_claims": check.assumptions if check else 0,
+            "cited_rows": cited_rows,
+            "cited_row_labels": [
+                labels.get(t.split(" · ")[0].removeprefix("Feedback "), "?") for t in cited_rows
+            ],
+            "input_tokens": c.input_tokens,
+            "output_tokens": c.output_tokens,
+            "latency_ms": c.latency_ms,
+            "estimated_cost_usd": round(
+                model_cost(c.model, c.input_tokens, c.output_tokens) or 0.0, 6
+            ),
+        }
+    )
+    return entry
+
+
+def run(rows: list[ft.ThemeRow], labels: dict[str, str], prompt_name: str) -> None:
     vectors = load_vectors(rows)
     plan = ft.plan_themes(rows, vectors)
     by_key = {r.key: r for r in rows}
     key = str(ENV.get("ANTHROPIC_API_KEY") or "")
     provider = AnthropicProvider(client=anthropic.Anthropic(api_key=key), model="claude-haiku-5-5")
-    prompt = ft.load_prompt()
+    prompt = ft.load_prompt(prompt_name)
     started = time.perf_counter()
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda t: ft.name_theme(t, by_key, provider, prompt), plan.themes))
     seconds = time.perf_counter() - started
     result = score(plan, labels)
     total_cost = 0.0
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    target = out_dir(prompt_name)
+    target.mkdir(parents=True, exist_ok=True)
     for entry, theme in zip(result["themes"], plan.themes, strict=True):
         c = theme.completion
         cost = model_cost(c.model, c.input_tokens, c.output_tokens) if c else None
@@ -200,20 +310,48 @@ def run(rows: list[ft.ThemeRow], labels: dict[str, str]) -> None:
                 "estimated_cost_usd": round(cost, 6) if cost is not None else None,
             }
         )
+    found = result["found"]
+    found_themes = {
+        entry["majority"]: theme
+        for entry, theme in zip(result["themes"], plan.themes, strict=True)
+        if entry["matched"]
+    }
+    result["found_with_opportunities"] = sorted(
+        label for label, theme in found_themes.items() if theme.opportunities
+    )
+    result["other_groups_incoherent"] = [
+        not theme.coherent
+        for entry, theme in zip(result["themes"], plan.themes, strict=True)
+        if not entry["majority"].startswith("T")
+    ]
+    # F3-S4: oportunidade -> story, pelo mesmo caminho do app.
+    stories = []
+    for label in STORY_LABELS:
+        theme = found_themes.get(label)
+        if theme is None or not theme.opportunities:
+            stories.append({"planted": label, "skipped": "theme not found or no opportunity"})
+            continue
+        entry = story_from_opportunity(opportunity_source(theme, by_key), provider, labels)
+        stories.append({"planted": label, **entry})
+        total_cost += entry.get("estimated_cost_usd", 0.0)
     result.update(
         {
-            "prompt": ft.PROMPT_NAME,
+            "prompt": prompt_name,
             "model": "claude-haiku-5-5",
             "threshold": ft.CLUSTER_THRESHOLD,
-            "calls": len(plan.themes),
+            "calls": len(plan.themes) + sum(1 for s in stories if "valid" in s),
             "wall_seconds": round(seconds, 1),
             "estimated_cost_usd": round(total_cost, 6),
+            "stories": stories,
         }
     )
-    out = OUT_DIR / "run.json"
+    out = target / "run.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(
-        f"themes={len(plan.themes)} found={result['found_count']} {result['found']}"
+        f"themes={len(plan.themes)} found={result['found_count']} {found}"
+        f" with_opportunities={result['found_with_opportunities']}"
+        f" other_incoherent={result['other_groups_incoherent']}"
+        f" stories={[(s['planted'], s.get('valid'), s.get('from_feedback_rows')) for s in stories]}"
         f" cost_usd={total_cost:.4f} seconds={seconds:.1f} -> {out.relative_to(REPO_DIR)}"
     )
 
@@ -226,6 +364,7 @@ def main() -> None:
     group.add_argument("--plan", action="store_true", help="print the plan at the chosen threshold")
     group.add_argument("--run", action="store_true")
     parser.add_argument("--threshold", type=float, default=ft.CLUSTER_THRESHOLD)
+    parser.add_argument("--prompt", default=ft.PROMPT_NAME, help="theme prompt for --run")
     args = parser.parse_args()
     rows = load_rows()
     labels = load_labels()
@@ -239,7 +378,7 @@ def main() -> None:
             print(t["position"], t["rows"], t["majority"], t["purity"], t["recall"], t["labels"])
         print("unclustered", plan.unclustered)
     else:
-        run(rows, labels)
+        run(rows, labels, args.prompt)
 
 
 if __name__ == "__main__":
