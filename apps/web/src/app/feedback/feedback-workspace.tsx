@@ -28,6 +28,7 @@ import {
   type FeedbackFilter,
   type FeedbackList,
 } from "./feedback-import";
+import { FeedbackThemesSection } from "./feedback-themes-section";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 const PAGE = 100;
@@ -283,8 +284,9 @@ export function FeedbackWorkspace() {
         and every row keeps its original id. No AI model is called at this step.
       </p>
       <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-        Coming next: grouping the rows into themes and opportunities, each traceable to these
-        rows.
+        Then generate themes: similar rows are grouped in code, and each theme comes with quotes
+        you can open to the original row and opportunities labelled by strength of evidence.
+        Turning an opportunity into a story is coming next.
       </p>
 
       {!API_URL && (
@@ -595,6 +597,15 @@ export function FeedbackWorkspace() {
               </>
             )}
           </section>
+
+          {list !== null && (
+            <FeedbackThemesSection
+              credentials={credentials}
+              totalRows={list.summary.total}
+              disabled={busy !== null}
+              onExpired={() => forget(EXPIRED_MESSAGE)}
+            />
+          )}
         </>
       )}
     </div>

@@ -393,7 +393,7 @@ def verify_quotes(model: ModelTheme, samples: Sequence[ThemeRow]) -> tuple[list[
             continue
         seen.add(key)
         if len(kept) < MAX_QUOTES:
-            kept.append(ThemeQuote(row.key, item.quote.strip().strip("\"'").strip(), "model"))
+            kept.append(ThemeQuote(row.key, item.quote.strip().strip("\"'“”‘’").strip(), "model"))
     return kept, removed
 
 
@@ -437,7 +437,7 @@ class Theme:
     quotes_removed: int = 0
     named: bool = False
     # False quando o modelo diz que as amostras nao falam de uma coisa so
-    # (grupo de linhas avulsas): sem oportunidade, e vai para o fim da lista.
+    # (grupo de linhas avulsas). So informativo: a tela mostra um selo.
     coherent: bool = True
     completion: Completion | None = None
 
@@ -548,25 +548,22 @@ def name_theme(
     theme.sentiment = model.sentiment
     theme.quotes = quotes or [fallback_quote(rows_by_key[theme.member_keys[0]])]
     theme.quotes_removed = removed
+    # So um selo na tela. Nao mexe na forca nem na ordem: na rodada da F3-S3 o
+    # modelo marcou como misturados dois temas puros (SSO, integracoes), e a
+    # forca da evidencia e calculada no codigo (docs/evals/2026-12-feedback-themes.md).
     theme.coherent = model.coherent
-    theme.opportunities = (
-        [
-            Opportunity(" ".join(o.title.split())[:120], " ".join(o.hypothesis.split())[:500])
-            for o in model.opportunities
-            if o.title.strip() and o.hypothesis.strip()
-        ][:MAX_OPPORTUNITIES]
-        if model.coherent
-        else []
-    )
-    if not model.coherent:
-        theme.evidence = Evidence("weak", f"{theme.evidence.reason}; mixed rows, no single theme")
+    theme.opportunities = [
+        Opportunity(" ".join(o.title.split())[:120], " ".join(o.hypothesis.split())[:500])
+        for o in model.opportunities
+        if o.title.strip() and o.hypothesis.strip()
+    ][:MAX_OPPORTUNITIES]
     theme.named = True
     return theme
 
 
 def order_themes(themes: list[Theme]) -> list[Theme]:
-    """Por volume, com os grupos sem tema unico no fim."""
-    return sorted(themes, key=lambda t: (not t.coherent, -t.row_count, -t.unique_count))
+    """Por volume (linhas, copias inclusas)."""
+    return sorted(themes, key=lambda t: (-t.row_count, -t.unique_count, t.member_keys[0]))
 
 
 def apply_fallback(theme: Theme, rows_by_key: dict[str, ThemeRow]) -> None:

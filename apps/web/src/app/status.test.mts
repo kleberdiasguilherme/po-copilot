@@ -85,7 +85,7 @@ test("Feedback has its own page since F3 Session 2 and is still building", () =>
   const feedback = MODULES.find((item) => item.slug === "feedback");
   assert.equal(feedback?.status, "building");
   assert.equal(findPlannedModule("feedback"), undefined);
-  assert.match(feedback?.summary ?? "", /themes and opportunities is next/);
+  assert.match(feedback?.summary ?? "", /groups it into themes.*opportunity into a story is next/);
 });
 
 test("the hero announces RAG only if RAG is live", () => {

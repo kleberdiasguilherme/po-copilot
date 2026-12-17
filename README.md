@@ -33,7 +33,7 @@ Each module of the site shows the same status in its navigation; the single sour
 | F0B | Cost control and "bring your own AI key" | 🚧 In progress |
 | F1 | RAG context: answers from your documents, with the source passage cited | ✅ Live (`/context`; [seed evals](docs/evals/2026-12-rag-seed.md): 10/10) |
 | F2 | Stories with evidence: every statement sourced or marked as an assumption | 🚧 In progress — all five sessions are live (sources, optional fields, checked citations, inline editing, section refinement — shorten, split, add questions, regenerate criteria — versions with side-by-side comparison, and [export](docs/exports.md) to Markdown, JSON, Jira, Azure DevOps and Linear); ✅ after the end-of-phase manual test |
-| F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🚧 In progress — the [synthetic feedback dataset](evals/fixtures/feedback/README.md) with 8 planted themes is in, and `/feedback` imports CSV or pasted feedback with column mapping, duplicates grouped and noise flagged; themes come next |
+| F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🚧 In progress — the [synthetic feedback dataset](evals/fixtures/feedback/README.md) with 8 planted themes is in, and `/feedback` imports CSV or pasted feedback with column mapping, duplicates grouped and noise flagged, then groups it into themes (clustered in code, named by the model) with checked quotes that open the original row and opportunities labelled by strength of evidence; opportunity → story comes next |
 | F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |
 | F5 | Connected roadmap: every item tied to an objective or a metric | 🔨 Planned |
 | F6 | Evals: no prompt or model change merges without an eval report | 🔨 Planned |
@@ -102,6 +102,7 @@ Architecture decisions are documented in `docs/adr/`:
 - **ADR-007** to **ADR-009** — Free hosting and cost guards; story separates facts, assumptions and questions; demo model and bring-your-own-key *(written)*
 - **ADR-010** — Generations run with thinking disabled; the demo moves to Haiku 5.5 *(written)*
 - **ADR-011** — Anonymous workspaces, 7-day retention and limits *(written)*
+- **ADR-012** — Feedback themes are clustered in code; the model only names them *(written)*
 
 ## Running locally
 

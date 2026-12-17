@@ -59,6 +59,38 @@ At 0.10 (rows include duplicate copies):
 
 Known limits: T1 splits in two (44 + 12 rows); T6 (onboarding) is found with 55% recall, near the cut; three groups come from singletons (`other`), which is what the `coherent` field asks the model to flag.
 
-## Paid run
+## Paid run (once, 17/12, after commit `dd8bfca`)
 
-(filled in after the run)
+12 calls to Haiku 5.5 in parallel (4 at a time): **US$0.0046**, 8.3 s wall time. Raw output: [`2026-12-feedback-themes/run.json`](2026-12-feedback-themes/run.json).
+
+| # | Rows | Majority | Model name | `coherent` | Trend (Oct → Nov) | Strength (code) |
+|---|---|---|---|---|---|---|
+| 1 | 44 | T1 | Slow dashboard loading | yes | rising | strong |
+| 2 | 42 | T2 | Billing and invoice discrepancies | yes | stable | strong |
+| 3 | 38 | T3 | Mobile app crashes and sync failures | yes | stable | strong |
+| 4 | 30 | T4 | CSV export data problems | yes | stable | strong |
+| 5 | 22 | T5 | Mixed SSO and 2FA login issues | **no** | stable | strong |
+| 6 | 18 | other | Mixed feature requests | no | stable | strong |
+| 7 | 13 | T7 | Broken calendar and Slack integrations | **no** | falling | medium |
+| 8 | 13 | T8 | Mixed display and feature requests | no | rising | medium |
+| 9 | 12 | T1 | Slow task views and loading | yes | rising | medium |
+| 10 | 11 | other | Mixed positive comments | no | falling | medium |
+| 11 | 11 | T6 | Confusing first-time setup | yes | stable | medium |
+| 12 | 6 | other | Mixed support and performance feedback | no | falling | medium |
+
+### Against the rule
+
+1. **Clustering — pass.** 8 of 8 planted themes found.
+2. **Valid output — pass.** 12 of 12.
+3. **Quotes — pass.** 36 of 36 model quotes found word for word in the cited row (none removed, no fallback quote), every theme shows 3.
+4. **Names — pass.** 8 of 8 found themes are named after the planted theme (T8's name, "display and feature requests", is the loosest: it mentions dark mode only in the summary).
+5. **Evidence and trend — partial.** T1 rising and T7 falling: pass. **T8 is not a weak hypothesis**: the cluster pulled in 5 singleton rows from other sources (purity 62%), so it has 3 sources and is *medium* in code. The weak-hypothesis rule itself works (unit tests: 3 rows from one source → weak), but on this dataset the T8 group is not clean enough to trigger it.
+6. **Cost — pass.** US$0.0046 of the US$0.07 budget.
+
+Informational: the model marked the 3 `other`-majority groups as `coherent: false` (3 of 3), **but also two clean planted themes** (T5, 95% pure; T7, 100% pure) and T8. Because the prompt tells it to return no opportunities when `coherent` is false, those themes came back with none.
+
+### What changed after the run (code only, no new paid call)
+
+During the run, `coherent: false` also forced the strength to *weak* and moved the theme to the end of the list. With two clean themes wrongly flagged, that hid real evidence, and it let the model decide the strength, which the plan reserves for code. **After the run, `coherent` is only a label on the screen** ("the model thinks these rows may mix topics"). Strength and order come from code alone; the table above shows the code values.
+
+Not fixed in this session (it needs a prompt change and a new paid run): with `feedback_theme_v1`, a theme flagged `coherent: false` has no opportunities. A `feedback_theme_v2` should always ask for opportunities on groups with a clear majority topic, and keep `coherent` for the singleton groups only.

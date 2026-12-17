@@ -72,13 +72,13 @@ export const MODULES: Module[] = [
   {
     slug: "feedback",
     label: "Feedback",
-    // Building desde a F3-S2: a importacao e a limpeza estao no ar; os temas
-    // e as oportunidades chegam na F3-S3.
+    // Building: importacao e limpeza (F3-S2), temas e oportunidades (F3-S3)
+    // estao no ar; oportunidade -> story chega na F3-S4.
     href: "/feedback",
     status: "building",
     phase: "F3",
     summary:
-      "Imports raw feedback (tickets, NPS comments, reviews) and flags duplicates and noise. Grouping into themes and opportunities is next.",
+      "Imports raw feedback (tickets, NPS comments, reviews), flags duplicates and noise, and groups it into themes with checked quotes and opportunities. Turning an opportunity into a story is next.",
     doneWhen: [
       "Every opportunity traces back to the original feedback rows.",
       "An opportunity can become a user story in one step.",
@@ -199,12 +199,12 @@ export const YOU_ARE_HERE = {
     progress: { current: 1, total: 2, label: "Step 1 of 2: add documents, then ask" },
   },
   feedback: {
-    stage: "Feedback — import and clean",
+    stage: "Feedback — import, then find themes",
     nextStep:
-      "Import a synthetic CSV (or paste one comment per line), map the text column, and check the duplicates and noise it flags.",
-    why: "Themes are only as trustworthy as the rows behind them. Duplicates are grouped and noise is flagged, never deleted, so every row stays traceable to its original id.",
+      "Import a synthetic CSV (or paste one comment per line) and map the text column. Then click Generate themes and open a quote to see the original row.",
+    why: "Themes are only as trustworthy as the rows behind them. Duplicates are grouped and noise is flagged, never deleted; every quote is checked word for word against its row, and the strength of evidence comes from row counts and sources, not from the model.",
     doneWhen:
-      "Your feedback is imported, with duplicates counted and noise flagged. Grouping into themes is the next step (coming soon).",
-    progress: { current: 1, total: 2, label: "Step 1 of 2: import, then find themes (next)" },
+      "Every theme shows how many rows back it, a quote you opened to its original row, and opportunities labelled strong, medium or weak hypothesis.",
+    progress: { current: 1, total: 2, label: "Step 1 of 2: import, then generate themes" },
   },
 } satisfies Record<string, YouAreHere>;
