@@ -2,21 +2,24 @@
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal
 
 import anthropic
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import settings
+from app.log_redaction import KEY_PATTERN, install_key_redaction
 from app.providers.anthropic_provider import AnthropicProvider
 from app.rate_limit import RateLimiter, client_ip
 from app.user_story import (
     CompletedUserStory,
+    GenerationMode,
     InvalidUserStoryError,
     UserStory,
     UserStoryV21,
@@ -25,6 +28,10 @@ from app.user_story import (
 )
 
 VERSION = "0.1.0"
+
+# Antes de qualquer log: com o "Traga sua IA", a chave do visitante passa por
+# aqui, e nenhum registro de log, de nenhum logger, pode carrega-la (ADR-009).
+install_key_redaction()
 
 # Os loggers do uvicorn nao cobrem os do app: sem isto, o log de cada geracao
 # (versao do prompt, modelo, tokens, latencia) nao sairia em lugar nenhum.
@@ -79,14 +86,42 @@ class UserStoryRequest(BaseModel):
 
 
 @lru_cache
-def get_provider() -> AnthropicProvider:
-    """Um provider por processo. Os testes trocam por um mock via dependency_overrides."""
+def get_provider() -> AnthropicProvider | None:
+    """O provider do demo, um por processo. Os testes trocam por um mock via
+    dependency_overrides.
+
+    None quando o servidor nao tem chave: o demo responde 503, mas quem traz a
+    propria chave continua gerando.
+    """
     if not settings.anthropic_api_key:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="ANTHROPIC_API_KEY is not configured on the server.",
-        )
+        return None
     return AnthropicProvider()
+
+
+SERVER_KEY_MISSING_DETAIL = "ANTHROPIC_API_KEY is not configured on the server."
+
+# "Traga sua IA" (ADR-009): a chave do visitante cria um provider por
+# requisicao. Uma fabrica como dependencia, para os testes trocarem por uma
+# que fala com uma Anthropic falsa.
+ByokProviderFactory = Callable[[str, str], AnthropicProvider]
+
+
+def get_byok_provider_factory() -> ByokProviderFactory:
+    """Como criar o provider com a chave do visitante."""
+    return AnthropicProvider.for_user_key
+
+
+# Limite proprio do modo BYOK, compartilhado pelos dois endpoints: protege o
+# servidor gratuito, nao o dinheiro, por isso generoso e separado do demo.
+byok_rate_limit = RateLimiter(
+    limit=settings.byok_rate_limit_requests,
+    window_seconds=settings.byok_rate_limit_window_seconds,
+)
+
+
+def get_byok_rate_limit() -> RateLimiter:
+    """O limite do BYOK como dependencia, para os testes trocarem por um novo."""
+    return byok_rate_limit
 
 
 # As mensagens de erro sao as mesmas nos dois endpoints de geracao.
@@ -109,6 +144,85 @@ CREDIT_EXHAUSTED_DETAIL = (
 RATE_LIMIT_DETAIL = (
     "Rate limit reached: {limit} generations per {minutes} minutes. Try again later."
 )
+
+# Erros da conta do visitante: falam da chave DELE, nunca do credito ou da chave
+# do servidor. Quem le precisa saber que o problema esta no Console da
+# Anthropic dele, e nao neste site.
+BYOK_KEY_FORMAT_DETAIL = (
+    "X-User-Api-Key does not look like an Anthropic API key (they start with sk-ant-)."
+)
+BYOK_MODEL_DETAIL = "X-User-Model must be one of: {models}."
+BYOK_KEY_REJECTED_DETAIL = "Your API key was rejected by Anthropic."
+BYOK_NO_CREDIT_DETAIL = "Your Anthropic account has no credit left."
+BYOK_RATE_LIMITED_DETAIL = "Your Anthropic account hit its rate limit."
+
+
+@dataclass(frozen=True)
+class Generation:
+    """Quem gera esta requisicao, e quem paga por ela."""
+
+    provider: AnthropicProvider
+    mode: GenerationMode
+
+
+def _resolve_generation(
+    *,
+    user_key: str | None,
+    user_model: str | None,
+    ip: str,
+    server_provider: AnthropicProvider | None,
+    byok_factory: ByokProviderFactory,
+    rate_limit: RateLimiter,
+    quota: RateLimiter,
+    byok_limit: RateLimiter,
+) -> Generation:
+    """Demo ou "Traga sua IA", com os limites de cada modo.
+
+    Chamada dentro do endpoint, depois de a entrada validar (veja
+    _enforce_limits). Com a chave do visitante, a cota do dia e o limite do demo
+    nao sao tocados: o credito nao e do projeto.
+    """
+    key = (user_key or "").strip()
+    if not key:
+        if server_provider is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
+            )
+        _enforce_limits(rate_limit, quota, ip)
+        return Generation(server_provider, "demo")
+
+    # 422 com mensagem fixa: o valor recebido nunca volta na resposta.
+    if not KEY_PATTERN.fullmatch(key):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=BYOK_KEY_FORMAT_DETAIL
+        )
+    allowed = settings.byok_allowed_model_list
+    model = (user_model or "").strip() or settings.byok_default_model
+    if model not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=BYOK_MODEL_DETAIL.format(models=", ".join(allowed)),
+        )
+    byok_limit.enforce(
+        ip,
+        RATE_LIMIT_DETAIL.format(
+            limit=byok_limit.limit, minutes=round(byok_limit.window_seconds / 60)
+        ),
+    )
+    return Generation(byok_factory(key, model), "byok")
+
+
+def _byok_error(exc: anthropic.APIError) -> tuple[int, str] | None:
+    """O erro da Anthropic que e da conta do visitante, com status e mensagem."""
+    if not isinstance(exc, anthropic.APIStatusError):
+        return None
+    if exc.status_code == 401:
+        return status.HTTP_401_UNAUTHORIZED, BYOK_KEY_REJECTED_DETAIL
+    if _is_credit_exhausted(exc):
+        return status.HTTP_402_PAYMENT_REQUIRED, BYOK_NO_CREDIT_DETAIL
+    if exc.status_code == 429:
+        return status.HTTP_429_TOO_MANY_REQUESTS, BYOK_RATE_LIMITED_DETAIL
+    return None
 
 
 def _enforce_limits(rate_limit: RateLimiter, quota: RateLimiter, ip: str) -> None:
@@ -155,6 +269,25 @@ def health() -> dict[str, str]:
     }
 
 
+def _provider_error(exc: anthropic.APIError, mode: GenerationMode) -> tuple[int, str]:
+    """Status e mensagem de um erro da Anthropic, iguais nos dois endpoints.
+
+    No modo BYOK, os erros da conta do visitante tem mensagem propria; o saldo
+    zerado dele nunca vira "o demo ficou sem credito". O log mascara a chave
+    (log_redaction), mesmo que o SDK a repita na mensagem.
+    """
+    if mode == "byok":
+        mapped = _byok_error(exc)
+        if mapped is not None:
+            logger.warning("user_story byok account error: %s", exc)
+            return mapped
+    elif _is_credit_exhausted(exc):
+        logger.error("user_story provider credit exhausted: %s", exc)
+        return status.HTTP_503_SERVICE_UNAVAILABLE, CREDIT_EXHAUSTED_DETAIL
+    logger.warning("user_story provider error mode=%s: %s", mode, exc)
+    return status.HTTP_502_BAD_GATEWAY, PROVIDER_ERROR_DETAIL
+
+
 @app.post(
     "/api/user-story",
     # As duas: com o v2_1 no ar, um response_model so de UserStory descartaria
@@ -164,18 +297,36 @@ def health() -> dict[str, str]:
 def create_user_story(
     request: UserStoryRequest,
     ip: str = Depends(client_ip),  # noqa: B008
-    provider: AnthropicProvider = Depends(get_provider),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
     rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
     quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
 ) -> UserStory:
     """Gera uma user story a partir da descricao de um problema.
+
+    Com `X-User-Api-Key`, gera com a chave do visitante ("Traga sua IA",
+    ADR-009), no modelo de `X-User-Model` ou no padrao do BYOK.
 
     Sincrono de proposito: o SDK e sincrono, e o FastAPI roda endpoints `def`
     num pool de threads, sem travar o event loop.
     """
-    _enforce_limits(rate_limit, quota, ip)
+    generation = _resolve_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
     try:
-        return generate_user_story(request.description, provider).story
+        return generate_user_story(
+            request.description, generation.provider, mode=generation.mode
+        ).story
     except InvalidUserStoryError as exc:
         # Resposta do modelo fora do schema (ADR-005): erro do upstream, nao do
         # cliente, e quase sempre resolvido gerando de novo.
@@ -184,15 +335,8 @@ def create_user_story(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_STORY_DETAIL
         ) from exc
     except anthropic.APIError as exc:
-        if _is_credit_exhausted(exc):
-            logger.error("user_story provider credit exhausted: %s", exc)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=CREDIT_EXHAUSTED_DETAIL
-            ) from exc
-        logger.warning("user_story provider error: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=PROVIDER_ERROR_DETAIL
-        ) from exc
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
 
 
 @app.post(
@@ -202,22 +346,36 @@ def create_user_story(
 def stream_user_story_endpoint(
     request: UserStoryRequest,
     ip: str = Depends(client_ip),  # noqa: B008
-    provider: AnthropicProvider = Depends(get_provider),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
     rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
     quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
 ) -> StreamingResponse:
     """A mesma geracao, em Server-Sent Events (ADR-006).
 
     Eventos, nesta ordem: `partial` (o objeto ate onde chegou, nao validado),
     repetido; depois `done` (a story validada) ou `error` (`detail`).
 
-    Rate limit, cota diaria, validacao da entrada e falta de chave respondem
-    429/422/503 antes do stream abrir: rodam antes de o primeiro byte sair. Dali
-    em diante o status ja e 200, e erro so pode viajar como evento.
+    Rate limit, cota diaria, validacao da entrada, da chave do visitante e do
+    modelo, e falta de chave no servidor respondem 429/422/503 antes do stream
+    abrir: rodam antes de o primeiro byte sair. Dali em diante o status ja e
+    200, e erro so pode viajar como evento.
     """
-    _enforce_limits(rate_limit, quota, ip)
+    generation = _resolve_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
     return StreamingResponse(
-        _user_story_events(request.description, provider),
+        _user_story_events(request.description, generation),
         media_type="text/event-stream",
         # Sem isto, um proxy no caminho (o do Render, ADR-007) pode segurar os
         # eventos e entregar tudo de uma vez no fim.
@@ -225,20 +383,20 @@ def stream_user_story_endpoint(
     )
 
 
-def _user_story_events(description: str, provider: AnthropicProvider) -> Iterator[str]:
+def _user_story_events(description: str, generation: Generation) -> Iterator[str]:
     # Gerador sincrono: o Starlette o consome num pool de threads. Se o cliente
     # desconecta, ele e fechado, e o provider fecha a conexao com a API.
     try:
-        for event in stream_user_story(description, provider):
+        for event in stream_user_story(description, generation.provider, mode=generation.mode):
             if isinstance(event, CompletedUserStory):
-                generation = event.generation
+                completed = event.generation
                 yield _sse(
                     "done",
                     {
-                        "story": generation.story.model_dump(),
+                        "story": completed.story.model_dump(),
                         # O que o voto de feedback (US-042) manda de volta.
-                        "generation_id": generation.generation_id,
-                        "prompt_version": generation.prompt_version,
+                        "generation_id": completed.generation_id,
+                        "prompt_version": completed.prompt_version,
                     },
                 )
             else:
@@ -247,12 +405,8 @@ def _user_story_events(description: str, provider: AnthropicProvider) -> Iterato
         logger.warning("user_story invalid response: %s", exc)
         yield _sse("error", {"detail": INVALID_STORY_DETAIL})
     except anthropic.APIError as exc:
-        if _is_credit_exhausted(exc):
-            logger.error("user_story provider credit exhausted: %s", exc)
-            yield _sse("error", {"detail": CREDIT_EXHAUSTED_DETAIL})
-            return
-        logger.warning("user_story provider error: %s", exc)
-        yield _sse("error", {"detail": PROVIDER_ERROR_DETAIL})
+        _, detail = _provider_error(exc, generation.mode)
+        yield _sse("error", {"detail": detail})
     except Exception:
         # Qualquer outra falha tambem precisa chegar a tela como erro, e nao
         # como um stream que simplesmente para.

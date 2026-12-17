@@ -51,6 +51,16 @@ class AnthropicProvider:
         self._client = client or anthropic.Anthropic(api_key=settings.anthropic_api_key or None)
         self.model = model or settings.demo_model
 
+    @classmethod
+    def for_user_key(cls, api_key: str, model: str) -> "AnthropicProvider":
+        """Um provider novo com a chave do visitante ("Traga sua IA", ADR-009).
+
+        Um por requisicao, e nunca o do servidor em cache: a chave vive so
+        enquanto a requisicao dura. Passada explicita, o SDK nao cai na
+        ANTHROPIC_API_KEY do ambiente, que e a do projeto.
+        """
+        return cls(client=anthropic.Anthropic(api_key=api_key), model=model)
+
     def complete(
         self,
         system: str,
