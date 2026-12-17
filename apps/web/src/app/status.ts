@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<ModuleStatus, string> = {
 };
 
 // Rotas com pagina propria; os demais modulos usam a rota dinamica /[module].
-const BUILT_ROUTES = new Set(["/", "/user-story"]);
+const BUILT_ROUTES = new Set(["/", "/user-story", "/context"]);
 
 export const MODULES: Module[] = [
   {
@@ -44,11 +44,13 @@ export const MODULES: Module[] = [
   {
     slug: "rag-context",
     label: "RAG context",
-    href: "/rag-context",
-    status: "planned",
+    // A tela existe desde a F1-S4, mas so vira "live" na S5 (remover,
+    // reindexar, registro e semente de evals) e no teste do Kleber.
+    href: "/context",
+    status: "building",
     phase: "F1",
     summary:
-      "Will let you upload product documents and ask questions answered only from them, with the source passage cited.",
+      "Will let you upload product documents and ask questions answered only from them, with the source passage cited. The first version is usable now, in a demo workspace.",
     doneWhen: [
       "An answer quotes the passage it came from.",
       'When nothing relevant exists, it says "not found" instead of inventing.',
@@ -184,5 +186,14 @@ export const YOU_ARE_HERE = {
     // Com uma story na tela, o gerador troca para o passo 2
     // (user-story/next-steps.ts, reviewStage).
     progress: { current: 1, total: 2, label: "Step 1 of 2: describe, then review" },
+  },
+  context: {
+    stage: "RAG context — add documents, then ask",
+    nextStep:
+      "Add one or two synthetic documents (paste or .txt/.md/.csv), then ask a question they answer — and one they don't.",
+    why: "Every answer must cite the passage it came from. When nothing relevant is found, you get \"not enough evidence\" instead of an invented answer, and no model call is made.",
+    doneWhen:
+      "You opened a citation and saw the exact passage, and a question outside your documents came back as not enough evidence.",
+    progress: { current: 1, total: 2, label: "Step 1 of 2: add documents, then ask" },
   },
 } satisfies Record<string, YouAreHere>;

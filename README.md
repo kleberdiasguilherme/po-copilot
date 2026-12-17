@@ -31,7 +31,7 @@ Each module of the site shows the same status in its navigation; the single sour
 | M1 | User Story Generator | ✅ Live |
 | F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
 | F0B | Cost control and "bring your own AI key" | 🚧 In progress |
-| F1 | RAG context: answers from your documents, with the source passage cited | 🚧 In progress (API: workspaces and document ingestion; questions and screen next) |
+| F1 | RAG context: answers from your documents, with the source passage cited | 🚧 In progress (the `/context` screen: add documents, ask, answers cite verified passages or say "not enough evidence"; remove/reindex logging and the eval seed next) |
 | F2 | Stories with evidence: every statement sourced or marked as an assumption | 🔨 Planned |
 | F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
 | F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |

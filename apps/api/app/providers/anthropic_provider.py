@@ -24,6 +24,26 @@ from app.config import settings
 DEFAULT_MAX_TOKENS = 3000
 
 
+# US$ por milhao de tokens (entrada, saida), os mesmos das mini-evals da F0B
+# (scripts/mini_eval_demo_model.py). So para estimar o custo no log.
+PRICES_PER_MILLION_USD = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5": (2.0, 10.0),
+}
+
+
+def estimated_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
+    """O custo estimado de uma chamada, ou None se o modelo nao tem preco aqui.
+
+    A resposta da API traz o id com data as vezes (claude-haiku-5-5-2026...):
+    vale o prefixo.
+    """
+    for name, (price_in, price_out) in PRICES_PER_MILLION_USD.items():
+        if model == name or model.startswith(f"{name}-"):
+            return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+    return None
+
+
 @dataclass(frozen=True)
 class Completion:
     """O texto da resposta e os metadados da chamada.
