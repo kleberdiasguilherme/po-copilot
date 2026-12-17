@@ -1,0 +1,133 @@
+{
+  "case": "s06-english-study-pt",
+  "description": "estudar para teste de ingles",
+  "context": null,
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5071,
+  "output_tokens": 1018,
+  "latency_ms": 7176,
+  "first_token_ms": 2813,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001016,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 1,
+    "from_sources": 0,
+    "assumption_claims": 1,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "O estudante tem um teste de inglês e precisa se preparar para ele",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "description",
+        "quote": "estudar para teste de ingles"
+      }
+    },
+    {
+      "claim": "O conteúdo exato e o formato do teste não são conhecidos",
+      "kind": "assumption",
+      "citation": null
+    }
+  ],
+  "output": {
+    "title": "Estudar para teste de inglês",
+    "as_a": "estudante que vai fazer um teste de inglês",
+    "i_want": "organizar e praticar o conteúdo do teste de inglês antes da data da prova",
+    "so_that": "eu chegue preparado e tenha um desempenho melhor no teste",
+    "problem_and_evidence": [
+      {
+        "claim": "O estudante tem um teste de inglês e precisa se preparar para ele",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "description",
+          "quote": "estudar para teste de ingles"
+        }
+      },
+      {
+        "claim": "[confirm] O conteúdo exato e o formato do teste não são conhecidos",
+        "kind": "assumption",
+        "citation": null
+      }
+    ],
+    "assumptions": [
+      "[confirm] O teste é sobre inglês em geral, sem um conteúdo específico definido",
+      "[confirm] O estudante tem acesso ao material ou ao programa do teste",
+      "[confirm] Há uma data limite para o teste",
+      "[confirm] O conteúdo exato e o formato do teste não são conhecidos"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Planejar os estudos",
+        "given": [
+          "o estudante tem um teste de inglês marcado"
+        ],
+        "when": [
+          "ele cria um plano de estudo com os tópicos a revisar"
+        ],
+        "then": [
+          "o plano mostra os tópicos e a distribuição de tempo até a data do teste"
+        ]
+      },
+      {
+        "scenario": "Praticar os conteúdos",
+        "given": [
+          "o estudante tem um plano de estudo"
+        ],
+        "when": [
+          "ele realiza exercícios sobre um dos tópicos"
+        ],
+        "then": [
+          "o resultado de cada exercício é registrado e o desempenho por tópico fica visível"
+        ]
+      },
+      {
+        "scenario": "Revisar erros",
+        "given": [
+          "o estudante respondeu exercícios com erros"
+        ],
+        "when": [
+          "ele consulta os erros registrados"
+        ],
+        "then": [
+          "ele vê a resposta correta e pode praticar novamente os tópicos em que errou"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "O plano de estudo está criado e pode ser consultado",
+      "Os exercícios de prática estão disponíveis para os tópicos definidos",
+      "O desempenho por tópico é registrado e acompanhado"
+    ],
+    "edge_cases": [
+      "O teste tem conteúdo que não foi incluído no plano",
+      "O estudante tem pouco tempo antes da prova",
+      "O estudante erra repetidamente o mesmo tópico"
+    ],
+    "open_questions": [
+      "Quais são os tópicos ou o programa cobrados no teste?",
+      "Qual é a data do teste e quanto tempo há para estudar?",
+      "O teste é de gramática, vocabulário, leitura, escuta ou uma combinação?"
+    ],
+    "out_of_scope": [
+      "Aulas de inglês ou ensino completo do idioma",
+      "Correção de redações ou avaliação de fala"
+    ],
+    "success_metric": {
+      "metric": "A média dos exercícios de prática sobe de forma mensurável até a data do teste, com meta de [confirm] 70% de acertos em [confirm] 4 semanas",
+      "how_to_measure": "Percentual de acertos nos exercícios de prática ao longo das semanas antes do teste",
+      "baseline": null
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "split_suggestion": []
+    }
+  },
+  "language": "pt",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}

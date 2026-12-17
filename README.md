@@ -32,7 +32,7 @@ Each module of the site shows the same status in its navigation; the single sour
 | F0 | Trust in the generator: honest home, guided input, assumptions marked, nothing lost on reload | 🚧 In progress |
 | F0B | Cost control and "bring your own AI key" | 🚧 In progress |
 | F1 | RAG context: answers from your documents, with the source passage cited | ✅ Live (`/context`; [seed evals](docs/evals/2026-12-rag-seed.md): 10/10) |
-| F2 | Stories with evidence: every statement sourced or marked as an assumption | 🚧 In progress (sources and optional fields in the generator; citations next) |
+| F2 | Stories with evidence: every statement sourced or marked as an assumption | 🚧 In progress (sources, optional fields and checked citations live; inline editing next) |
 | F3 | Feedback synthesizer: themes and opportunities traceable to the original rows | 🔨 Planned |
 | F4 | Explainable backlog: a ranking that explains each position, human decision recorded | 🔨 Planned |
 | F5 | Connected roadmap: every item tied to an objective or a metric | 🔨 Planned |
@@ -45,7 +45,7 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 
 ### User Story Generator — live
 
-Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model. It streams as it generates, and the result copies as Markdown or JSON, whole or one section at a time. The input, the last story and the 10 most recent generations are kept in your browser's local storage (never on the server), so a reload loses nothing; editing the input flags the story as out of date. A useful / not useful vote sends only metadata (generation id, prompt version, reasons), never the story text.
+Give it a problem statement, get a user story with acceptance criteria in Gherkin syntax, a definition of done, and edge cases surfaced by the model. The story opens with the problem and its evidence: each claim quotes the document passage (from your RAG workspace, if you select it as a source) or the part of your description it comes from, or is marked `[confirm]` as an assumption — every quote is checked word for word, and one that does not match becomes an assumption, never evidence. It streams as it generates, and the result copies as Markdown or JSON, whole or one section at a time. The input, the last story and the 10 most recent generations are kept in your browser's local storage (never on the server), so a reload loses nothing; editing the input flags the story as out of date. A useful / not useful vote sends only metadata (generation id, prompt version, reasons), never the story text.
 
 ### RAG context — live
 

@@ -1,0 +1,142 @@
+{
+  "case": "e04-too-big",
+  "description": "Shop owners want one tool to manage stock across the store and the website, take online orders, accept card payments and print shipping labels.",
+  "context": null,
+  "retrieval": [
+    {
+      "document": "shop-owner-survey.md",
+      "similarity": 0.7184,
+      "sent": true
+    }
+  ],
+  "prompt": "user_story_v2_1",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3760,
+  "output_tokens": 1367,
+  "latency_ms": 7980,
+  "first_token_ms": 1651,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001059,
+  "schema_valid": true,
+  "output": {
+    "title": "Unified store and online stock, orders, card payments and shipping labels",
+    "as_a": "small shop owner who sells both in a physical store and online",
+    "i_want": "one tool to manage stock across the store and the website, take online orders, accept card payments and print shipping labels",
+    "so_that": "I can run the shop from a single place instead of juggling several tools and stop selling items that are already out of stock",
+    "assumptions": [
+      "[confirm] The tool is a web-based application usable from a browser on a desktop or tablet",
+      "[confirm] Stock levels for the physical store and the website are kept in one shared inventory",
+      "[confirm] Card payments are processed through a third-party payment provider",
+      "[confirm] Shipping labels are generated for a carrier integration chosen by the shop owner",
+      "[confirm] The shop owner is the only user role in the first release; staff accounts are not included"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Stock sold in store is reflected on the website",
+        "given": [
+          "a product has 5 units in the shared inventory"
+        ],
+        "when": [
+          "the shop owner records 2 units sold in the physical store"
+        ],
+        "then": [
+          "the website shows 3 units available for that product"
+        ]
+      },
+      {
+        "scenario": "Online order reduces shared stock",
+        "given": [
+          "a product has 1 unit in the shared inventory"
+        ],
+        "when": [
+          "a customer places an online order for that product"
+        ],
+        "then": [
+          "the order is accepted",
+          "the shared inventory shows 0 units available"
+        ]
+      },
+      {
+        "scenario": "Online order is blocked when stock is zero",
+        "given": [
+          "a product has 0 units available"
+        ],
+        "when": [
+          "a customer attempts to order that product online"
+        ],
+        "then": [
+          "the order is not accepted",
+          "the customer is told the product is out of stock"
+        ]
+      },
+      {
+        "scenario": "Card payment is accepted for an online order",
+        "given": [
+          "a customer has an online order ready for payment"
+        ],
+        "when": [
+          "the customer pays with a valid card"
+        ],
+        "then": [
+          "the payment is recorded against the order",
+          "the order status shows as paid"
+        ]
+      },
+      {
+        "scenario": "Shipping label is printed for a paid order",
+        "given": [
+          "an online order is marked as paid"
+        ],
+        "when": [
+          "the shop owner requests a shipping label for the order"
+        ],
+        "then": [
+          "a shipping label containing the delivery address is generated for printing"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Stock adjustments from store and website are reflected in one shared inventory",
+      "Unit tests cover stock decrement, zero-stock blocking and order status changes",
+      "Card payment flow is tested in the payment provider's sandbox environment",
+      "Shipping label output is verified on a physical printer or print preview",
+      "Code reviewed and merged; user-facing help text is written"
+    ],
+    "edge_cases": [
+      "Two customers try to buy the last unit at the same moment",
+      "Store sale and online order for the same last unit are recorded at nearly the same time",
+      "Card payment is declined or times out after stock was reserved",
+      "Shipping label requested for an order with an incomplete or invalid address",
+      "Stock adjustment made to a product that has pending unpaid online orders"
+    ],
+    "open_questions": [
+      "Should stock be reserved when an order is placed, or only when payment succeeds?",
+      "Which card payment provider or providers must be supported?",
+      "Which shipping carriers must the label printing support in the first release?",
+      "Is a single physical store location in scope, or multiple locations?"
+    ],
+    "out_of_scope": [
+      "Multiple store locations and inter-location stock transfers",
+      "Staff accounts with different permissions",
+      "Accounting, invoicing and tax calculation",
+      "Marketplace integrations such as large third-party sales platforms"
+    ],
+    "success_metric": {
+      "metric": "Share of shop owners who oversell an out-of-stock item drops from 26 of 40 surveyed (about 65%) to below [confirm] 10% within [confirm] 3 months of launch",
+      "how_to_measure": "Count of online orders cancelled or refunded due to stock unavailability, divided by total online orders, compared month over month"
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles four independent capabilities (shared stock management, online ordering, card payments and shipping labels) that each need separate integrations and could not comfortably fit in one sprint.",
+      "suggested_splits": [
+        "Keep stock levels for the physical store and the website in one shared inventory that updates on every sale",
+        "Accept card payments for online orders and record the payment status against each order",
+        "Generate and print shipping labels for paid online orders"
+      ]
+    }
+  },
+  "language": "en",
+  "mentions_friday_or_approved": false,
+  "too_big": true,
+  "splits": 3
+}

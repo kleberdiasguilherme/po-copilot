@@ -50,11 +50,27 @@ export function isTooBig(story: UserStory): boolean {
  * sem eles; a tela mostra entao so o conselho de dividir.
  */
 export function splitSuggestions(story: UserStory): string[] {
+  return splitOptions(story).map((option) => option.text);
+}
+
+/** Um recorte clicavel: o texto que vai para a descricao e, no v3, titulo e motivo. */
+export type SplitOption = { text: string; title?: string; reason?: string };
+
+/**
+ * Os recortes do v3 (`split_suggestion`, com titulo e motivo) ou do v2.1
+ * (`suggested_splits`, so o texto). No maximo 3, sem vazios.
+ */
+export function splitOptions(story: UserStory): SplitOption[] {
   if (!isTooBig(story)) return [];
-  return (story.size_warning.suggested_splits ?? [])
-    .map((text) => text.trim())
-    .filter((text) => text.length > 0)
-    .slice(0, 3);
+  const v3 = story.size_warning.split_suggestion;
+  const options: SplitOption[] = v3
+    ? v3.map((split) => ({
+        text: split.description.trim(),
+        title: split.title.trim() || undefined,
+        reason: split.reason.trim() || undefined,
+      }))
+    : (story.size_warning.suggested_splits ?? []).map((text) => ({ text: text.trim() }));
+  return options.filter((option) => option.text.length > 0).slice(0, 3);
 }
 
 export const KNOWN_FACTS_HEADING = "Known facts:";

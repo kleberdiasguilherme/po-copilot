@@ -1,0 +1,224 @@
+{
+  "case": "e04-too-big",
+  "description": "Shop owners want one tool to manage stock across the store and the website, take online orders, accept card payments and print shipping labels.",
+  "context": null,
+  "retrieval": [
+    {
+      "document": "shop-owner-survey.md",
+      "similarity": 0.7184,
+      "sent": true
+    }
+  ],
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5388,
+  "output_tokens": 1848,
+  "latency_ms": 8158,
+  "first_token_ms": 724,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001463,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 4,
+    "from_sources": 4,
+    "assumption_claims": 0,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "Most small shop owners who sell in store and online run the shop with three or more separate tools",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "31 of 40 use three or more separate tools to run the shop"
+      }
+    },
+    {
+      "claim": "Keeping stock in sync between store and website is the most cited pain, leading to selling out-of-stock items online",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "26 of 40 sold an item online that was already out of stock"
+      }
+    },
+    {
+      "claim": "Printing shipping labels by hand takes more than an hour a day for many owners",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "19 of 40 said printing shipping labels by hand takes more than an hour a day"
+      }
+    },
+    {
+      "claim": "Most owners do not yet accept card payments online",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "Only 9 of 40 accept card payments online today"
+      }
+    }
+  ],
+  "output": {
+    "title": "Unified stock, orders, card payments and shipping labels for shop owners",
+    "as_a": "small shop owner who sells both in a physical store and online",
+    "i_want": "one tool to manage stock across the store and the website, take online orders, accept card payments and print shipping labels",
+    "so_that": "I can run my shop from a single place instead of juggling several tools and selling items that are already out of stock",
+    "problem_and_evidence": [
+      {
+        "claim": "Most small shop owners who sell in store and online run the shop with three or more separate tools",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "31 of 40 use three or more separate tools to run the shop"
+        }
+      },
+      {
+        "claim": "Keeping stock in sync between store and website is the most cited pain, leading to selling out-of-stock items online",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "26 of 40 sold an item online that was already out of stock"
+        }
+      },
+      {
+        "claim": "Printing shipping labels by hand takes more than an hour a day for many owners",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "19 of 40 said printing shipping labels by hand takes more than an hour a day"
+        }
+      },
+      {
+        "claim": "Most owners do not yet accept card payments online",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "Only 9 of 40 accept card payments online today"
+        }
+      }
+    ],
+    "assumptions": [
+      "[confirm] The tool is a web application used from a browser by the shop owner",
+      "[confirm] Shipping labels are printed through a carrier integration that the tool provides",
+      "[confirm] Card payments are processed through a third-party payment provider",
+      "[confirm] Stock is updated in real time across the store and the website",
+      "[confirm] The survey sample of 40 owners is representative of the target market"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Stock change in store is reflected on the website",
+        "given": [
+          "an item has 5 units in stock shared by the store and the website"
+        ],
+        "when": [
+          "the owner records a sale of 2 units in the store"
+        ],
+        "then": [
+          "the website shows 3 units available for that item"
+        ]
+      },
+      {
+        "scenario": "Out-of-stock item cannot be sold online",
+        "given": [
+          "an item has 0 units in stock"
+        ],
+        "when": [
+          "a customer tries to add the item to an online order"
+        ],
+        "then": [
+          "the item cannot be added and the customer sees that it is unavailable"
+        ]
+      },
+      {
+        "scenario": "Online order is recorded in one place",
+        "given": [
+          "a customer places an online order"
+        ],
+        "when": [
+          "the order is confirmed"
+        ],
+        "then": [
+          "the order appears in the owner's order list and the stock is reduced"
+        ]
+      },
+      {
+        "scenario": "Card payment is accepted for an online order",
+        "given": [
+          "a customer has an order ready to pay"
+        ],
+        "when": [
+          "the customer pays by card and the payment is authorised"
+        ],
+        "then": [
+          "the order is marked as paid"
+        ]
+      },
+      {
+        "scenario": "Shipping label is printed for an order",
+        "given": [
+          "an online order is marked as paid and ready to ship"
+        ],
+        "when": [
+          "the owner selects print shipping label"
+        ],
+        "then": [
+          "a shipping label for that order is produced"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Stock levels are shared between store and website and covered by automated tests",
+      "Order, payment and label flows are reviewed and tested end to end",
+      "User documentation for managing stock, orders, payments and labels is published",
+      "Payment handling meets the payment provider's security requirements"
+    ],
+    "edge_cases": [
+      "Item sold in store and online at the same moment leaves stock below zero",
+      "Card payment fails or times out after the customer has confirmed the order",
+      "Shipping label requested for an order with an incomplete or invalid address",
+      "Stock update is delayed or lost when the connection between store and website drops"
+    ],
+    "open_questions": [
+      "Which carrier or carriers must shipping labels support first?",
+      "Which payment provider should cards be processed through?",
+      "Is the store's stock counted per location or as one shared pool?",
+      "Who is allowed to change stock levels and refunds?"
+    ],
+    "out_of_scope": [
+      "Accounting and invoicing",
+      "Customer loyalty programmes",
+      "Inventory purchasing from suppliers",
+      "Multi-currency pricing"
+    ],
+    "success_metric": {
+      "metric": "Share of owners who sell an out-of-stock item online falls from 26 of 40 to below [confirm] 5 of 40 within [confirm] 3 months of launch",
+      "how_to_measure": "count of out-of-stock online orders per month compared with the survey baseline, from the order records",
+      "baseline": "26 of 40 owners surveyed reported selling an out-of-stock item online"
+    },
+    "size_warning": {
+      "too_big": true,
+      "reason": "The story bundles four independent capabilities (stock sync, online orders and payments, shipping labels, and the surrounding tool) that could each be delivered and tested separately.",
+      "split_suggestion": [
+        {
+          "title": "Share stock levels between store and website",
+          "reason": "Solves the most cited pain on its own and can be delivered without payments or labels.",
+          "description": "Shop owners need stock to stay in sync between the store and the website so that items already out of stock cannot be sold online. Currently 26 of 40 surveyed owners have sold an out-of-stock item online."
+        },
+        {
+          "title": "Accept card payments for online orders",
+          "reason": "Payment handling is a separate capability with its own provider and security requirements.",
+          "description": "Shop owners who sell online need customers to pay by card at checkout so that orders are marked as paid. Only 9 of 40 surveyed owners accept card payments online today."
+        },
+        {
+          "title": "Print shipping labels from online orders",
+          "reason": "Label printing targets a distinct time-saving pain and depends on a carrier integration of its own.",
+          "description": "Shop owners spend more than an hour a day printing shipping labels by hand, reported by 19 of 40 surveyed owners. Labels should be printed from paid online orders in one step."
+        }
+      ]
+    }
+  },
+  "language": "en",
+  "mentions_friday_or_approved": false,
+  "too_big": true,
+  "splits": 3
+}

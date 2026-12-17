@@ -1,0 +1,111 @@
+{
+  "case": "e03-overdue-pt-output",
+  "description": "Sales reps close new orders for customers who are already behind on their payments.",
+  "context": {
+    "output_language": "pt-BR"
+  },
+  "retrieval": [
+    {
+      "document": "billing-ops-notes.md",
+      "similarity": 0.564,
+      "sent": true
+    }
+  ],
+  "prompt": "user_story_v2_1",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3832,
+  "output_tokens": 1179,
+  "latency_ms": 5484,
+  "first_token_ms": 586,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000973,
+  "schema_valid": true,
+  "output": {
+    "title": "Alertar o vendedor sobre atraso do cliente antes de fechar pedido",
+    "as_a": "vendedor",
+    "i_want": "ver, ao montar um novo pedido, se o cliente está com pagamento atrasado",
+    "so_that": "eu não feche pedidos para clientes inadimplentes e evite faturamento bloqueado e entregas sem pagamento",
+    "assumptions": [
+      "[confirm] O sistema de vendas consegue consultar a situação de pagamento do cliente em tempo real ou em intervalo curto",
+      "[confirm] A lista de clientes em atraso passa a vir do financeiro/cobrança por sistema, não mais por planilha semanal",
+      "[confirm] O vendedor tem permissão para ver a situação financeira do cliente",
+      "[confirm] Ao bloquear o pedido ou apenas alertar, a regra fica a critério da política comercial"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Pedido para cliente em atraso exibe alerta",
+        "given": [
+          "o vendedor está montando um novo pedido",
+          "o cliente selecionado possui pagamento atrasado"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "o sistema exibe um alerta visível informando o atraso antes da confirmação do pedido"
+        ]
+      },
+      {
+        "scenario": "Pedido para cliente em dia não exibe alerta",
+        "given": [
+          "o vendedor está montando um novo pedido",
+          "o cliente selecionado não possui pagamento atrasado"
+        ],
+        "when": [
+          "o vendedor seleciona o cliente"
+        ],
+        "then": [
+          "nenhum alerta de atraso é exibido"
+        ]
+      },
+      {
+        "scenario": "Confirmação de pedido para cliente em atraso exige ciência",
+        "given": [
+          "o alerta de atraso está sendo exibido para o cliente selecionado"
+        ],
+        "when": [
+          "o vendedor tenta confirmar o pedido"
+        ],
+        "then": [
+          "o sistema exige uma confirmação explícita do vendedor antes de registrar o pedido"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Regra de exibição do alerta coberta por testes automatizados",
+      "Revisão de código concluída",
+      "Comportamento validado com a equipe de cobrança e vendas",
+      "Documentação para o time de vendas atualizada"
+    ],
+    "edge_cases": [
+      "Cliente sem histórico de pagamento",
+      "Atraso registrado enquanto o vendedor já tem o pedido aberto",
+      "Falha na consulta da situação financeira do cliente",
+      "Cliente com atraso já quitado no mesmo dia"
+    ],
+    "open_questions": [
+      "O alerta deve apenas informar ou também bloquear a confirmação do pedido?",
+      "Qual é o critério de atraso (qualquer dias em atraso ou um limite mínimo)?",
+      "Com que frequência a situação de pagamento deve ser atualizada?"
+    ],
+    "out_of_scope": [
+      "Bloqueio automático de faturamento pelo financeiro",
+      "Renegociação de dívidas pelo vendedor",
+      "Alteração do processo semanal de cobrança",
+      "Análise de risco de crédito para novos clientes"
+    ],
+    "success_metric": {
+      "metric": "Pedidos novos fechados para clientes já em atraso caem de 64 por trimestre para no máximo [confirm] 10 por trimestre em [confirm] 2 trimestres",
+      "how_to_measure": "Contagem trimestral de pedidos novos cujo cliente estava em atraso no momento do fechamento, comparada ao baseline de 64 pedidos registrados nas notas da operação de cobrança"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  },
+  "language": "pt",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}

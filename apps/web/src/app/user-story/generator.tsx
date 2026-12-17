@@ -49,7 +49,8 @@ import {
   type StorySection,
 } from "./format";
 import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./input-guide";
-import { isTooBig, reviewStage, splitSuggestions, withKnownFacts } from "./next-steps";
+import { isTooBig, reviewStage, splitOptions, withKnownFacts } from "./next-steps";
+import { citationLabel, evidenceSummary, evidenceSummaryText } from "./evidence";
 import {
   addToHistory,
   browserStorage,
@@ -1131,7 +1132,7 @@ function ResultView({
       <SourcesUsed sources={result.sources} />
       <CopyActions story={result.story} />
       <div className={outOfDate ? "opacity-60" : undefined}>
-        <StoryView story={result.story} copyable />
+        <StoryView story={result.story} copyable sources={result.sources} />
       </div>
 
       <NextSteps
@@ -1159,7 +1160,7 @@ function NextSteps({
 }) {
   const { story } = result;
   const tooBig = isTooBig(story);
-  const splits = splitSuggestions(story);
+  const splits = splitOptions(story);
   const questions = story.open_questions.length;
   const canVote = Boolean(
     API_URL && GENERATION_ID.test(result.generationId) && result.promptVersion,
@@ -1189,14 +1190,26 @@ function NextSteps({
               <>
                 <p className={hint}>Pick one part to fill in the description:</p>
                 <div className="mt-3 flex flex-col gap-2">
-                  {splits.map((text) => (
+                  {splits.map((split) => (
                     <button
-                      key={text}
+                      key={split.text}
                       type="button"
-                      onClick={() => onUseSplit(text)}
+                      onClick={() => onUseSplit(split.text)}
                       className={action}
                     >
-                      {text}
+                      {split.title ? (
+                        <>
+                          <span className="font-medium">{split.title}</span>
+                          {split.reason && (
+                            <span className="block text-xs text-black/55 dark:text-white/55">
+                              {split.reason}
+                            </span>
+                          )}
+                          <span className="mt-1 block">{split.text}</span>
+                        </>
+                      ) : (
+                        split.text
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1588,10 +1601,17 @@ function CopyFallback({ text, onClose }: { text: string; onClose: () => void }) 
  */
 function StoryView(
   props:
-    | { story: PartialUserStory; provisional: true; copyable?: never }
-    | { story: UserStory; copyable: true; provisional?: never },
+    | { story: PartialUserStory; provisional: true; copyable?: never; sources?: never }
+    | {
+        story: UserStory;
+        copyable: true;
+        provisional?: never;
+        sources?: StorySource[] | null;
+      },
 ) {
   const { story } = props;
+  const sources = props.sources ?? null;
+  const claims = (story.problem_and_evidence ?? []).filter((claim) => claim.claim);
   const provisional = props.provisional === true;
   const full = props.copyable ? props.story : null;
   const copyOf = (section: StorySection) =>
@@ -1635,6 +1655,52 @@ function StoryView(
         <p className="mt-6 max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-black/75 dark:text-white/75">
           <span className="font-semibold">Size warning:</span> {story.size_warning.reason}
         </p>
+      )}
+
+      {/* v3 (US-055): cada afirmacao do problema com a fonte conferida, ou
+          marcada como premissa. Enquanto gera, a citacao ainda nao foi
+          conferida: so o `done` traz a versao checada. */}
+      {claims.length > 0 && (
+        <Section title="Problem and evidence" copy={copyOf("problem_and_evidence")}>
+          {full && (
+            <p className="mb-3 text-sm text-black/55 dark:text-white/55">
+              {evidenceSummaryText(evidenceSummary(full)) ||
+                "Each claim cites where it comes from, or is marked to confirm"}
+              . Quotes were checked word for word against the source.
+            </p>
+          )}
+          <ul className="space-y-3 text-sm leading-relaxed text-black/70 dark:text-white/70">
+            {claims.map((claim, index) => (
+              <li key={index} className="flex gap-3">
+                <span
+                  className={`mt-0.5 h-fit shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${
+                    claim.kind === "evidence"
+                      ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                      : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                  }`}
+                >
+                  {claim.kind === "evidence" ? "Evidence" : "To confirm"}
+                </span>
+                <div>
+                  <p>{claim.claim}</p>
+                  {claim.kind === "evidence" && claim.citation?.quote && (
+                    <p className="mt-1 text-xs text-black/55 dark:text-white/55">
+                      {claim.citation.source_id &&
+                        citationLabel(
+                          {
+                            source_id: claim.citation.source_id,
+                            quote: claim.citation.quote,
+                          },
+                          sources,
+                        )}
+                      : <q className="italic">{claim.citation.quote}</q>
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
 
       {/* Antes dos criterios: o que precisa de confirmacao antes de qualquer
@@ -1697,6 +1763,12 @@ function StoryView(
                   How to measure:{" "}
                 </dt>
                 <dd className="inline">{story.success_metric.how_to_measure}</dd>
+              </div>
+            )}
+            {story.success_metric.baseline && (
+              <div>
+                <dt className="inline font-semibold text-black dark:text-white">Baseline: </dt>
+                <dd className="inline">{story.success_metric.baseline}</dd>
               </div>
             )}
           </dl>

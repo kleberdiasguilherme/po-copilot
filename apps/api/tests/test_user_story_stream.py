@@ -29,7 +29,7 @@ from app.user_story import (
     CompletedUserStory,
     InvalidUserStoryError,
     PartialUserStory,
-    UserStoryV21,
+    UserStoryV3,
     parse_partial_user_story,
     stream_user_story,
 )
@@ -145,7 +145,7 @@ def test_stream_ends_with_the_validated_story_after_the_partials() -> None:
     *partials, last = events
     assert partials and all(isinstance(event, PartialUserStory) for event in partials)
     assert isinstance(last, CompletedUserStory)
-    assert last.generation.story == UserStoryV21.model_validate_json(fixture_text())
+    assert last.generation.story == UserStoryV3.model_validate_json(fixture_text())
     # O ultimo parcial ja e o objeto inteiro: o done nao traz surpresa.
     assert partials[-1].data == json.loads(fixture_text())
     assert last.generation.completion.output_tokens == 433
@@ -261,8 +261,8 @@ def test_endpoint_emits_partials_then_done_in_order(client: TestClient) -> None:
     names = [name for name, _ in events]
     assert names[-1] == "done"
     assert set(names[:-1]) == {"partial"}
-    story = UserStoryV21.model_validate(events[-1][1]["story"])
-    assert story == UserStoryV21.model_validate_json(fixture_text())
+    story = UserStoryV3.model_validate(events[-1][1]["story"])
+    assert story == UserStoryV3.model_validate_json(fixture_text())
 
 
 def test_done_carries_the_generation_id_logged_with_the_tokens(
@@ -272,7 +272,7 @@ def test_done_carries_the_generation_id_logged_with_the_tokens(
         events = sse_events(post_stream(client).text)
 
     done = events[-1][1]
-    assert done["prompt_version"] == "user_story_v2_1"
+    assert done["prompt_version"] == "user_story_v3"
     assert len(done["generation_id"]) == 32
     line = next(r.getMessage() for r in caplog.records if r.name == "app.user_story")
     assert f"generation_id={done['generation_id']}" in line

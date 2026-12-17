@@ -3,6 +3,13 @@
   "as_a": "sales manager",
   "i_want": "to export the filtered sales report as a CSV file",
   "so_that": "I can share the numbers with finance without rebuilding them in a spreadsheet",
+  "problem_and_evidence": [
+    {
+      "claim": "[confirm] Finance accepts CSV as the exchange format",
+      "kind": "assumption",
+      "citation": null
+    }
+  ],
   "assumptions": [
     "[confirm] Finance accepts CSV as the exchange format",
     "[confirm] The report already supports filtering by quarter"
@@ -43,11 +50,12 @@
   ],
   "success_metric": {
     "metric": "Reports shared with finance without manual rebuilding rise to ≥ [confirm] 90% of finance requests within [confirm] 4 weeks",
-    "how_to_measure": "Exports per month compared with the number of finance requests"
+    "how_to_measure": "Exports per month compared with the number of finance requests",
+    "baseline": null
   },
   "size_warning": {
     "too_big": false,
     "reason": "",
-    "suggested_splits": []
+    "split_suggestion": []
   }
 }

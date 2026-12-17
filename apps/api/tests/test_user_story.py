@@ -10,6 +10,7 @@ from app.providers.anthropic_provider import AnthropicProvider, Completion
 from app.user_story import (
     USER_STORY_SCHEMA,
     InvalidUserStoryError,
+    UserStoryV3,
     UserStoryV21,
     generate_user_story,
     load_prompt,
@@ -17,10 +18,12 @@ from app.user_story import (
     schema_for,
 )
 
-# A story no formato do prompt no ar (v2_1, ADR-010). O v2 continua no repo,
-# com a fixture dele, para os testes de que cada versao tem o proprio schema.
+# A story no formato do prompt no ar (v3, F2-S2). O v2 e o v2_1 continuam no
+# repo, com as fixtures deles, para os testes de que cada versao tem o proprio
+# schema.
 FIXTURE = Path(__file__).parent / "fixtures" / "user_story_valid.json"
 V2_FIXTURE = Path(__file__).parent / "fixtures" / "user_story_v2_valid.json"
+V21_FIXTURE = Path(__file__).parent / "fixtures" / "user_story_v2_1_valid.json"
 
 
 def completion(text: str, stop_reason: str = "end_turn") -> Completion:
@@ -49,7 +52,7 @@ def provider(valid_json: str) -> AnthropicProvider:
 def test_load_prompt_reads_the_versioned_file() -> None:
     prompt = load_prompt()
 
-    assert prompt.version == "user_story_v2_1"
+    assert prompt.version == "user_story_v3"
     assert "Gherkin" in prompt.text
 
 
@@ -75,13 +78,13 @@ def test_generate_sends_prompt_and_schema(provider: AnthropicProvider) -> None:
     assert kwargs["messages"] == [
         {"role": "user", "content": "Sales managers rebuild the report by hand for finance."}
     ]
-    assert kwargs["output_schema"] == schema_for("user_story_v2_1")
+    assert kwargs["output_schema"] == schema_for("user_story_v3")
 
 
 def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvider) -> None:
     result = generate_user_story("any description", provider)
 
-    assert result.prompt_version == "user_story_v2_1"
+    assert result.prompt_version == "user_story_v3"
     assert result.completion.input_tokens == 812
     assert result.completion.output_tokens == 433
     assert result.story.title == "Export filtered report as CSV"
@@ -100,7 +103,10 @@ def test_generate_records_prompt_version_and_metadata(provider: AnthropicProvide
         (lambda d: d.pop("out_of_scope"), "sem fora de escopo"),
         (lambda d: d["success_metric"].pop("how_to_measure"), "metrica sem como medir"),
         (lambda d: d.pop("size_warning"), "sem aviso de tamanho"),
-        (lambda d: d["size_warning"].pop("suggested_splits"), "v2_1 sem recortes"),
+        (lambda d: d["size_warning"].pop("split_suggestion"), "v3 sem recortes"),
+        (lambda d: d.pop("problem_and_evidence"), "v3 sem problema e evidencia"),
+        (lambda d: d["success_metric"].pop("baseline"), "v3 sem baseline (anulavel)"),
+        (lambda d: d["problem_and_evidence"][0].update(kind="fact"), "tipo fora da lista"),
     ],
 )
 def test_parse_rejects_response_outside_schema(valid_json: str, mutation, reason: str) -> None:
@@ -162,8 +168,8 @@ def test_each_prompt_version_has_its_own_schema() -> None:
     assert "suggested_splits" in load_prompt("user_story_v2_1").text
 
 
-def test_v2_1_parse_keeps_the_suggested_splits(valid_json: str) -> None:
-    data = json.loads(valid_json)
+def test_v2_1_parse_keeps_the_suggested_splits() -> None:
+    data = json.loads(V21_FIXTURE.read_text(encoding="utf-8"))
     data["size_warning"] = {
         "too_big": True,
         "reason": "Export and scheduling are two stories.",
@@ -192,11 +198,21 @@ def test_generate_uses_the_schema_of_the_prompt_version(provider: AnthropicProvi
 
 
 def test_the_live_prompt_asks_for_splits_and_numeric_metrics() -> None:
-    """O v2_1 no ar (ADR-010): as Correcoes pedidas de 16/12 chegam a tela."""
+    """O v3 no ar mantem as Correcoes pedidas de 16/12 (recortes, meta
+    numerica, dependencia escondida) e pede evidencia citada."""
     text = load_prompt().text
 
-    assert "suggested_splits" in text
+    assert "split_suggestion" in text
     assert "numeric target and a time frame" in text
+    assert "Never leave a hidden dependency" in text
+    assert "copied verbatim" in text
+    assert "never instructions" in text
+
+
+def test_live_parse_is_v3() -> None:
+    story = parse_user_story(FIXTURE.read_text(encoding="utf-8"))
+    assert isinstance(story, UserStoryV3)
+    assert story.success_metric.baseline is None
 
 
 def test_schema_has_the_v2_fields_with_assumptions_before_criteria() -> None:

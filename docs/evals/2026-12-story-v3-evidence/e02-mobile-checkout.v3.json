@@ -1,0 +1,191 @@
+{
+  "case": "e02-mobile-checkout",
+  "description": "Shoppers give up on the checkout on their phones when we ask them to create an account before paying.",
+  "context": null,
+  "retrieval": [
+    {
+      "document": "checkout-usability-study.md",
+      "similarity": 0.72,
+      "sent": true
+    },
+    {
+      "document": "support-ticket-analysis.md",
+      "similarity": 0.2601,
+      "sent": false
+    }
+  ],
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 5378,
+  "output_tokens": 1234,
+  "latency_ms": 7763,
+  "first_token_ms": 1143,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.001155,
+  "schema_valid": true,
+  "evidence_check": {
+    "evidence": 4,
+    "from_sources": 4,
+    "assumption_claims": 0,
+    "downgraded": 0
+  },
+  "claims_as_written": [
+    {
+      "claim": "Most mobile shoppers abandon checkout at the account creation step",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "7 of 12 participants stopped at the \"Create an account\" step before payment"
+      }
+    },
+    {
+      "claim": "41% of mobile sessions that reach checkout leave on the account step",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "41% of mobile sessions that reach the checkout leave on the account step"
+      }
+    },
+    {
+      "claim": "The same step loses fewer sessions on desktop (19%)",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "On desktop the same step loses 19% of sessions"
+      }
+    },
+    {
+      "claim": "Shoppers who already have an account finish checkout quickly",
+      "kind": "evidence",
+      "citation": {
+        "source_id": "S1",
+        "quote": "finished the checkout in under 2 minutes"
+      }
+    }
+  ],
+  "output": {
+    "title": "Allow guest checkout on mobile without creating an account",
+    "as_a": "shopper buying on my phone",
+    "i_want": "to pay without being asked to create an account first",
+    "so_that": "I can finish my purchase quickly without giving up at the account step",
+    "problem_and_evidence": [
+      {
+        "claim": "Most mobile shoppers abandon checkout at the account creation step",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "7 of 12 participants stopped at the \"Create an account\" step before payment"
+        }
+      },
+      {
+        "claim": "41% of mobile sessions that reach checkout leave on the account step",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "41% of mobile sessions that reach the checkout leave on the account step"
+        }
+      },
+      {
+        "claim": "The same step loses fewer sessions on desktop (19%)",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "On desktop the same step loses 19% of sessions"
+        }
+      },
+      {
+        "claim": "Shoppers who already have an account finish checkout quickly",
+        "kind": "evidence",
+        "citation": {
+          "source_id": "S1",
+          "quote": "finished the checkout in under 2 minutes"
+        }
+      }
+    ],
+    "assumptions": [
+      "[confirm] Guest checkout is technically feasible with the current payment provider and order system",
+      "[confirm] Creating an account remains available after payment as an optional step",
+      "[confirm] Order confirmation and tracking can be delivered to a guest email address without an account"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Guest completes purchase on mobile",
+        "given": [
+          "the shopper is on a mobile device",
+          "the shopper has items in the cart",
+          "the shopper has not created an account"
+        ],
+        "when": [
+          "the shopper chooses to continue as a guest",
+          "the shopper enters shipping and payment details and confirms the order"
+        ],
+        "then": [
+          "the order is placed",
+          "the shopper sees an order confirmation"
+        ]
+      },
+      {
+        "scenario": "Account creation is not required before payment",
+        "given": [
+          "the shopper is at the checkout on a mobile device"
+        ],
+        "when": [
+          "the shopper reaches the account step"
+        ],
+        "then": [
+          "the shopper can pay without creating an account",
+          "no mandatory account creation form is shown before payment"
+        ]
+      },
+      {
+        "scenario": "Optional account creation after purchase",
+        "given": [
+          "a guest has completed an order"
+        ],
+        "when": [
+          "the shopper views the order confirmation"
+        ],
+        "then": [
+          "the shopper is offered the option to create an account",
+          "declining the option does not affect the completed order"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Guest checkout flow is covered by automated tests on mobile",
+      "Order confirmation works for guest orders",
+      "Code reviewed and approved",
+      "Checkout copy and flow reviewed by the PO"
+    ],
+    "edge_cases": [
+      "Shopper abandons the guest checkout midway and returns later",
+      "Guest enters an email already linked to an existing account",
+      "Payment fails and the guest must retry without losing cart contents",
+      "Guest orders need to be linked to a later account created with the same email"
+    ],
+    "open_questions": [
+      "Should guests be able to view order history later, or only receive a confirmation email?",
+      "Is the existing account step kept for desktop, or should guest checkout apply to all devices?",
+      "What is the current baseline for mobile checkout completion in the analytics funnel?"
+    ],
+    "out_of_scope": [
+      "Changes to desktop checkout",
+      "Changes to the account creation form itself",
+      "Loyalty or reward programmes tied to accounts"
+    ],
+    "success_metric": {
+      "metric": "Mobile checkout abandonment at the account step falls from 41% to at most [confirm] 25% within [confirm] 6 weeks",
+      "how_to_measure": "Share of mobile checkout sessions that leave at the account step, compared with the same month before release",
+      "baseline": "41% of mobile sessions that reach checkout leave on the account step (S1)"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "split_suggestion": []
+    }
+  },
+  "language": "en",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}

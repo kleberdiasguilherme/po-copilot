@@ -24,7 +24,7 @@ def test_generate_user_story_against_real_api() -> None:
     )
 
     assert 3 <= len(result.story.acceptance_criteria) <= 5
-    assert result.prompt_version == "user_story_v2_1"
+    assert result.prompt_version == "user_story_v3"
     assert result.completion.input_tokens > 0
     assert result.completion.output_tokens > 0
     print(f"\n{result.completion}\n{result.story.model_dump_json(indent=2)}")

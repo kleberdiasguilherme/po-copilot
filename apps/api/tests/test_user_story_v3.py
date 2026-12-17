@@ -317,7 +317,7 @@ def test_stream_done_has_the_verified_story(v3_provider: AnthropicProvider) -> N
 
 
 def test_v2_1_generation_has_no_evidence_check() -> None:
-    text = (Path(__file__).parent / "fixtures" / "user_story_valid.json").read_text(
+    text = (Path(__file__).parent / "fixtures" / "user_story_v2_1_valid.json").read_text(
         encoding="utf-8"
     )
     mock = create_autospec(AnthropicProvider, instance=True)

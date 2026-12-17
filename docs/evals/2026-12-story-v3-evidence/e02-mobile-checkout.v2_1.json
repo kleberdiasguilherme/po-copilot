@@ -1,0 +1,131 @@
+{
+  "case": "e02-mobile-checkout",
+  "description": "Shoppers give up on the checkout on their phones when we ask them to create an account before paying.",
+  "context": null,
+  "retrieval": [
+    {
+      "document": "checkout-usability-study.md",
+      "similarity": 0.72,
+      "sent": true
+    },
+    {
+      "document": "support-ticket-analysis.md",
+      "similarity": 0.2601,
+      "sent": false
+    }
+  ],
+  "prompt": "user_story_v2_1",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3750,
+  "output_tokens": 1155,
+  "latency_ms": 6594,
+  "first_token_ms": 1038,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000953,
+  "schema_valid": true,
+  "output": {
+    "title": "Allow guest checkout on mobile without creating an account",
+    "as_a": "shopper buying on my phone",
+    "i_want": "to complete payment without being asked to create an account first",
+    "so_that": "I can buy what I need quickly without giving up on the purchase",
+    "assumptions": [
+      "[confirm] Account creation is currently required before payment on mobile, and guest checkout is not available as an alternative",
+      "[confirm] Guest checkout collects the same delivery and payment details that an account would, and only the account creation step is removed",
+      "[confirm] Users can still create an account optionally after purchase or from the order confirmation",
+      "[confirm] The mobile checkout is part of the same web or app checkout flow used on desktop",
+      "[confirm] Order history for guest buyers is not required for this story"
+    ],
+    "acceptance_criteria": [
+      {
+        "scenario": "Guest completes a mobile purchase without an account",
+        "given": [
+          "I am a shopper on a phone with items in my cart",
+          "I am not logged in"
+        ],
+        "when": [
+          "I proceed to checkout and enter my delivery and payment details"
+        ],
+        "then": [
+          "I am not asked to create an account before paying",
+          "My payment is taken and the order is placed"
+        ]
+      },
+      {
+        "scenario": "Guest is offered an account after the order",
+        "given": [
+          "I have completed a purchase as a guest on mobile"
+        ],
+        "when": [
+          "I reach the order confirmation screen"
+        ],
+        "then": [
+          "I can choose to create an account using the details from my order",
+          "I can skip this step without affecting my order"
+        ]
+      },
+      {
+        "scenario": "Existing account holder still checks out normally",
+        "given": [
+          "I am logged in on my phone with an existing account"
+        ],
+        "when": [
+          "I proceed to checkout"
+        ],
+        "then": [
+          "My saved details are used and I am not asked to create an account",
+          "My order is placed as it is today"
+        ]
+      },
+      {
+        "scenario": "Desktop checkout behaviour is unchanged",
+        "given": [
+          "I am a shopper on a desktop browser who is not logged in"
+        ],
+        "when": [
+          "I proceed to checkout"
+        ],
+        "then": [
+          "The checkout behaves as it does today, with no change caused by this story"
+        ]
+      }
+    ],
+    "definition_of_done": [
+      "Guest checkout works on mobile for all payment methods currently offered in checkout",
+      "Automated tests cover the guest path, the logged-in path and the optional post-order account creation",
+      "Code reviewed and merged",
+      "Checkout copy and error messages reviewed for guests",
+      "Mobile checkout regression tested on the supported phone browsers"
+    ],
+    "edge_cases": [
+      "Guest enters an email address that already belongs to an existing account",
+      "Guest abandons the checkout midway and returns later with the same cart",
+      "Payment fails for a guest and the user retries",
+      "Guest tries to create an account after the order using an email already used in a guest order",
+      "Guest order details are needed for support or returns without a linked account"
+    ],
+    "open_questions": [
+      "Should guests be able to track orders without an account, and if so by which means (email link, order number)?",
+      "Is the guest email address required for order confirmation and receipts?",
+      "Are there any payment methods or regions where account creation is legally or contractually required?"
+    ],
+    "out_of_scope": [
+      "Changes to desktop checkout",
+      "Changes to the account creation form itself or its fields",
+      "Loyalty points or rewards for guest buyers",
+      "Merging guest orders into an account retroactively"
+    ],
+    "success_metric": {
+      "metric": "Share of mobile checkout sessions that leave on the account step falls from 41% to at most [confirm] 20% within [confirm] 6 weeks of release",
+      "how_to_measure": "Compare the monthly percentage of mobile checkout sessions that exit at the account step before and after release, using the same funnel definition as the current analytics report"
+    },
+    "size_warning": {
+      "too_big": false,
+      "reason": "",
+      "suggested_splits": []
+    }
+  },
+  "language": "en",
+  "mentions_friday_or_approved": false,
+  "too_big": false,
+  "splits": 0
+}
