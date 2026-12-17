@@ -70,13 +70,14 @@ test("the API rules: each action lists the sections it accepts", () => {
   assert.ok(!REFINE_ACTIONS.remove_assumptions.sections.includes("assumptions"));
 });
 
-// docs/evals/2026-12-story-refine.md: so as acoes aprovadas na rodada vao ao menu.
+// docs/evals/2026-12-story-refine-v2.md: so as acoes aprovadas na rodada vao ao menu.
 test("the screen offers only the actions that passed the run", () => {
-  assert.deepEqual(ACTIONS_ON_SCREEN, ["split", "criteria_only"]);
-  assert.deepEqual(actionsFor("story"), ["split"]);
-  assert.deepEqual(actionsFor("acceptance_criteria"), ["criteria_only"]);
-  assert.deepEqual(actionsFor("open_questions"), []);
-  assert.deepEqual(actionsFor("definition_of_done"), []);
+  assert.deepEqual(ACTIONS_ON_SCREEN, ["shorten", "split", "add_questions", "criteria_only"]);
+  assert.ok(!ACTIONS_ON_SCREEN.includes("remove_assumptions"));
+  assert.deepEqual(actionsFor("story"), ["shorten", "split"]);
+  assert.deepEqual(actionsFor("acceptance_criteria"), ["shorten", "criteria_only"]);
+  assert.deepEqual(actionsFor("open_questions"), ["shorten", "add_questions"]);
+  assert.deepEqual(actionsFor("definition_of_done"), ["shorten"]);
 });
 
 test("refinePayload is the API body", () => {

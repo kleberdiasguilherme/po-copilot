@@ -59,13 +59,18 @@ export const REFINE_ACTIONS: Record<RefineAction, RefineActionInfo> = {
 };
 
 /**
- * As acoes que a tela oferece. A rodada de 17/12 (docs/evals/2026-12-story-refine.md,
- * regra commitada antes) reprovou shorten (devolveu o mesmo texto),
- * remove_assumptions (manteve um requisito que so existe nas premissas) e
- * add_questions (trocou as perguntas em vez de manter): elas continuam na API,
- * testadas, mas so voltam ao menu depois de corrigidas e medidas de novo.
+ * As acoes que a tela oferece. Com o prompt v2 (F2-S5,
+ * docs/evals/2026-12-story-refine-v2.md, regra commitada antes da rodada)
+ * passaram shorten, split, add_questions e criteria_only. remove_assumptions
+ * reprovou de novo (r05: tirou o requisito do passo Then, mas o deixou no nome
+ * do cenario): continua so na API, testada, ate ser corrigida e medida.
  */
-export const ACTIONS_ON_SCREEN: RefineAction[] = ["split", "criteria_only"];
+export const ACTIONS_ON_SCREEN: RefineAction[] = [
+  "shorten",
+  "split",
+  "add_questions",
+  "criteria_only",
+];
 
 /** As acoes que a tela oferece para a secao, na ordem do menu. */
 export function actionsFor(section: EditableSection): RefineAction[] {

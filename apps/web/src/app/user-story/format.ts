@@ -4,24 +4,63 @@
 // So recebe UserStory, nunca PartialUserStory: copiar o parcial entregaria uma
 // story que ainda pode falhar na validacao (ADR-006).
 
-import { claimMarkdown } from "./evidence.ts";
-import type { AcceptanceCriterion, UserStory } from "./types";
+import { citationLabel, claimMarkdown, type SourceTitle } from "./evidence.ts";
+import type { AcceptanceCriterion, EvidenceCitation, UserStory } from "./types";
 
 /**
  * Markdown para colar num Jira, Azure DevOps ou Notion sem ajuste: titulo, a
  * frase da story, os cenarios num bloco Gherkin e as listas.
+ *
+ * `sources` (F2-S5): os trechos do evento `done`. Com eles, cada citacao leva
+ * o nome do documento e a story termina num rodape "Sources" (US-059).
  */
-export function toMarkdown(story: UserStory): string {
+export function toMarkdown(story: UserStory, sources?: SourceTitle[] | null): string {
   const sections = [`# ${oneLine(story.title)}`, statement(story)];
   if (story.size_warning.too_big) {
-    sections.push(`> **Size warning:** ${oneLine(story.size_warning.reason)}`);
+    sections.push(sizeWarningMarkdown(story));
   }
   // As listas podem vir vazias (o schema nao tem minimo): sem titulo solto.
   for (const section of SECTION_ORDER) {
-    const markdown = sectionMarkdown(story, section);
+    const markdown = sectionMarkdown(story, section, sources);
     if (markdown) sections.push(markdown);
   }
+  const footer = citedSources(story, sources);
+  if (footer.length > 0) {
+    sections.push(`---\n\n**Sources**\n\n${footer.map((label) => `- ${label}`).join("\n")}`);
+  }
   return sections.join("\n\n") + "\n";
+}
+
+/** O aviso de tamanho e, no v3, os recortes sugeridos, numa citacao. */
+function sizeWarningMarkdown(story: UserStory): string {
+  const lines = [`> **Size warning:** ${oneLine(story.size_warning.reason)}`];
+  const splits = story.size_warning.split_suggestion ?? [];
+  if (splits.length > 0) {
+    lines.push(">", "> Suggested split:");
+    splits.forEach((split, index) =>
+      lines.push(`> ${index + 1}. **${oneLine(split.title)}** — ${oneLine(split.reason)}`),
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * O rodape de fontes (US-059): uma linha por fonte citada como evidencia, na
+ * ordem da primeira citacao, sem repetir — "[S1] Ticket analysis" ou "Your
+ * description". Vazio quando nada foi citado (stories antes do v3, ou so
+ * premissas).
+ */
+export function citedSources(
+  story: Pick<UserStory, "problem_and_evidence">,
+  sources?: SourceTitle[] | null,
+): string[] {
+  return citedSourceIds(story).map((source_id) => footerLabel({ source_id, quote: "" }, sources));
+}
+
+function footerLabel(citation: EvidenceCitation, sources?: SourceTitle[] | null): string {
+  const label = citationLabel(citation, sources);
+  // Sem os trechos (story antiga do historico), so o id: diz o que falta.
+  return /^\[[^\]]+\]$/.test(label) ? `${label} (document name not recorded)` : label;
 }
 
 /** As partes da story que a tela deixa copiar uma a uma (US-041). */
@@ -69,12 +108,20 @@ export function storyMarkdown(story: UserStory): string {
  * Uma secao com o proprio titulo, no mesmo Markdown do `toMarkdown`. String
  * vazia para uma lista vazia: nao ha o que copiar.
  */
-export function sectionMarkdown(story: UserStory, section: StorySection): string {
-  const body = sectionBody(story, section);
+export function sectionMarkdown(
+  story: UserStory,
+  section: StorySection,
+  sources?: SourceTitle[] | null,
+): string {
+  const body = sectionBody(story, section, sources);
   return body ? `## ${SECTION_TITLES[section]}\n\n${body}` : "";
 }
 
-function sectionBody(story: UserStory, section: StorySection): string {
+function sectionBody(
+  story: UserStory,
+  section: StorySection,
+  sources?: SourceTitle[] | null,
+): string {
   switch (section) {
     case "acceptance_criteria":
       return story.acceptance_criteria.length > 0
@@ -90,7 +137,9 @@ function sectionBody(story: UserStory, section: StorySection): string {
     }
     case "problem_and_evidence":
       // Stories salvas antes do v3 nao tem a secao.
-      return (story.problem_and_evidence ?? []).map((claim) => claimMarkdown(claim)).join("\n");
+      return (story.problem_and_evidence ?? [])
+        .map((claim) => claimMarkdown(claim, sources))
+        .join("\n");
     default:
       return bulletList(story[section]);
   }
@@ -100,8 +149,8 @@ function sectionBody(story: UserStory, section: StorySection): string {
  * A story validada, identada. Os campos sao escolhidos um a um, na ordem do
  * schema: qualquer chave a mais que chegue junto no `done` fica de fora.
  */
-export function toJson(story: UserStory): string {
-  const clean: UserStory = {
+export function toJson(story: UserStory, sources?: SourceTitle[] | null): string {
+  const clean: UserStory & { sources?: { source_id: string; label: string }[] } = {
     title: story.title,
     as_a: story.as_a,
     i_want: story.i_want,
@@ -146,7 +195,27 @@ export function toJson(story: UserStory): string {
       }),
     },
   };
+  // US-059: com os trechos, o rodape de fontes vai junto — o `source_id` das
+  // citacoes ("S1") sozinho nao diz qual documento era.
+  if (sources) {
+    const labels = citedSources(story, sources);
+    const footer = citedSourceIds(story).map((source_id, index) => ({
+      source_id,
+      label: labels[index],
+    }));
+    if (footer.length > 0) clean.sources = footer;
+  }
   return JSON.stringify(clean, null, 2) + "\n";
+}
+
+function citedSourceIds(story: Pick<UserStory, "problem_and_evidence">): string[] {
+  const ids = new Map<string, string>();
+  for (const claim of story.problem_and_evidence ?? []) {
+    if (claim.kind !== "evidence" || !claim.citation) continue;
+    const id = claim.citation.source_id.trim();
+    if (!ids.has(id.toLowerCase())) ids.set(id.toLowerCase(), id);
+  }
+  return [...ids.values()];
 }
 
 function statement(story: UserStory): string {
@@ -157,7 +226,14 @@ function statement(story: UserStory): string {
 // Um bloco so, cenarios separados por linha em branco: e como um .feature se
 // le, e da para colar num arquivo de teste do jeito que esta.
 function gherkinBlock(criteria: AcceptanceCriterion[]): string {
-  const body = criteria
+  const body = gherkinText(criteria);
+  const fence = fenceFor(body);
+  return `${fence}gherkin\n${body}\n${fence}`;
+}
+
+/** Os cenarios em texto Gherkin, sem cerca: cada exportacao poe a sua. */
+export function gherkinText(criteria: AcceptanceCriterion[]): string {
+  return criteria
     .map((criterion) =>
       [
         `Scenario: ${oneLine(criterion.scenario)}`,
@@ -167,8 +243,6 @@ function gherkinBlock(criteria: AcceptanceCriterion[]): string {
       ].join("\n"),
     )
     .join("\n\n");
-  const fence = fenceFor(body);
-  return `${fence}gherkin\n${body}\n${fence}`;
 }
 
 // O primeiro passo leva a palavra-chave, os seguintes viram "And" — a mesma
@@ -183,13 +257,13 @@ function bulletList(items: string[]): string {
 
 // Uma quebra de linha dentro de um campo quebraria o passo Gherkin ou o item da
 // lista em dois.
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
 // Uma sequencia de crases no texto fecharia o bloco antes da hora; a cerca
 // sempre tem uma crase a mais que a maior sequencia do conteudo.
-function fenceFor(body: string): string {
+export function fenceFor(body: string): string {
   const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));
   return "`".repeat(Math.max(3, longest + 1));
 }

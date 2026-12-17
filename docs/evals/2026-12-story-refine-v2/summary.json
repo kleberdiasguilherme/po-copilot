@@ -1,0 +1,11 @@
+{
+  "model": "claude-haiku-5-5",
+  "prompt": "user_story_refine_v2",
+  "cases": 10,
+  "valid": 10,
+  "total_cost_usd": 0.003482,
+  "mean_input_tokens": 2065,
+  "mean_generation_input_tokens": 5257,
+  "max_output_tokens": 479,
+  "max_latency_ms": 3485
+}

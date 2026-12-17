@@ -48,6 +48,7 @@ import {
   toMarkdown,
   type StorySection,
 } from "./format";
+import { EXPORT_FORMATS, exportFilename, type ExportFormat } from "./exports";
 import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./input-guide";
 import { isTooBig, reviewStage, splitOptions, withKnownFacts } from "./next-steps";
 import { citationLabel, evidenceSummary, evidenceSummaryText } from "./evidence";
@@ -1416,11 +1417,11 @@ function ResultView({
       <p className="mb-4 text-xs text-black/50 dark:text-white/50">
         {edited.length > 0
           ? `You edited ${edited.length} section${edited.length === 1 ? "" : "s"}. Generating again creates a new story — this one stays in Recent stories.`
-          : "Every section has an Edit button: fix it in place, no need to generate again. The story and the acceptance criteria also have Refine: the AI changes just that section."}
+          : "Every section has an Edit button: fix it in place, no need to generate again. Most sections also have Refine (shorten, split, add questions, regenerate criteria): the AI changes just that section."}
       </p>
 
       <SourcesUsed sources={result.sources} />
-      <CopyActions story={result.story} />
+      <CopyActions story={result.story} sources={result.sources} />
       <RefineStatus refine={refine} />
       <div className={outOfDate ? "opacity-60" : undefined}>
         <StoryView
@@ -1830,14 +1831,22 @@ function NextSteps({
         )}
 
         <li className={step}>
-          <p className={title}>Copy to Jira / Azure / Linear</p>
+          <p className={title}>Export to Jira / Azure DevOps / Linear</p>
           <p className={hint}>
-            Paste the Markdown into your tool. A dedicated export is planned for
-            phase F2.
+            Download a file to import, or copy the text. Every format keeps the
+            sections, the [confirm] assumptions and the cited sources. How to
+            import each one:{" "}
+            <a
+              href={EXPORTS_GUIDE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-4"
+            >
+              export guide
+            </a>
+            .
           </p>
-          <div className="mt-3">
-            <CopyActions story={story} />
-          </div>
+          <ExportActions story={story} sources={result.sources} />
         </li>
 
         {canVote && (
@@ -2051,10 +2060,80 @@ function Elapsed({ startedAt }: { startedAt: number }) {
 
 type CopyFormat = "markdown" | "json";
 
-const COPY_FORMATS: { format: CopyFormat; label: string; render: (story: UserStory) => string }[] = [
+const COPY_FORMATS: {
+  format: CopyFormat;
+  label: string;
+  render: (story: UserStory, sources?: StorySource[] | null) => string;
+}[] = [
   { format: "markdown", label: "Copy as Markdown", render: toMarkdown },
   { format: "json", label: "Copy as JSON", render: toJson },
 ];
+
+// O guia de importacao (US-059), no repo publico.
+const EXPORTS_GUIDE_URL =
+  "https://github.com/kleberdiasguilherme/po-copilot/blob/main/docs/exports.md";
+
+/** Baixa o texto como arquivo, sem servidor: um Blob e um link temporario. */
+function downloadFile(filename: string, mimeType: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: `${mimeType};charset=utf-8` }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * A exportacao (US-059): um botao de baixar e um de copiar por formato. So
+ * arquivo ou copia; enviar por API e a F7.
+ */
+function ExportActions({
+  story,
+  sources,
+}: {
+  story: UserStory;
+  sources: StorySource[] | null | undefined;
+}) {
+  const { copied, fallback, copy, closeFallback } = useClipboard<ExportFormat>();
+  const button =
+    "rounded-md border border-black/15 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:border-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white";
+
+  return (
+    <div className="mt-3">
+      <ul className="divide-y divide-black/10 rounded-lg border border-black/10 dark:divide-white/15 dark:border-white/15">
+        {EXPORT_FORMATS.map(({ format, label, hint, mimeType, render }) => (
+          <li key={format} className="flex flex-wrap items-center gap-3 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{label}</p>
+              <p className="text-xs text-black/55 dark:text-white/55">{hint}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                downloadFile(exportFilename(story, format), mimeType, render(story, sources))
+              }
+              aria-label={`Download ${label}`}
+              className={button}
+            >
+              Download
+            </button>
+            <button
+              type="button"
+              onClick={() => copy(format, render(story, sources))}
+              aria-label={copied === format ? `${label} copied` : `Copy ${label}`}
+              className={button}
+            >
+              {copied === format ? "✓ Copied" : "Copy"}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {fallback && <CopyFallback text={fallback} onClose={closeFallback} />}
+    </div>
+  );
+}
 
 // Tempo em que o botao mostra "Copied" antes de voltar ao normal.
 const COPIED_MS = 2000;
@@ -2063,7 +2142,13 @@ const COPIED_MS = 2000;
  * Os botoes de copiar (US-007). So existem para a story validada: o parcial do
  * stream ainda pode falhar na validacao (ADR-006), e nao deve sair da tela.
  */
-function CopyActions({ story }: { story: UserStory }) {
+function CopyActions({
+  story,
+  sources,
+}: {
+  story: UserStory;
+  sources?: StorySource[] | null;
+}) {
   const { copied, fallback, copy, closeFallback } = useClipboard<CopyFormat>();
 
   return (
@@ -2075,7 +2160,7 @@ function CopyActions({ story }: { story: UserStory }) {
             <button
               key={format}
               type="button"
-              onClick={() => copy(format, render(story))}
+              onClick={() => copy(format, render(story, sources))}
               className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:focus-visible:outline-white ${
                 done
                   ? "border-emerald-600/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"

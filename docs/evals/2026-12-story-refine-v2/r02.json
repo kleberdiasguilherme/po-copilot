@@ -1,0 +1,31 @@
+{
+  "case": "r02",
+  "source": "s05-overdue-pt",
+  "action": "shorten",
+  "section": "definition_of_done",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Mostrar situação de pagamento do cliente antes de fechar novo pedido\nAs a vendedor, I want ver se o cliente tem pagamento atrasado antes de fechar um novo pedido, so that eu não feche vendas com clientes inadimplentes sem perceber\n</story_summary>\n<section name=\"definition_of_done\" label=\"definition of done\">\n- Aviso de atraso exibido no fluxo de criação de pedido\n- Testes automatizados cobrindo cliente com e sem atraso\n- Revisão de código e validação pelo PO\n- Regra de atraso documentada e aprovada pelo financeiro\n</section>\n<action>\nRewrite the section to at most about 70% of its current length in characters: merge items that overlap, cut filler words and anything that only repeats the story summary, keep the same meaning. Do not add anything new. The same text back is a failed answer.\n</action>",
+  "generation_input_tokens": 5100,
+  "schema_valid": true,
+  "patch": {
+    "definition_of_done": [
+      "Aviso de atraso exibido na criação de pedido",
+      "Testes automatizados para cliente com e sem atraso",
+      "Regra de atraso documentada e aprovada pelo financeiro",
+      "Revisão de código e validação pelo PO"
+    ]
+  },
+  "checks": {
+    "chars_before": 238,
+    "chars_after": 225,
+    "shorter": true,
+    "ratio": 0.95,
+    "language": "pt",
+    "language_ok": true
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1762,
+  "output_tokens": 84,
+  "latency_ms": 977,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000218
+}

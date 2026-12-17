@@ -1,0 +1,77 @@
+{
+  "case": "r01",
+  "source": "e01-password-reset",
+  "action": "shorten",
+  "section": "acceptance_criteria",
+  "message": "Refine one section of a user story. The story summary and the section are below;\nthe rest of the story is not shown and must not be written.\n\n<story_summary>\nTitle: Self-service password reset after failed login\nAs a customer locked out after failed login attempts, I want to reset my password myself without opening a support ticket, so that I can regain access quickly without waiting hours for an agent to verify my identity\n</story_summary>\n<section name=\"acceptance_criteria\" label=\"acceptance criteria\">\nScenario: Locked-out customer resets password via self-service\nGiven a customer account is locked after failed login attempts\nAnd the customer is on the login screen\nWhen the customer selects the password reset option\nAnd the customer completes the identity verification step\nThen a new password link is sent to the customer\nAnd the customer can set a new password and log in\n\nScenario: Identity verification fails\nGiven a customer is attempting self-service password reset\nWhen the customer fails the identity verification step\nThen no reset link is sent\nAnd the customer is shown a clear message with the next step\n\nScenario: Reset link expires\nGiven a customer has received a password reset link\nWhen the customer opens the link after it has expired\nThen the link is rejected\nAnd the customer is offered the option to request a new link\n\nScenario: Customer falls back to support\nGiven a customer cannot complete self-service reset\nWhen the customer chooses to contact support\nThen a support ticket is created with the reset attempt recorded\n</section>\n<action>\nRewrite the section to at most about 70% of its current length in characters: merge items that overlap, cut filler words and anything that only repeats the story summary, keep the same meaning. Do not add anything new. The same text back is a failed answer.\n</action>",
+  "generation_input_tokens": 5390,
+  "schema_valid": true,
+  "patch": {
+    "acceptance_criteria": [
+      {
+        "scenario": "Locked-out customer resets password",
+        "given": [
+          "a customer account is locked after failed login attempts",
+          "the customer is on the login screen"
+        ],
+        "when": [
+          "the customer selects password reset and completes identity verification"
+        ],
+        "then": [
+          "a new password link is sent to the customer",
+          "the customer can set a new password and log in"
+        ]
+      },
+      {
+        "scenario": "Identity verification fails",
+        "given": [
+          "a customer is attempting self-service password reset"
+        ],
+        "when": [
+          "the customer fails identity verification"
+        ],
+        "then": [
+          "no reset link is sent",
+          "the customer sees a clear message with the next step"
+        ]
+      },
+      {
+        "scenario": "Reset link expires",
+        "given": [
+          "a customer has received a password reset link"
+        ],
+        "when": [
+          "the customer opens the link after it has expired"
+        ],
+        "then": [
+          "the link is rejected",
+          "the customer is offered the option to request a new link"
+        ]
+      },
+      {
+        "scenario": "Customer falls back to support",
+        "given": [
+          "a customer cannot complete self-service reset"
+        ],
+        "when": [
+          "the customer chooses to contact support"
+        ],
+        "then": [
+          "a support ticket is created with the reset attempt recorded"
+        ]
+      }
+    ]
+  },
+  "checks": {
+    "chars_before": 1185,
+    "chars_after": 1123,
+    "shorter": true,
+    "ratio": 0.95
+  },
+  "model": "claude-haiku-5-5",
+  "input_tokens": 2357,
+  "output_tokens": 337,
+  "latency_ms": 2635,
+  "stop_reason": "end_turn",
+  "cost_usd": 0.000404
+}

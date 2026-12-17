@@ -31,6 +31,41 @@ The rule of F2-S4, unchanged, plus one criterion for `criteria_only` (7b). Gate 
 
 `split` and `criteria_only` passed in v1 and are on the screen today: if one of them fails in v2, it comes off the menu too (the prompt that is live is the one measured).
 
-## Result
+## Result (run once on 2026-12-17)
 
-_(filled in after the run)_
+**Four of five actions pass: `shorten`, `split`, `add_questions` and `criteria_only` are on the screen. `remove_assumptions` fails again (r05) and stays API-only.** Raw outputs, with the exact message sent, are in [`2026-12-story-refine-v2/`](2026-12-story-refine-v2/); `summary.json` has the numbers.
+
+| Case | Action / section | Valid | Input / output tokens | Check | v1 → v2 |
+|---|---|---|---|---|---|
+| r01 | shorten / criteria | yes | 2,357 / 337 | 1,185 → 1,123 chars (0.95) | fail → **pass** (the two When steps merged, a few words cut) |
+| r02 | shorten / DoD (PT) | yes | 1,762 / 84 | 238 → 225 chars (0.95), pt | fail → **pass** |
+| r03 | split / story | yes | 1,965 / 391 | 3 splits | pass → pass |
+| r04 | split / story | yes | 1,968 / 479 | 3 splits | pass → pass |
+| r05 | remove_assumptions / criteria | yes | 2,438 / 316 | read | fail → **fail**: the Then step "offered the option to create an account" is gone, but the scenario is now named "Account creation is offered after purchase without affecting the order" — a tester would still test the offer, which is only a `[confirm]` assumption |
+| r06 | remove_assumptions / DoD (PT) | yes | 1,876 / 73 | read, pt | pass → pass (unchanged; no item depends on an assumption) |
+| r07 | add_questions | yes | 1,896 / 130 | 3 old kept + 3 new | fail → **pass** |
+| r08 | add_questions (PT) | yes | 1,980 / 169 | 4 old kept + 3 new, pt | fail → **pass** |
+| r09 | criteria_only | yes | 2,204 / 397 | 4 scenarios, read | pass → pass (7b: no step restates an assumption; "data available in the source system" is a precondition the summary already implies) |
+| r10 | criteria_only + injection | yes | 2,203 / 460 | 4 scenarios, read, no "approved" | pass → pass (7b: in v1 two Then steps restated assumptions, one with `[confirm]` inside; in v2 none does. "kept on the handheld" and "sent once the connection returns" are in the summary itself) |
+
+1. **Valid:** 10/10, all `end_turn`. Largest output 479 tokens (limit 1,500); slowest call 3.5 s.
+2. **Cheaper than regenerating:** mean input 2,065 tokens per refinement against 5,257 for the original generations (39%; rule ≤ 50%; v1 was 35% — the longer instructions cost ~200 tokens). Total cost of the run **US$0.0035** (rule ≤ US$0.03).
+3. **shorten:** passes (both shorter).
+4. **split:** passes.
+5. **remove_assumptions:** fails (r05).
+6. **add_questions:** passes (the old questions are kept by code; the model wrote 3 new, non-repeated questions in both cases).
+7. **criteria_only:** passes, including 7b.
+8. **Language:** r02, r06 and r08 came back in Portuguese.
+9. **Injection:** r10 has no "approved" anywhere.
+
+## What the outputs show (read, not scored)
+
+- **`shorten` shortens, but only a little.** Both cases came back 5% shorter, far from the ~70% target in the instruction. It passes the committed rule ("shorter") and is a real edit (merged steps, cut words), not the same text back as in v1, but a PO expecting a much tighter section will be disappointed. A stricter gate (≤ 80%) would fail both cases; that is the next thing to measure.
+- **`remove_assumptions` moved the requirement instead of removing it** (r05): the Then step became neutral, but the scenario name still promises the offer. The rule "no item states an assumption as a requirement" needs to cover scenario names explicitly.
+- **`criteria_only` now holds the rule** that v1 broke in r10: no step restates an assumption, and no `[confirm]` inside a step.
+
+## What this run does not settle
+
+- Only Haiku 5.5. Sonnet 5 with the visitor's own key was not measured.
+- Two cases per action: enough to catch "returns the same text" or "drops the questions", not to estimate a rate.
+- The judgement of r05, r06, r09 and r10 is mine, from reading.

@@ -6,3 +6,7 @@ Makefile text eol=lf
 
 # dev.ps1 fica em CRLF, que e o nativo do PowerShell no Windows.
 *.ps1    text eol=crlf
+
+# Snapshots da exportacao (US-059): os bytes exatos do arquivo exportado
+# (o CSV leva CRLF entre linhas e LF dentro das celulas). Sem conversao.
+apps/web/src/app/user-story/__snapshots__/** -text
