@@ -1,0 +1,1392 @@
+{
+  "found": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7",
+    "T8"
+  ],
+  "found_count": 8,
+  "themes": [
+    {
+      "position": 1,
+      "rows": 44,
+      "unique": 40,
+      "majority": "T1",
+      "purity": 0.977,
+      "recall": 0.782,
+      "matched": true,
+      "labels": {
+        "T1": 43,
+        "T5": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 28,
+        "previous": 16,
+        "direction": "rising"
+      },
+      "strength": "strong",
+      "name": "Slow dashboard loading",
+      "summary": "Customers report that the dashboard and reports pages load very slowly, sometimes taking close to a minute or timing out, especially since a recent update.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 19,
+        "mid-market": 16,
+        "enterprise": 9
+      },
+      "sources": {
+        "ticket": 22,
+        "nps": 14,
+        "review": 8
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "44 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0245",
+          "quote": "Dashboard is painfully slow since the last update.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0164",
+          "quote": "The dashboard takes almost a minute to load every morning.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0177",
+          "quote": "Our managers complain the dashboard is too slow to present in meetings.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Speed up dashboard initial load",
+          "hypothesis": "If we optimize dashboard chart loading and data queries, then users will see the dashboard load in seconds rather than close to a minute, because customers repeatedly describe charts loading one by one and taking over 30 seconds."
+        },
+        {
+          "title": "Fix reports page timeouts",
+          "hypothesis": "If we add pagination or async processing to large report views and exports, then timeouts and freezes on yearly reports will drop, because customers report gateway timeouts and the reports page freezing when selecting a full year."
+        }
+      ],
+      "samples": [
+        "FB-0245",
+        "FB-0164",
+        "FB-0100",
+        "FB-0137",
+        "FB-0026",
+        "FB-0142",
+        "FB-0177",
+        "FB-0219",
+        "FB-0197",
+        "FB-0206",
+        "FB-0288",
+        "FB-0070"
+      ],
+      "input_tokens": 2617,
+      "output_tokens": 383,
+      "latency_ms": 4323,
+      "estimated_cost_usd": 0.000453
+    },
+    {
+      "position": 2,
+      "rows": 42,
+      "unique": 39,
+      "majority": "T2",
+      "purity": 1.0,
+      "recall": 0.913,
+      "matched": true,
+      "labels": {
+        "T2": 42
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 20,
+        "previous": 22,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "Billing and invoice discrepancies",
+      "summary": "Customers report incorrect charges, duplicate billing, unclear invoice line items, and charges they did not authorize or expect.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 22,
+        "mid-market": 15,
+        "enterprise": 5
+      },
+      "sources": {
+        "ticket": 30,
+        "review": 7,
+        "nps": 5
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "42 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0138",
+          "quote": "Fui cobrado duas vezes na mesma fatura.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0107",
+          "quote": "My card was billed for seats we removed last month.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0270",
+          "quote": "Página de cobrança não explica o que é cobrado.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Clarify invoice line items",
+          "hypothesis": "If we show each charge on the invoice with its plan, seat count and proration details, then fewer customers will question their bill, because samples say invoices do not explain what is charged or for which users."
+        },
+        {
+          "title": "Prevent duplicate and unexpected charges",
+          "hypothesis": "If we confirm payment method changes and send reminders before trial or plan charges, then unexpected charge complaints will drop, because customers report double charges and charges without a reminder."
+        }
+      ],
+      "samples": [
+        "FB-0084",
+        "FB-0138",
+        "FB-0292",
+        "FB-0270",
+        "FB-0222",
+        "FB-0186",
+        "FB-0107",
+        "FB-0050",
+        "FB-0295",
+        "FB-0034",
+        "FB-0025",
+        "FB-0264"
+      ],
+      "input_tokens": 2572,
+      "output_tokens": 357,
+      "latency_ms": 3836,
+      "estimated_cost_usd": 0.000436
+    },
+    {
+      "position": 3,
+      "rows": 38,
+      "unique": 36,
+      "majority": "T3",
+      "purity": 0.947,
+      "recall": 0.947,
+      "matched": true,
+      "labels": {
+        "T3": 36,
+        "T7": 2
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 18,
+        "previous": 20,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "Mobile app crashes and data issues",
+      "summary": "Customers report the mobile app crashing on open, rotation, notifications or after updates, along with stale data and sync failures.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 17,
+        "mid-market": 12,
+        "enterprise": 9
+      },
+      "sources": {
+        "review": 27,
+        "ticket": 7,
+        "nps": 4
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "38 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0085",
+          "quote": "The phone app crashes whenever I rotate the screen.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0043",
+          "quote": "Mobile app is unusable, it crashes several times a day.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0296",
+          "quote": "Mobile app shows old data until I reinstall it.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Stabilize mobile app crashes",
+          "hypothesis": "If we prioritize fixing the crashes on open, rotation and notification launch, then fewer customers will report the app as unusable, because many samples describe repeated crashes across platforms."
+        },
+        {
+          "title": "Fix mobile data sync",
+          "hypothesis": "If we make the mobile app sync reliably with the web version and recover from offline gaps, then customers will see current data without reinstalling, because samples report stale data and lost data after losing signal."
+        }
+      ],
+      "samples": [
+        "FB-0085",
+        "FB-0014",
+        "FB-0089",
+        "FB-0097",
+        "FB-0043",
+        "FB-0064",
+        "FB-0188",
+        "FB-0254",
+        "FB-0296",
+        "FB-0148",
+        "FB-0180",
+        "FB-0076"
+      ],
+      "input_tokens": 2579,
+      "output_tokens": 359,
+      "latency_ms": 2263,
+      "estimated_cost_usd": 0.000437
+    },
+    {
+      "position": 4,
+      "rows": 30,
+      "unique": 28,
+      "majority": "T4",
+      "purity": 0.9,
+      "recall": 0.871,
+      "matched": true,
+      "labels": {
+        "T4": 27,
+        "T6": 3
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 15,
+        "previous": 15,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "Broken CSV and Excel exports",
+      "summary": "Customers report that CSV and Excel exports drop or mangle data, including custom fields, dates, accents, filters, columns and row limits.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "mid-market": 16,
+        "smb": 8,
+        "enterprise": 6
+      },
+      "sources": {
+        "ticket": 14,
+        "review": 11,
+        "nps": 5
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "30 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0211",
+          "quote": "CSV export does not include custom fields.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0279",
+          "quote": "CSV export has the wrong encoding for Excel on Windows.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0096",
+          "quote": "The CSV uses commas inside fields without quotes, Excel splits the columns.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Fix CSV encoding and quoting",
+          "hypothesis": "If we correct the CSV encoding and field quoting so Excel opens files cleanly, then fewer export-related tickets will be raised, because customers report broken accents and split columns in Excel."
+        },
+        {
+          "title": "Export all fields and respect filters",
+          "hypothesis": "If we make exports include custom fields, time tracking columns and the currently applied filters, then customers will trust exported data more, because samples say these fields are missing or ignored."
+        }
+      ],
+      "samples": [
+        "FB-0150",
+        "FB-0211",
+        "FB-0279",
+        "FB-0152",
+        "FB-0087",
+        "FB-0007",
+        "FB-0112",
+        "FB-0173",
+        "FB-0028",
+        "FB-0096",
+        "FB-0199",
+        "FB-0271"
+      ],
+      "input_tokens": 2582,
+      "output_tokens": 369,
+      "latency_ms": 2424,
+      "estimated_cost_usd": 0.000443
+    },
+    {
+      "position": 5,
+      "rows": 22,
+      "unique": 21,
+      "majority": "T5",
+      "purity": 0.955,
+      "recall": 0.84,
+      "matched": true,
+      "labels": {
+        "T5": 21,
+        "other": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 12,
+        "previous": 10,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "SSO login and 2FA failures",
+      "summary": "Enterprise customers report that SSO login fails or loops for new users, and that 2FA codes and backup codes are rejected, blocking team access.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "enterprise": 15,
+        "mid-market": 5,
+        "smb": 2
+      },
+      "sources": {
+        "ticket": 16,
+        "nps": 4,
+        "review": 2
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "22 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0190",
+          "quote": "SAML SSO with our identity provider fails for new users.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0111",
+          "quote": "SSO login loops back to the login page.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0002",
+          "quote": "Authenticator app codes are rejected as invalid.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Fix SSO provisioning for new users",
+          "hypothesis": "If we fix SAML SSO provisioning and role assignment for new users, then enterprise members can log in and join on their first attempt, because samples report login failures, loops and wrong roles for new hires."
+        },
+        {
+          "title": "Repair 2FA code acceptance",
+          "hypothesis": "If we correct how authenticator and backup codes are validated, then enforced 2FA stops blocking valid users, because samples report valid codes being rejected and duplicate 2FA prompts on new devices."
+        }
+      ],
+      "samples": [
+        "FB-0215",
+        "FB-0190",
+        "FB-0221",
+        "FB-0111",
+        "FB-0129",
+        "FB-0220",
+        "FB-0224",
+        "FB-0212",
+        "FB-0002",
+        "FB-0058",
+        "FB-0078",
+        "FB-0082"
+      ],
+      "input_tokens": 2570,
+      "output_tokens": 374,
+      "latency_ms": 2652,
+      "estimated_cost_usd": 0.000444
+    },
+    {
+      "position": 6,
+      "rows": 18,
+      "unique": 18,
+      "majority": "other",
+      "purity": 0.556,
+      "recall": 0.0,
+      "matched": false,
+      "labels": {
+        "other": 10,
+        "T6": 4,
+        "T4": 2,
+        "T1": 1,
+        "T3": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 8,
+        "previous": 10,
+        "direction": "stable"
+      },
+      "strength": "strong",
+      "name": "Mixed feature requests",
+      "summary": "These customers ask for a varied set of unrelated features, including project templates, dependencies, exports, archiving, and roadmap voting, with no single shared problem.",
+      "sentiment": "mixed",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 8,
+        "enterprise": 6,
+        "mid-market": 4
+      },
+      "sources": {
+        "nps": 6,
+        "review": 6,
+        "ticket": 6
+      },
+      "evidence": {
+        "strength": "strong",
+        "reason": "18 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0141",
+          "quote": "I wish there were templates for common project types.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0269",
+          "quote": "Can you add a Gantt chart?",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0218",
+          "quote": "Add a way to archive many tasks at once.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0003",
+        "FB-0141",
+        "FB-0133",
+        "FB-0228",
+        "FB-0015",
+        "FB-0153",
+        "FB-0195",
+        "FB-0011",
+        "FB-0269",
+        "FB-0218",
+        "FB-0281",
+        "FB-0182"
+      ],
+      "input_tokens": 2555,
+      "output_tokens": 189,
+      "latency_ms": 2044,
+      "estimated_cost_usd": 0.00035
+    },
+    {
+      "position": 7,
+      "rows": 13,
+      "unique": 13,
+      "majority": "T7",
+      "purity": 1.0,
+      "recall": 0.867,
+      "matched": true,
+      "labels": {
+        "T7": 13
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 2,
+        "previous": 11,
+        "direction": "falling"
+      },
+      "strength": "medium",
+      "name": "Mixed integration failures",
+      "summary": "Customers report a scattered set of integration problems across calendar, Slack, Zapier and Outlook, with no single issue covering most samples.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "mid-market": 7,
+        "enterprise": 3,
+        "smb": 3
+      },
+      "sources": {
+        "ticket": 10,
+        "review": 2,
+        "nps": 1
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "13 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0065",
+          "quote": "Reconnecting the calendar integration deletes old events.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0061",
+          "quote": "Slack notifications stopped arriving last week.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0127",
+          "quote": "Zapier trigger stopped firing for new tasks.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0065",
+        "FB-0136",
+        "FB-0061",
+        "FB-0071",
+        "FB-0013",
+        "FB-0004",
+        "FB-0099",
+        "FB-0048",
+        "FB-0266",
+        "FB-0127",
+        "FB-0223",
+        "FB-0051"
+      ],
+      "input_tokens": 2574,
+      "output_tokens": 194,
+      "latency_ms": 2075,
+      "estimated_cost_usd": 0.000354
+    },
+    {
+      "position": 8,
+      "rows": 13,
+      "unique": 13,
+      "majority": "T8",
+      "purity": 0.615,
+      "recall": 0.8,
+      "matched": true,
+      "labels": {
+        "T8": 8,
+        "other": 5
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 8,
+        "previous": 5,
+        "direction": "rising"
+      },
+      "strength": "medium",
+      "name": "Dark mode and display customization",
+      "summary": "Customers ask for a dark theme and more control over display, such as larger font size, adjustable colors and better contrast, because the bright white screen and small or low-contrast text are hard to use.",
+      "sentiment": "mixed",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 5,
+        "enterprise": 4,
+        "mid-market": 4
+      },
+      "sources": {
+        "review": 9,
+        "nps": 3,
+        "ticket": 1
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "13 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0131",
+          "quote": "Please add a dark mode, the white screen hurts at night.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0102",
+          "quote": "Text is too small and there is no way to increase it.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0299",
+          "quote": "Low contrast gray text is hard to read.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Add a dark theme option",
+          "hypothesis": "If we add a dark mode, then customers who work late or at night will report less eye strain and higher satisfaction, because many samples ask for a dark theme to reduce glare from the white screen."
+        },
+        {
+          "title": "Let users adjust font size and colors",
+          "hypothesis": "If we let users change font size, label colors and text contrast, then readability complaints will drop, because samples report text that is too small and low-contrast gray text that is hard to read."
+        }
+      ],
+      "samples": [
+        "FB-0131",
+        "FB-0236",
+        "FB-0257",
+        "FB-0179",
+        "FB-0240",
+        "FB-0052",
+        "FB-0299",
+        "FB-0027",
+        "FB-0246",
+        "FB-0283",
+        "FB-0172",
+        "FB-0102"
+      ],
+      "input_tokens": 2563,
+      "output_tokens": 364,
+      "latency_ms": 2224,
+      "estimated_cost_usd": 0.000438
+    },
+    {
+      "position": 9,
+      "rows": 12,
+      "unique": 12,
+      "majority": "T1",
+      "purity": 0.75,
+      "recall": 0.164,
+      "matched": false,
+      "labels": {
+        "T1": 9,
+        "T8": 2,
+        "T3": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 9,
+        "previous": 3,
+        "direction": "rising"
+      },
+      "strength": "medium",
+      "name": "Slow task views and filters",
+      "summary": "Customers report that opening, filtering, dragging and saving tasks in large projects and views is slow or freezes the browser.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 5,
+        "mid-market": 4,
+        "enterprise": 3
+      },
+      "sources": {
+        "nps": 5,
+        "review": 5,
+        "ticket": 2
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "12 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0256",
+          "quote": "Opening a project with 200 tasks freezes the browser tab.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0261",
+          "quote": "Filtering the task list takes 10 seconds each time I change a filter.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0044",
+          "quote": "Saving a task takes a few seconds, it used to be instant.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Speed up large project loading",
+          "hypothesis": "If we optimise loading and rendering for projects with hundreds of tasks, then customers will stop reporting frozen tabs, because samples describe freezes when opening a 200-task project and slow page loads for accounts with many projects."
+        },
+        {
+          "title": "Reduce filter response time",
+          "hypothesis": "If we cut filter and saved-view response times to near-instant, then customers will work through task lists without waiting, because samples report 10-second filter delays and 40-second loads for filtered overdue tasks."
+        },
+        {
+          "title": "Fix drag and save latency",
+          "hypothesis": "If we remove lag when dragging tasks and saving edits, then the timeline and board will feel responsive again, because samples say the timeline lags on drag and saves that used to be instant now take seconds."
+        }
+      ],
+      "samples": [
+        "FB-0256",
+        "FB-0237",
+        "FB-0286",
+        "FB-0261",
+        "FB-0277",
+        "FB-0044",
+        "FB-0248",
+        "FB-0298",
+        "FB-0175",
+        "FB-0042",
+        "FB-0191",
+        "FB-0091"
+      ],
+      "input_tokens": 2591,
+      "output_tokens": 478,
+      "latency_ms": 5317,
+      "estimated_cost_usd": 0.000498
+    },
+    {
+      "position": 10,
+      "rows": 11,
+      "unique": 11,
+      "majority": "other",
+      "purity": 1.0,
+      "recall": 0.0,
+      "matched": false,
+      "labels": {
+        "other": 11
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 3,
+        "previous": 8,
+        "direction": "falling"
+      },
+      "strength": "medium",
+      "name": "Mixed positive feedback",
+      "summary": "Customers mostly leave unrelated short praise, covering ease of use, shortcuts, visuals, documentation, pricing and team usage, with no single shared topic.",
+      "sentiment": "positive",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 7,
+        "enterprise": 2,
+        "mid-market": 2
+      },
+      "sources": {
+        "nps": 7,
+        "review": 2,
+        "ticket": 2
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "11 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0080",
+          "quote": "Easy to use, my team adopted it in a day.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0274",
+          "quote": "Love the keyboard shortcuts.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0145",
+          "quote": "Bom custo-benefício para equipes pequenas.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0134",
+        "FB-0080",
+        "FB-0274",
+        "FB-0144",
+        "FB-0031",
+        "FB-0297",
+        "FB-0145",
+        "FB-0079",
+        "FB-0290",
+        "FB-0126",
+        "FB-0009"
+      ],
+      "input_tokens": 2520,
+      "output_tokens": 200,
+      "latency_ms": 1545,
+      "estimated_cost_usd": 0.000352
+    },
+    {
+      "position": 11,
+      "rows": 11,
+      "unique": 10,
+      "majority": "T6",
+      "purity": 1.0,
+      "recall": 0.55,
+      "matched": true,
+      "labels": {
+        "T6": 11
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 6,
+        "previous": 5,
+        "direction": "stable"
+      },
+      "strength": "medium",
+      "name": "Confusing first-time setup",
+      "summary": "Customers, many new to the product, find the initial setup and first-run experience confusing, with no guide, too many early choices, and missing next steps.",
+      "sentiment": "negative",
+      "named": true,
+      "coherent": true,
+      "segments": {
+        "smb": 6,
+        "mid-market": 3,
+        "enterprise": 2
+      },
+      "sources": {
+        "nps": 7,
+        "review": 2,
+        "ticket": 2
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "11 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0095",
+          "quote": "Setting up the first project was confusing, no guide at all.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0046",
+          "quote": "Too many settings on day one, I did not know what to choose.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0273",
+          "quote": "The empty dashboard after signup does not tell me what to do next.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [
+        {
+          "title": "Guided first-project setup",
+          "hypothesis": "If we add a step-by-step guided setup for the first project, then new users will complete onboarding more often, because samples describe confusion with no guide and too many settings on day one."
+        },
+        {
+          "title": "Reduce day-one configuration choices",
+          "hypothesis": "If we hide advanced settings during initial setup and offer sensible defaults, then first-time users will feel less overwhelmed, because samples report too many options and not knowing what to choose."
+        },
+        {
+          "title": "Next-step prompts on empty dashboard",
+          "hypothesis": "If we show contextual next-step prompts on the empty dashboard after signup, then users will know how to begin, because samples say the empty dashboard gives no direction."
+        }
+      ],
+      "samples": [
+        "FB-0095",
+        "FB-0046",
+        "FB-0238",
+        "FB-0024",
+        "FB-0101",
+        "FB-0273",
+        "FB-0282",
+        "FB-0204",
+        "FB-0213",
+        "FB-0267"
+      ],
+      "input_tokens": 2515,
+      "output_tokens": 435,
+      "latency_ms": 3455,
+      "estimated_cost_usd": 0.000469
+    },
+    {
+      "position": 12,
+      "rows": 6,
+      "unique": 6,
+      "majority": "other",
+      "purity": 0.333,
+      "recall": 0.0,
+      "matched": false,
+      "labels": {
+        "other": 2,
+        "T1": 2,
+        "T2": 1,
+        "T6": 1
+      },
+      "trend": {
+        "current_period": "2026-11",
+        "previous_period": "2026-10",
+        "current": 1,
+        "previous": 5,
+        "direction": "falling"
+      },
+      "strength": "medium",
+      "name": "Mixed feedback on speed",
+      "summary": "The samples mix praise for quick support, complaints about slow billing support, slow workspace setup, and slow dashboard and project loading, with no single shared problem.",
+      "sentiment": "mixed",
+      "named": true,
+      "coherent": false,
+      "segments": {
+        "smb": 3,
+        "mid-market": 2,
+        "enterprise": 1
+      },
+      "sources": {
+        "nps": 3,
+        "ticket": 2,
+        "review": 1
+      },
+      "evidence": {
+        "strength": "medium",
+        "reason": "6 rows, 3 sources"
+      },
+      "quotes": [
+        {
+          "row_key": "FB-0016",
+          "quote": "Billing support took five days to answer a simple question.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0036",
+          "quote": "Time to first paint on the dashboard is over 20 seconds for us.",
+          "origin": "model"
+        },
+        {
+          "row_key": "FB-0156",
+          "quote": "Support was quick and friendly when I asked about permissions.",
+          "origin": "model"
+        }
+      ],
+      "quotes_removed": 0,
+      "opportunities": [],
+      "samples": [
+        "FB-0057",
+        "FB-0016",
+        "FB-0022",
+        "FB-0036",
+        "FB-0056",
+        "FB-0156"
+      ],
+      "input_tokens": 2399,
+      "output_tokens": 208,
+      "latency_ms": 1377,
+      "estimated_cost_usd": 0.000344
+    }
+  ],
+  "unclustered": 10,
+  "found_with_opportunities": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T8"
+  ],
+  "other_groups_incoherent": [
+    true,
+    true,
+    true
+  ],
+  "prompt": "feedback_theme_v2",
+  "model": "claude-haiku-5-5",
+  "threshold": 0.1,
+  "calls": 14,
+  "wall_seconds": 9.8,
+  "estimated_cost_usd": 0.007694,
+  "stories": [
+    {
+      "planted": "T1",
+      "opportunity": "Speed up dashboard initial load",
+      "theme": "Slow dashboard loading",
+      "description": "Opportunity from customer feedback: Speed up dashboard initial load.\nHypothesis to test: If we optimize dashboard chart loading and data queries, then users will see the dashboard load in seconds rather than close to a minute, because customers repeatedly describe charts loading one by one and taking over 30 seconds.\nIt comes from the feedback theme \"Slow dashboard loading\" (strong evidence: 44 rows, 3 sources).",
+      "sources": [
+        "Feedback FB-0026 · nps · 2026-10-05",
+        "Feedback FB-0070 · nps · 2026-10-16",
+        "Feedback FB-0100 · ticket · 2026-10-22",
+        "Feedback FB-0137 · review · 2026-10-29",
+        "Feedback FB-0142 · ticket · 2026-10-29",
+        "Feedback FB-0164 · ticket · 2026-11-03",
+        "Feedback FB-0177 · nps · 2026-11-05",
+        "Feedback FB-0197 · nps · 2026-11-10",
+        "Feedback FB-0206 · ticket · 2026-11-12",
+        "Feedback FB-0219 · ticket · 2026-11-14",
+        "Feedback FB-0245 · nps · 2026-11-20",
+        "Feedback FB-0288 · nps · 2026-11-26"
+      ],
+      "valid": true,
+      "prompt": "user_story_v3",
+      "story": {
+        "title": "Speed up dashboard initial load",
+        "as_a": "customer who opens the dashboard to review my data",
+        "i_want": "the dashboard charts to load quickly and in parallel instead of one by one",
+        "so_that": "I can use the dashboard in seconds, including in meetings, rather than waiting close to a minute",
+        "problem_and_evidence": [
+          {
+            "claim": "Customers report the dashboard takes almost a minute to load every morning.",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S6",
+              "quote": "takes almost a minute to load every morning"
+            }
+          },
+          {
+            "claim": "Charts on the dashboard load one by one, very slowly.",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S4",
+              "quote": "Charts on the dashboard load one by one, very slowly."
+            }
+          },
+          {
+            "claim": "Loading the main dashboard charts is slow.",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S5",
+              "quote": "Lentidão no carregamento dos gráficos do painel principal."
+            }
+          },
+          {
+            "claim": "Managers find the dashboard too slow to present in meetings.",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S7",
+              "quote": "too slow to present in meetings"
+            }
+          },
+          {
+            "claim": "Page load times get worse as data grows.",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S8",
+              "quote": "Page load times are getting worse as our data grows."
+            }
+          }
+        ],
+        "assumptions": [
+          "[confirm] The feedback rows are representative of the wider customer base; they are what individual customers said, not measured load times.",
+          "[confirm] The slowdown is caused mainly by chart rendering and data queries rather than by network or client-device factors.",
+          "[confirm] The 44-row strong-evidence count in the feedback theme refers to the same dashboard loading complaints quoted here."
+        ],
+        "acceptance_criteria": [
+          {
+            "scenario": "Dashboard loads quickly for a typical user",
+            "given": [
+              "the user has a dashboard with the usual set of charts"
+            ],
+            "when": [
+              "the user opens the dashboard"
+            ],
+            "then": [
+              "the dashboard becomes usable within a few seconds",
+              "the charts do not appear one by one with long gaps between them"
+            ]
+          },
+          {
+            "scenario": "Charts load in parallel",
+            "given": [
+              "the dashboard contains several charts"
+            ],
+            "when": [
+              "the user opens the dashboard"
+            ],
+            "then": [
+              "the charts begin loading together rather than sequentially",
+              "no chart waits for the previous chart to finish before starting"
+            ]
+          },
+          {
+            "scenario": "Slow data query does not block the whole dashboard",
+            "given": [
+              "one chart's data query is slow"
+            ],
+            "when": [
+              "the user opens the dashboard"
+            ],
+            "then": [
+              "the other charts still display without waiting for the slow one",
+              "the slow chart shows a loading state until its data is ready"
+            ]
+          },
+          {
+            "scenario": "Large dataset still loads within target",
+            "given": [
+              "the account holds a large and growing amount of data"
+            ],
+            "when": [
+              "the user opens the dashboard"
+            ],
+            "then": [
+              "the dashboard still reaches a usable state within the target time [confirm]"
+            ]
+          }
+        ],
+        "definition_of_done": [
+          "Dashboard initial-load time is measured before and after the change in a representative environment",
+          "Chart data queries used on the dashboard are reviewed and optimized where needed",
+          "Charts load in parallel and a single slow chart does not block the others",
+          "Automated tests cover the dashboard load path",
+          "Code is reviewed and merged"
+        ],
+        "edge_cases": [
+          "A chart whose data query fails or times out shows an error state without breaking the other charts",
+          "A dashboard with very large data volume still loads within the agreed target",
+          "A dashboard with no data or a single chart still renders correctly",
+          "Users with slow network connections still see charts appear progressively"
+        ],
+        "open_questions": [
+          "What is the target load time in seconds that counts as acceptable?",
+          "Is the slowness mainly in the database queries or in front-end chart rendering?",
+          "Should charts show progressively as each one finishes, or should the whole dashboard appear at once?"
+        ],
+        "out_of_scope": [
+          "Reports tab and the year-wide report view (covered in other feedback, e.g. FB-0070 and FB-0100)",
+          "Gateway timeouts when exporting the monthly report view (FB-0288)",
+          "Loading of the task board or other screens (FB-0206, FB-0219)"
+        ],
+        "success_metric": {
+          "metric": "Average dashboard initial load time drops from close to a minute to under [confirm] 5 seconds within [confirm] 6 weeks of release",
+          "how_to_measure": "Measure the time from opening the dashboard until all charts show data, for a sample of sessions, before and after release",
+          "baseline": "close to a minute, per customer feedback (S6: almost a minute every morning)"
+        },
+        "size_warning": {
+          "too_big": false,
+          "reason": "",
+          "split_suggestion": []
+        }
+      },
+      "evidence": 5,
+      "from_feedback_rows": 5,
+      "downgraded": 0,
+      "assumption_claims": 0,
+      "cited_rows": [
+        "Feedback FB-0164 · ticket · 2026-11-03",
+        "Feedback FB-0137 · review · 2026-10-29",
+        "Feedback FB-0142 · ticket · 2026-10-29",
+        "Feedback FB-0177 · nps · 2026-11-05",
+        "Feedback FB-0197 · nps · 2026-11-10"
+      ],
+      "cited_row_labels": [
+        "T1",
+        "T1",
+        "T1",
+        "T1",
+        "T1"
+      ],
+      "input_tokens": 6021,
+      "output_tokens": 1498,
+      "latency_ms": 9048,
+      "estimated_cost_usd": 0.001351
+    },
+    {
+      "planted": "T5",
+      "opportunity": "Fix SSO provisioning for new users",
+      "theme": "SSO login and 2FA failures",
+      "description": "Opportunity from customer feedback: Fix SSO provisioning for new users.\nHypothesis to test: If we fix SAML SSO provisioning and role assignment for new users, then enterprise members can log in and join on their first attempt, because samples report login failures, loops and wrong roles for new hires.\nIt comes from the feedback theme \"SSO login and 2FA failures\" (strong evidence: 22 rows, 3 sources).",
+      "sources": [
+        "Feedback FB-0002 · nps · 2026-10-01",
+        "Feedback FB-0058 · ticket · 2026-10-12",
+        "Feedback FB-0078 · nps · 2026-10-19",
+        "Feedback FB-0082 · review · 2026-10-19",
+        "Feedback FB-0111 · ticket · 2026-10-23",
+        "Feedback FB-0129 · ticket · 2026-10-27",
+        "Feedback FB-0190 · ticket · 2026-11-08",
+        "Feedback FB-0212 · ticket · 2026-11-13",
+        "Feedback FB-0215 · ticket · 2026-11-13",
+        "Feedback FB-0220 · ticket · 2026-11-14",
+        "Feedback FB-0221 · ticket · 2026-11-14",
+        "Feedback FB-0224 · ticket · 2026-11-15"
+      ],
+      "valid": true,
+      "prompt": "user_story_v3",
+      "story": {
+        "title": "Fix SAML SSO provisioning and role assignment for new enterprise users",
+        "as_a": "new enterprise member",
+        "i_want": "to log in with SSO and be provisioned with the correct role on my first attempt",
+        "so_that": "I can start working without login loops, failures or manual fixes from an admin",
+        "problem_and_evidence": [
+          {
+            "claim": "New users cannot complete SAML SSO login; the login fails for them",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S7",
+              "quote": "SAML SSO with our identity provider fails for new users"
+            }
+          },
+          {
+            "claim": "SSO login loops back to the login page instead of completing",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S5",
+              "quote": "SSO login loops back to the login page"
+            }
+          },
+          {
+            "claim": "New hires cannot join because SSO assigns the wrong role",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "S10",
+              "quote": "New hires cannot join because SSO assigns the wrong role"
+            }
+          },
+          {
+            "claim": "The feedback theme 'SSO login and 2FA failures' has strong evidence: 22 rows from 3 sources",
+            "kind": "evidence",
+            "citation": {
+              "source_id": "description",
+              "quote": "strong evidence: 22 rows, 3 sources"
+            }
+          }
+        ],
+        "assumptions": [
+          "[confirm] The identity provider uses SAML 2.0 for all enterprise customers",
+          "[confirm] Role assignment is driven by attributes or groups sent in the SAML assertion",
+          "[confirm] Users who log in with SSO for the first time should be created automatically (just-in-time provisioning)",
+          "[confirm] The fix does not change 2FA behaviour, which is covered by a separate story"
+        ],
+        "acceptance_criteria": [
+          {
+            "scenario": "New user logs in through SSO for the first time",
+            "given": [
+              "an enterprise has SAML SSO configured",
+              "a new user who is a member of the enterprise has never logged in"
+            ],
+            "when": [
+              "the user starts login through SSO and authenticates with the identity provider"
+            ],
+            "then": [
+              "the user is logged in without being sent back to the login page",
+              "the user's account is created during this first login"
+            ]
+          },
+          {
+            "scenario": "New user receives the correct role on first login",
+            "given": [
+              "the identity provider sends the role attribute for the new user"
+            ],
+            "when": [
+              "the new user completes their first SSO login"
+            ],
+            "then": [
+              "the user is assigned the role specified by the identity provider",
+              "the user does not receive a role higher or lower than the one specified"
+            ]
+          },
+          {
+            "scenario": "Login loop is not repeated after a successful SSO authentication",
+            "given": [
+              "a user has successfully authenticated with the identity provider"
+            ],
+            "when": [
+              "the user is redirected back to the application"
+            ],
+            "then": [
+              "the user lands in the application and does not return to the login page"
+            ]
+          },
+          {
+            "scenario": "SSO failure for a new user shows a clear error",
+            "given": [
+              "the identity provider rejects the authentication or returns an invalid assertion"
+            ],
+            "when": [
+              "a new user attempts to log in through SSO"
+            ],
+            "then": [
+              "the user sees an error message explaining that SSO login failed",
+              "no partial account is created"
+            ]
+          }
+        ],
+        "definition_of_done": [
+          "SAML provisioning and role assignment are covered by automated tests for first login",
+          "Manual test with at least one SAML identity provider passes for a new user",
+          "Code reviewed and merged",
+          "SSO setup documentation updated to match the new behaviour"
+        ],
+        "edge_cases": [
+          "Identity provider sends no role attribute; the team must decide the default role",
+          "Identity provider sends a role the application does not recognise",
+          "Same new user logs in twice at the same time (duplicate account creation)",
+          "User's email already exists in the application under a different login method",
+          "Identity provider is unreachable during first login"
+        ],
+        "open_questions": [
+          "What is the default role when the identity provider does not send one?",
+          "Which identity providers must be verified before release?",
+          "Should role changes in the identity provider apply to existing users on their next login?"
+        ],
+        "out_of_scope": [
+          "Two-factor authentication failures (S1, S2, S6, S11)",
+          "Read-only guest role (S3)",
+          "Making SSO available on a lower-priced plan (S4)",
+          "Updating the SSO setup documentation beyond the changes needed for this fix"
+        ],
+        "success_metric": {
+          "metric": "Share of new enterprise users who complete SSO login on their first attempt rises from the current baseline to at least [confirm] 90% within [confirm] 6 weeks",
+          "how_to_measure": "Count of first-time SSO logins that complete without a failed or looping attempt, divided by all first-time SSO login attempts, measured from login logs",
+          "baseline": null
+        },
+        "size_warning": {
+          "too_big": false,
+          "reason": "",
+          "split_suggestion": []
+        }
+      },
+      "evidence": 4,
+      "from_feedback_rows": 3,
+      "downgraded": 0,
+      "assumption_claims": 0,
+      "cited_rows": [
+        "Feedback FB-0190 · ticket · 2026-11-08",
+        "Feedback FB-0111 · ticket · 2026-10-23",
+        "Feedback FB-0220 · ticket · 2026-11-14"
+      ],
+      "cited_row_labels": [
+        "T5",
+        "T5",
+        "T5"
+      ],
+      "input_tokens": 5975,
+      "output_tokens": 1454,
+      "latency_ms": 9187,
+      "estimated_cost_usd": 0.001324
+    }
+  ]
+}
