@@ -47,6 +47,11 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 | `RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela do limite por IP do demo |
 | `BYOK_RATE_LIMIT_REQUESTS` | `30` | gerações por IP com a chave do visitante ([ADR-009](adr/ADR-009-demo-model-and-bring-your-own-key.md)): protege o servidor, não o crédito |
 | `BYOK_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
+| `MAX_WORKSPACES` | `200` | workspaces anônimos ativos no total ([ADR-011](adr/ADR-011-anonymous-workspaces-retention-limits.md)); protege o armazenamento do Neon grátis |
+| `WORKSPACE_CREATE_RATE_LIMIT_REQUESTS` | `10` | workspaces novos por IP na janela |
+| `WORKSPACE_CREATE_RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela desse limite |
+
+**Banco (F1).** `DATABASE_URL` (Neon) já está no painel desde a F1-S1. As migrações em `apps/api/migrations/` rodam sozinhas no startup e não apagam nada. Sem `DATABASE_URL`, a API sobe igual e só as rotas `/api/workspaces` respondem 503. O `/health` mostra o estado sem consultar o banco: `"database": "ready"` (migrações aplicadas), `"pending"` (ainda não; a próxima requisição ao banco tenta de novo) ou `"not_configured"`.
 
 Com a chave do visitante (cabeçalho `X-User-Api-Key`), a geração não conta na cota do dia nem no limite por IP do demo. Nenhuma variável nova é obrigatória: os padrões valem sem tocar no painel.
 
@@ -65,7 +70,7 @@ Confirme:
 
 ```bash
 curl https://<sua-api>.onrender.com/health
-# {"status":"ok","version":"0.1.0","environment":"production"}
+# {"status":"ok","version":"0.1.0","environment":"production","database":"ready"}
 ```
 
 Se `environment` vier `development`, as variáveis não chegaram ao processo.

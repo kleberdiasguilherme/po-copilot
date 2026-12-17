@@ -62,6 +62,18 @@ class Settings(BaseSettings):
 
     environment: str = "development"
 
+    # Postgres com pgvector (Neon em producao; ADR-001). Vazio: a API sobe sem
+    # banco, o gerador de story funciona e as rotas de workspace respondem 503.
+    database_url: str = ""
+
+    # Workspaces anonimos (ADR-011). O teto global protege o armazenamento do
+    # Neon gratuito: 10 documentos de 100 KB mais os vetores dao ~2,6 MB por
+    # workspace no pior caso; 200 cheios dariam ~520 MB, metade do 1 GB do plano.
+    max_workspaces: int = 200
+    # Criacoes por IP: sem isto, um script esgota o teto global num minuto.
+    workspace_create_rate_limit_requests: int = 10
+    workspace_create_rate_limit_window_seconds: int = 3600
+
     # Geracoes de user story por IP dentro da janela: um visitante nao toma a
     # cota diaria dos outros (veja rate_limit.py).
     rate_limit_requests: int = 3

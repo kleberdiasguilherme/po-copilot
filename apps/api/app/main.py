@@ -3,19 +3,27 @@
 import json
 import logging
 import math
-from collections.abc import Callable, Iterator
+import uuid
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal
 
 import anthropic
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+import psycopg
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import workspaces
 from app.config import settings
+from app.db import Database
+from app.feedback_store import insert_feedback
 from app.log_redaction import KEY_PATTERN, install_key_redaction
+from app.migrations import ensure_migrated
 from app.providers.anthropic_provider import AnthropicProvider
 from app.rate_limit import RateLimiter, client_ip
 from app.user_story import (
@@ -45,7 +53,40 @@ if not _app_logger.handlers:
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="PO Copilot API", version=VERSION)
+# O banco da F1 (ADR-001, ADR-011). None sem DATABASE_URL: a API sobe igual, e
+# so as rotas que precisam do banco respondem 503.
+database: Database | None = Database(settings.database_url) if settings.database_url else None
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # O startup mostra se o banco chegou (dica da F1-S1: nao da para ver o
+    # painel do Render de fora). Falhar aqui nao derruba a API: o gerador de
+    # story nao depende do banco, e a proxima requisicao que usar o banco
+    # tenta as migracoes de novo.
+    if database is None:
+        logger.info("database not configured (DATABASE_URL empty)")
+    else:
+        try:
+            ensure_migrated(database)
+        except Exception as exc:
+            logger.error("database migrations failed at startup: %s", type(exc).__name__)
+    yield
+
+
+app = FastAPI(title="PO Copilot API", version=VERSION, lifespan=lifespan)
+
+
+@app.exception_handler(psycopg.OperationalError)
+async def database_down(_: Request, exc: psycopg.OperationalError) -> JSONResponse:
+    # Neon fora do ar ou demorando a acordar: 503 com mensagem fixa, e nao um
+    # 500 com o erro do driver (que traz o host do banco).
+    logger.error("database unavailable: %s", type(exc).__name__)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": DATABASE_UNAVAILABLE_DETAIL},
+    )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -264,8 +305,36 @@ def _is_credit_exhausted(exc: anthropic.APIError) -> bool:
     return exc.status_code == 400 and "credit balance" in str(exc).lower()
 
 
+def get_optional_database() -> Database | None:
+    """O banco, ou None sem DATABASE_URL. Os testes trocam por um de teste."""
+    return database
+
+
+DATABASE_UNAVAILABLE_DETAIL = "The workspace database is not available right now. Try again later."
+
+
+def get_database(
+    db: Database | None = Depends(get_optional_database),  # noqa: B008
+) -> Database:
+    """O banco com as migracoes aplicadas, ou 503."""
+    if db is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DATABASE_UNAVAILABLE_DETAIL
+        )
+    try:
+        ensure_migrated(db)
+    except Exception as exc:
+        logger.error("database migrations failed: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DATABASE_UNAVAILABLE_DETAIL
+        ) from exc
+    return db
+
+
 @app.get("/health")
-def health() -> dict[str, str]:
+def health(
+    db: Database | None = Depends(get_optional_database),  # noqa: B008
+) -> dict[str, str]:
     """Checagem de vida: usada pelo dev.ps1, pela CI, pelo healthcheck do
     Render e pelo indicador de status na landing page — que, no plano gratuito,
     e tambem quem acorda o servidor (ADR-007)."""
@@ -273,7 +342,17 @@ def health() -> dict[str, str]:
         "status": "ok",
         "version": VERSION,
         "environment": settings.environment,
+        # Sem consultar o banco: o /health e chamado a toda hora, e cada
+        # consulta acordaria o Neon e gastaria as horas de compute do plano.
+        # not_configured | pending (migracoes ainda nao rodaram) | ready
+        "database": _database_status(db),
     }
+
+
+def _database_status(db: Database | None) -> str:
+    if db is None:
+        return "not_configured"
+    return "ready" if db.ready else "pending"
 
 
 class QuotaResponse(BaseModel):
@@ -515,11 +594,14 @@ def create_feedback(
     feedback: FeedbackRequest,
     ip: str = Depends(client_ip),  # noqa: B008
     rate_limit: RateLimiter = Depends(get_feedback_rate_limit),  # noqa: B008
+    db: Database | None = Depends(get_optional_database),  # noqa: B008
 ) -> None:
-    """Grava o voto numa linha JSON do log, com o prefixo `feedback`.
+    """Grava o voto na tabela `feedback` (F1) e numa linha JSON do log, com o
+    prefixo `feedback`.
 
-    Sem banco nesta fase: na F1 vira tabela. O IP conta para o limite, mas nao
-    vai para o log.
+    A linha de log continua: e o registro quando o banco nao esta configurado
+    ou falha, e o voto nunca falha por causa do banco. O IP conta para o
+    limite, mas nao vai nem para o log nem para a tabela.
     """
     rate_limit.enforce(ip, "Too much feedback from this address. Try again later.")
     record = feedback.model_dump()
@@ -528,6 +610,148 @@ def create_feedback(
         list(dict.fromkeys(feedback.reasons)) if feedback.vote == "not_useful" else []
     )
     logger.info("feedback %s", json.dumps(record, sort_keys=True))
+    if db is None:
+        return
+    try:
+        ensure_migrated(db)
+        with db.connect() as conn:
+            workspaces.purge_expired(conn)
+            insert_feedback(conn, **record)
+    except Exception as exc:
+        logger.warning("feedback not stored in the database: %s", type(exc).__name__)
+
+
+class WorkspaceLimits(BaseModel):
+    max_documents: int = workspaces.MAX_DOCUMENTS
+    max_document_bytes: int = workspaces.MAX_DOCUMENT_BYTES
+    formats: list[str] = list(workspaces.DOCUMENT_FORMATS)
+    retention_days: int = workspaces.RETENTION_DAYS
+
+
+class CreatedWorkspaceResponse(BaseModel):
+    """A unica vez em que o token aparece (US-049)."""
+
+    workspace_id: uuid.UUID
+    workspace_token: str
+    limits: WorkspaceLimits = Field(default_factory=WorkspaceLimits)
+
+
+class WorkspaceResponse(BaseModel):
+    workspace_id: uuid.UUID
+    created_at: datetime
+    last_used_at: datetime
+    # Sem uso ate aqui, o workspace e apagado na primeira requisicao depois.
+    expires_at: datetime
+    document_count: int
+    limits: WorkspaceLimits = Field(default_factory=WorkspaceLimits)
+
+
+WORKSPACE_NOT_FOUND_DETAIL = "Workspace not found."
+WORKSPACES_FULL_DETAIL = (
+    "The demo has reached its limit of active workspaces. Workspaces unused for "
+    f"{workspaces.RETENTION_DAYS} days are deleted; try again later."
+)
+
+workspace_create_rate_limit = RateLimiter(
+    limit=settings.workspace_create_rate_limit_requests,
+    window_seconds=settings.workspace_create_rate_limit_window_seconds,
+)
+
+
+def get_workspace_create_rate_limit() -> RateLimiter:
+    """O limite de criacao como dependencia, para os testes trocarem."""
+    return workspace_create_rate_limit
+
+
+def get_max_workspaces() -> int:
+    """O teto global de workspaces como dependencia, para os testes trocarem."""
+    return settings.max_workspaces
+
+
+@app.post(
+    "/api/workspaces",
+    status_code=status.HTTP_201_CREATED,
+    response_model=CreatedWorkspaceResponse,
+)
+def create_workspace_endpoint(
+    response: Response,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_workspace_create_rate_limit),  # noqa: B008
+    max_workspaces: int = Depends(get_max_workspaces),  # noqa: B008
+) -> CreatedWorkspaceResponse:
+    """Cria um workspace anonimo e devolve id + token, uma vez so (ADR-011).
+
+    O navegador guarda o par; o banco, so o hash do token. Quem perde o token
+    perde o workspace: nao ha recuperacao, de proposito.
+    """
+    rate_limit.enforce(ip, "Too many workspaces created from this address. Try again later.")
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        if workspaces.count_workspaces(conn) >= max_workspaces:
+            rate_limit.release(ip)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=WORKSPACES_FULL_DETAIL
+            )
+        created = workspaces.create_workspace(conn)
+    # O token nao pode ficar em cache de nada no caminho.
+    response.headers["Cache-Control"] = "no-store"
+    logger.info("workspace created id=%s", created.id)
+    return CreatedWorkspaceResponse(workspace_id=created.id, workspace_token=created.token)
+
+
+def _not_found() -> HTTPException:
+    # O mesmo 404 para "nao existe", "token errado" e "sem token": a resposta
+    # nao conta se o id existe.
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=WORKSPACE_NOT_FOUND_DETAIL)
+
+
+@app.get("/api/workspaces/{workspace_id}", response_model=WorkspaceResponse)
+def get_workspace_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> WorkspaceResponse:
+    """O workspace, se o token confere. Abrir conta como uso: o prazo de
+    retencao recomeca."""
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = (
+            workspaces.authenticate(conn, workspace_id, x_workspace_token)
+            if x_workspace_token
+            else None
+        )
+    if found is None:
+        raise _not_found()
+    return WorkspaceResponse(
+        workspace_id=found.id,
+        created_at=found.created_at,
+        last_used_at=found.last_used_at,
+        expires_at=found.last_used_at + timedelta(days=workspaces.RETENTION_DAYS),
+        document_count=found.document_count,
+    )
+
+
+@app.delete("/api/workspaces/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_workspace_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Apaga o workspace agora, com documentos, trechos e perguntas: o
+    visitante nao precisa esperar os 7 dias."""
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = (
+            workspaces.authenticate(conn, workspace_id, x_workspace_token)
+            if x_workspace_token
+            else None
+        )
+        if found is not None:
+            workspaces.delete_workspace(conn, workspace_id)
+    if found is None:
+        raise _not_found()
+    logger.info("workspace deleted id=%s", workspace_id)
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:

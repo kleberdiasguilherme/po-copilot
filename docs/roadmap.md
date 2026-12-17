@@ -11,7 +11,7 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 | — | M1 User Story Generator | ✅ Live | Public URL, streaming, copy as Markdown/JSON |
 | 1 | F0 Trust in the generator | 🚧 In progress | A visitor understands the product in 30 s; nothing is lost on reload; assumptions are marked |
 | 2 | F0B Cost + bring your own AI key | 🚧 In progress | Demo model chosen by measurement, with a cap; the user's key works and is never stored |
-| 3 | F1 Minimal RAG with sources | 🔨 Planned | An answer cites the passage, or says "not found" without inventing |
+| 3 | F1 Minimal RAG with sources | 🚧 In progress | An answer cites the passage, or says "not found" without inventing |
 | 4 | F2 Stories with evidence | 🔨 Planned | Every statement has a source or is marked as an assumption |
 | 5 | F3 Feedback synthesizer | 🔨 Planned | An opportunity traces back to the original feedback |
 | 6 | F4 Explainable backlog | 🔨 Planned | The ranking explains each position; the human decision is recorded |
@@ -30,6 +30,10 @@ F0B session 2 (US-045): the API accepts the visitor's own Anthropic key (`X-User
 F0B session 3 (US-046, US-047): the generator has a "Use your own Anthropic key" panel (password field with show/hide and clear; kept in `sessionStorage` by default, `localStorage` only with "Remember on this browser"; model picker with the measured cost per story) and an always-visible mode indicator ("Free demo — N generations left…" or "Using your key — <model>"). `GET /api/quota` reports the free generations left for the caller's IP and for the day without consuming either. When the demo limit is reached, the message offers the visitor's own key. F0B stays 🚧 until the phase's manual test (one story with your own key, one on the demo, both visible in the Render log).
 
 F0B follow-up (17/12, [ADR-010](adr/ADR-010-thinking-disabled-and-haiku-demo.md)): generations now run with the model's thinking disabled, which had been eating the 3,000-token ceiling. The [re-run of the mini-eval](evals/2026-12-thinking-disabled.md) gave 20 of 20 valid stories, so prompt v2.1 (numeric success metric, clickable splits, no hidden dependencies in the definition of done) is live, the demo moved to Haiku 5.5 and the daily cap went back to 20.
+
+F1 session 1 ([ADR-001](adr/ADR-001-retrieval-pgvector-neon-voyage.md)): Neon + pgvector and Voyage `voyage-4-lite` verified without a payment method; retrieval will be semantic, with Postgres full-text as the named fallback.
+
+F1 session 2 (US-048, US-049, [ADR-011](adr/ADR-011-anonymous-workspaces-retention-limits.md)): the schema (`workspaces`, `documents`, `chunks` with `vector(1024)`, `rag_queries`, `feedback`) lives in plain SQL migrations applied on startup, and CI tests it on a `pgvector/pgvector:pg18` container. `POST /api/workspaces` creates an anonymous workspace (id + token shown once; only the token's hash is stored); a workspace unused for 7 days is deleted with everything in it; limits are 10 documents of up to 100 KB. The story feedback vote is now stored in a table. There is no RAG screen yet: uploading and asking come in sessions 3 and 4.
 
 ---
 
