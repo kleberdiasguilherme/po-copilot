@@ -297,7 +297,7 @@ def test_story_limit_counts_new_stories_only(
 def test_deleting_the_workspace_deletes_its_stories(client: TestClient, pg: Database) -> None:
     workspace_id, token = create(client)
     save(client, workspace_id, token)
-    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 204
+    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 200
     with pg.connect() as conn:
         row = conn.execute(
             "SELECT count(*) FROM stories WHERE workspace_id = %s", (workspace_id,)

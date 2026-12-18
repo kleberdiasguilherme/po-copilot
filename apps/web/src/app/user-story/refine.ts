@@ -130,6 +130,54 @@ export function parseRefinement(
   return { action, section, patch: patch as Partial<UserStory> };
 }
 
+/** What a refine request ended with. Nothing here touches the saved story. */
+export type RefineRequestResult =
+  | { kind: "refined"; refinement: Refinement }
+  | { kind: "failed"; status: number; body: unknown }
+  | { kind: "unexpected" };
+
+/**
+ * POST /api/user-story/refine with an injectable fetch (F8-S3, US-086), so the
+ * failure path runs in `node --test` without a browser. It only reads: the
+ * story on screen changes only when the caller applies a "refined" result.
+ * Network errors and aborts are thrown, as with fetch.
+ */
+export async function requestRefinement(
+  fetchImpl: typeof fetch,
+  url: string,
+  headers: Record<string, string>,
+  story: UserStory,
+  action: RefineAction,
+  section: EditableSection,
+  signal?: AbortSignal,
+): Promise<RefineRequestResult> {
+  const response = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(refinePayload(story, action, section)),
+    signal,
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) return { kind: "failed", status: response.status, body };
+  const refinement = parseRefinement(body, action, section);
+  return refinement ? { kind: "refined", refinement } : { kind: "unexpected" };
+}
+
+/** Said after every failed refinement: the work on screen is still there. */
+export const REFINE_KEPT_NOTE = "Your story, its versions and your edits are unchanged.";
+
+/** The error line of a failed refinement, always with REFINE_KEPT_NOTE. */
+export function refineFailureMessage(status: number | null, body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  const reason =
+    typeof detail === "string"
+      ? detail
+      : status === null
+        ? "Could not reach the API. Try again."
+        : `The API returned an error (HTTP ${status}). Try again.`;
+  return `${reason} ${REFINE_KEPT_NOTE}`;
+}
+
 /** As secoes editaveis que o patch troca. */
 export function touchedSections(refinement: Refinement): EditableSection[] {
   return refinement.action === "split" ? [] : [refinement.section];

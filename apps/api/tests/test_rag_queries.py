@@ -253,7 +253,7 @@ def test_questions_go_with_the_workspace(
     add(client, workspace_id, token, "Refund policy", REFUND_DOC)
     ask(client, workspace_id, token)
 
-    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 204
+    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 200
 
     with pg.connect() as conn:
         row = conn.execute(

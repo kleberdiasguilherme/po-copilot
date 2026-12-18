@@ -17,6 +17,10 @@ import {
 import { browserStorage } from "../user-story/saved";
 import { McpConnect } from "./mcp-connect";
 import {
+  DELETE_CONFIRM_TEXT,
+  deletionMessage,
+  exportFileName,
+  exportUrl,
   fileError,
   formatSize,
   documentsUrl,
@@ -59,6 +63,7 @@ type Busy =
   | null
   | "waking"
   | "workspace"
+  | "export"
   | "upload"
   | "ask"
   | "vote"
@@ -92,6 +97,8 @@ export function ContextWorkspace() {
   const [documents, setDocuments] = useState<DocumentItem[] | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  // F8-S3 (US-086): the confirmation of what "Delete this workspace now" removed.
+  const [notice, setNotice] = useState<string | null>(null);
   const [byok, setByok] = useState<ByokSettings | null>(null);
 
   const [title, setTitle] = useState("");
@@ -133,7 +140,7 @@ export function ContextWorkspace() {
     return awake;
   }
 
-  function forget(message: string) {
+  function forget(message: string | null) {
     writeWorkspace(browserStorage(), null);
     setCredentials(null);
     setDocuments(null);
@@ -175,6 +182,7 @@ export function ContextWorkspace() {
   async function run(kind: Busy, task: () => Promise<void>) {
     if (busy) return;
     setError(null);
+    setNotice(null);
     setBusy(kind);
     try {
       if (!(await ensureAwake())) return;
@@ -206,21 +214,47 @@ export function ContextWorkspace() {
     });
   }
 
+  // F8-S3 (US-086): apaga na hora, e a tela diz o que o servidor removeu.
   function deleteWorkspace() {
     if (!credentials) return;
-    if (!window.confirm("Delete this workspace and all its documents now? This cannot be undone.")) {
-      return;
-    }
+    if (!window.confirm(DELETE_CONFIRM_TEXT)) return;
     void run("workspace", async () => {
       const result = await call(`/api/workspaces/${credentials.id}`, {
         method: "DELETE",
         headers: workspaceHeaders(credentials),
       });
-      if (result.status === 204 || result.status === 404) {
-        forget("Workspace deleted, with all its documents.");
+      if (result.status === 200 || result.status === 204 || result.status === 404) {
+        forget(null);
+        setNotice(deletionMessage(result.status, result.body));
       } else {
         setError(detail(result, "Could not delete the workspace. Try again."));
       }
+    });
+  }
+
+  // F8-S3 (US-086): tudo do workspace num arquivo JSON, antes de apagar.
+  function downloadWorkspace() {
+    if (!credentials) return;
+    void run("export", async () => {
+      const response = await fetch(`${API_URL}${exportUrl(credentials.id)}`, {
+        cache: "no-store",
+        headers: workspaceHeaders(credentials),
+      });
+      markAwake();
+      if (response.status === 404) return forget(EXPIRED_MESSAGE);
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        setError(detail({ status: response.status, body }, "Could not export the workspace. Try again."));
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = exportFileName();
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
     });
   }
 
@@ -416,6 +450,11 @@ export function ContextWorkspace() {
         {NOTICE} Use synthetic documents only.
       </p>
 
+      {notice && (
+        <p role="status" className="mt-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
+          {notice}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm">
           {error}
@@ -454,14 +493,30 @@ export function ContextWorkspace() {
                   {docCount} of {MAX_DOCUMENTS}
                 </span>
               </h2>
-              <button
-                type="button"
-                className="text-sm text-black/60 underline underline-offset-2 hover:text-black dark:text-white/60 dark:hover:text-white"
-                disabled={busy !== null}
-                onClick={deleteWorkspace}
-              >
-                Delete workspace
-              </button>
+              <div className="flex flex-wrap items-baseline gap-3 text-sm">
+                <button
+                  type="button"
+                  className="text-black/60 underline underline-offset-2 hover:text-black dark:text-white/60 dark:hover:text-white"
+                  disabled={busy !== null}
+                  onClick={downloadWorkspace}
+                >
+                  {busy === "export" ? "Preparing the file…" : "Download my data (JSON)"}
+                </button>
+                <button
+                  type="button"
+                  className="text-red-700 underline underline-offset-2 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300"
+                  disabled={busy !== null}
+                  onClick={deleteWorkspace}
+                >
+                  Delete this workspace now
+                </button>
+                <Link
+                  href="/privacy"
+                  className="text-black/60 underline underline-offset-2 hover:text-black dark:text-white/60 dark:hover:text-white"
+                >
+                  What is stored?
+                </Link>
+              </div>
             </div>
             {documents === null ? (
               <p className="mt-2 text-sm text-black/60 dark:text-white/60">Loading…</p>

@@ -10,7 +10,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from app import workspaces
+from app import workspace_data, workspaces
 from app.db import Database
 from app.main import (
     app,
@@ -264,10 +264,90 @@ def test_delete_removes_the_workspace_and_everything_in_it(
     right = client.delete(f"/api/workspaces/{workspace_id}", headers={"X-Workspace-Token": token})
 
     assert wrong.status_code == 404
-    assert right.status_code == 204
+    assert right.status_code == 200
     assert count(pg, "workspaces") == 0
     assert count(pg, "chunks") == 0
     assert count(pg, "rag_queries") == 0
+
+
+# --- Controle de dados (F8-S3, US-086) --------------------------------------
+
+
+def test_every_table_with_workspace_data_is_exported_and_counted(pg: Database) -> None:
+    """A new table with a workspace_id column must enter workspace_data, or the
+    export and the delete confirmation would silently miss it."""
+    with pg.connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT table_name FROM information_schema.columns"
+            " WHERE table_schema = current_schema() AND column_name = 'workspace_id'"
+        ).fetchall()
+    listed = {table.name for table in workspace_data.WORKSPACE_TABLES}
+
+    assert {r[0] for r in rows} <= listed
+    assert "feedback_theme_items" in listed
+
+
+def test_delete_confirms_what_was_deleted_and_spares_other_workspaces(
+    client: TestClient, pg: Database
+) -> None:
+    workspace_id, token = create(client)
+    other_id, _ = create(client)
+    add_chunk_and_query(pg, workspace_id, add_document(pg, workspace_id))
+    add_chunk_and_query(pg, other_id, add_document(pg, other_id))
+
+    response = client.delete(
+        f"/api/workspaces/{workspace_id}", headers={"X-Workspace-Token": token}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["workspace_id"] == workspace_id
+    assert body["deleted"]["documents"] == 1
+    assert body["deleted"]["passages"] == 1
+    assert body["deleted"]["questions"] == 1
+    assert body["total"] == 3
+    with pg.connect() as conn:
+        for table in workspace_data.WORKSPACE_TABLES:
+            row = conn.execute(
+                f"SELECT count(*) FROM {table.name} WHERE {table.where}",  # noqa: S608
+                (workspace_id,),
+            ).fetchone()
+            assert row == (0,), table.name
+    assert count(pg, "documents") == 1
+    assert count(pg, "chunks") == 1
+
+
+def test_export_has_everything_but_the_token_and_the_vectors(
+    client: TestClient, pg: Database
+) -> None:
+    workspace_id, token = create(client)
+    add_chunk_and_query(pg, workspace_id, add_document(pg, workspace_id, title="Refunds"))
+
+    wrong = client.get(
+        f"/api/workspaces/{workspace_id}/export", headers={"X-Workspace-Token": "no"}
+    )
+    response = client.get(
+        f"/api/workspaces/{workspace_id}/export", headers={"X-Workspace-Token": token}
+    )
+
+    assert wrong.status_code == 404
+    assert response.status_code == 200
+    assert "attachment" in response.headers["content-disposition"]
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body["format"] == "po-copilot-workspace-export"
+    assert body["workspace"]["id"] == workspace_id
+    assert set(body["tables"]) == {t.name for t in workspace_data.WORKSPACE_TABLES}
+    [document] = body["tables"]["documents"]
+    assert document["title"] == "Refunds"
+    assert document["text"] == "The refund window is 30 days."
+    [chunk] = body["tables"]["chunks"]
+    assert "embedding" not in chunk
+    assert body["tables"]["rag_queries"][0]["question"] == "refund?"
+    assert body["counts"]["documents"] == 1
+    assert token not in response.text
+    assert workspaces.hash_token(token) not in response.text
+    assert "token_hash" not in response.text
 
 
 def test_eleventh_document_is_refused(client: TestClient, pg: Database) -> None:

@@ -59,6 +59,7 @@ from app import (
     stories,
     usage,
     workflow,
+    workspace_data,
     workspaces,
 )
 from app.chunking import chunk_text, estimate_tokens
@@ -1247,14 +1248,24 @@ def get_workspace_endpoint(
     )
 
 
-@app.delete("/api/workspaces/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
+class DeletedWorkspaceResponse(BaseModel):
+    """F8-S3 (US-086): what was deleted, counted before the delete, in the same
+    transaction. Only counts: never the content."""
+
+    workspace_id: uuid.UUID
+    deleted: dict[str, int]
+    total: int
+
+
+@app.delete("/api/workspaces/{workspace_id}", response_model=DeletedWorkspaceResponse)
 def delete_workspace_endpoint(
     workspace_id: uuid.UUID,
     db: Database = Depends(get_database),  # noqa: B008
     x_workspace_token: str | None = Header(default=None),  # noqa: B008
-) -> None:
-    """Apaga o workspace agora, com documentos, trechos e perguntas: o
-    visitante nao precisa esperar os 7 dias."""
+) -> DeletedWorkspaceResponse:
+    """Apaga o workspace agora, com tudo o que pende dele (documentos, trechos,
+    perguntas, stories, feedback, backlog, roadmap, fluxos e auditoria): o
+    visitante nao precisa esperar os 7 dias. A resposta confirma o que saiu."""
     with db.connect() as conn:
         workspaces.purge_expired(conn)
         found = (
@@ -1263,10 +1274,53 @@ def delete_workspace_endpoint(
             else None
         )
         if found is not None:
+            counts = workspace_data.count_rows(conn, workspace_id)
             workspaces.delete_workspace(conn, workspace_id)
     if found is None:
         raise _not_found()
-    logger.info("workspace deleted id=%s", workspace_id)
+    logger.info("workspace deleted id=%s rows=%d", workspace_id, sum(counts.values()))
+    return DeletedWorkspaceResponse(
+        workspace_id=workspace_id,
+        deleted=workspace_data.confirmation(counts),
+        total=sum(counts.values()),
+    )
+
+
+@app.get("/api/workspaces/{workspace_id}/export")
+def export_workspace_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> JSONResponse:
+    """F8-S3 (US-086): everything in the workspace as one JSON file, to keep
+    before deleting it. Never the token hash or the embedding vectors."""
+    with db.connect() as conn:
+        workspaces.purge_expired(conn)
+        found = (
+            workspaces.authenticate(conn, workspace_id, x_workspace_token)
+            if x_workspace_token
+            else None
+        )
+        if found is not None:
+            exported = workspace_data.export_workspace(
+                conn,
+                workspace_id,
+                created_at=found.created_at,
+                last_used_at=found.last_used_at,
+                retention_days=workspaces.RETENTION_DAYS,
+                now=datetime.now(UTC),
+            )
+    if found is None:
+        raise _not_found()
+    logger.info("workspace exported id=%s rows=%d", workspace_id, sum(exported["counts"].values()))
+    filename = f"po-copilot-workspace-{datetime.now(UTC):%Y-%m-%d}.json"
+    return JSONResponse(
+        content=exported,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 # --- Ingestao (US-050) ------------------------------------------------------

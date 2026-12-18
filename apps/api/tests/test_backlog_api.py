@@ -347,7 +347,7 @@ def test_deleting_the_workspace_deletes_the_backlog(client: TestClient, pg: Data
     workspace_id, token = create(client)
     add(client, workspace_id, token, title="x")
 
-    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 204
+    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 200
 
     with pg.connect() as conn:
         row = conn.execute("SELECT count(*) FROM backlog_items").fetchone()
