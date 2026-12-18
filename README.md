@@ -65,7 +65,7 @@ Every planned module already has a page on the site with its done criterion, so 
 | RAG | pgvector (on Neon) + Voyage `voyage-4-lite` embeddings, no framework ([ADR-001](docs/adr/ADR-001-retrieval-pgvector-neon-voyage.md)) | Low cost and full control over chunking, indexing, and retrieval |
 | Storage | PostgreSQL 18 on Neon | Vectors and application data in one system to reason about |
 | Deploy | Vercel (front) + Render free plan (API) | Zero added spend. Render's free plan runs a single instance, which keeps the in-memory cost limits valid; the price is a ~1 min cold start after 15 idle minutes (ADR-007) |
-| Observability (F8) | Own `/metrics` dashboard from Postgres (live); PostHog + Sentry optional, decided in F8 session 4 | LLMOps discipline at zero cost |
+| Observability (F8) | Own `/metrics` dashboard from Postgres (live); no Sentry or PostHog, so no visitor text or key goes to a third party ([ADR-002](docs/adr/ADR-002-llmops-observability-guardrails-cost.md)) | LLMOps discipline at zero cost |
 | Fine-tuning (M4) | Hugging Face + Google Colab + DistilBERT | Cost-effective for a classification task |
 
 ## Architecture
@@ -81,20 +81,15 @@ Every planned module already has a page on the site with its done criterion, so 
                     │ pgvector on   │
                     │ PostgreSQL    │
                     │ (Neon)        │
+                    │ + usage rows  │ ──▶  /metrics (aggregates only)
                     └───────────────┘
-                            │
-                            ▼
-                    ┌──────────────┐
-                    │ PostHog +    │
-                    │ Sentry       │
-                    └──────────────┘
 ```
 
 Architecture decisions are documented in `docs/adr/`:
 
 - **ADR-000** — Base architecture *(written)*
 - **ADR-001** — Retrieval: pgvector on Neon + Voyage embeddings, vs. Pinecone *(written)*
-- **ADR-002** — LLMOps: observability, guardrails, cost control *(planned, M3)*
+- **ADR-002** — LLMOps: observability, guardrails, cost control — own `/metrics` panel, no Sentry or PostHog *(written)*
 - **ADR-003** — Fine-tuned classifier vs. LLM classification *(planned, M4)*
 - **ADR-004** — Update the model identifier to Claude Sonnet 5 *(written)*
 - **ADR-005** — Structured outputs to guarantee the model's output shape *(written)*
