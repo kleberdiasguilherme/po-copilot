@@ -88,7 +88,12 @@ def test_gherkin_now_item_without_objective_is_flagged(client: TestClient, env: 
     assert now["Cancel flow survey"]["alerts"] == []
     assert now["Cancel flow survey"]["objective"]["title"] == "Churn below 3%"
     assert now["Cancel flow survey"]["metric"]["name"] == "Monthly churn"
-    assert roadmap["summary"]["now"] == {"items": 2, "no_objective": 1, "no_metric": 1}
+    assert roadmap["summary"]["now"] == {
+        "items": 2,
+        "no_objective": 1,
+        "no_metric": 1,
+        "blocked": 0,
+    }
     assert [o["title"] for o in roadmap["objectives"]] == ["Churn below 3%"]
     assert roadmap["metrics"][0]["target"] == "3%"
     env.provider.complete.assert_not_called()

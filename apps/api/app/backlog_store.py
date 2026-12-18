@@ -27,6 +27,7 @@ from app.backlog import (
     provenance_for,
     values_of,
 )
+from app.roadmap_impact import cycle_message
 from app.roadmap_store import (
     check_links,
     find_or_create_metric,
@@ -155,10 +156,13 @@ def _check_dependencies(
     if missing:
         raise DependencyError("A dependency is not an item of this backlog.")
     edges[item_id] = list(dependencies)
-    if find_cycle(edges):
-        raise DependencyError(
-            "These dependencies would make a cycle (A depends on B depends on A)."
-        )
+    cycle = find_cycle(edges)
+    if cycle:
+        # F5-S2: a mensagem diz quais itens fecham o ciclo.
+        rows = conn.execute(
+            "SELECT id, title FROM backlog_items WHERE workspace_id = %s", (workspace_id,)
+        ).fetchall()
+        raise DependencyError(cycle_message(cycle, {r[0]: r[1] for r in rows}, item_id))
 
 
 def _insert(
@@ -605,10 +609,13 @@ def lock_workspace(conn: psycopg.Connection, workspace_id: uuid.UUID) -> None:
 
 def current_decisions(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[StoredDecision]:
     """A decisao em vigor de cada item (a ultima; "clear" retira), da mais
-    antiga para a mais nova. Item apagado fica de fora (o registro fica)."""
+    antiga para a mais nova. Item apagado fica de fora (o registro fica).
+    As mudancas de roadmap confirmadas (F5-S2, action 'roadmap') estao no
+    mesmo registro, mas nao fixam posicao: ficam de fora daqui."""
     rows = conn.execute(
         f"SELECT DISTINCT ON (item_id) {_DECISION_COLUMNS} FROM backlog_decisions"
-        " WHERE workspace_id = %s AND item_id IS NOT NULL ORDER BY item_id, seq DESC",
+        " WHERE workspace_id = %s AND item_id IS NOT NULL AND action <> 'roadmap'"
+        " ORDER BY item_id, seq DESC",
         (workspace_id,),
     ).fetchall()
     found = [_decision(r) for r in rows]

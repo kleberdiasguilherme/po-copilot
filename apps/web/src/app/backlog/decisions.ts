@@ -11,7 +11,9 @@
 import type { DecidedOrder, PinDecision } from "./prioritization";
 import type { RankedRow, RankingConfig } from "./ranking";
 
-export type DecisionKind = "approve" | "change" | "reject" | "clear";
+// F5-S2: "roadmap" = mudanca de horizonte/status/dependencias confirmada com
+// motivo depois da previa de impacto. Fica no mesmo registro, nunca fixa posicao.
+export type DecisionKind = "approve" | "change" | "reject" | "clear" | "roadmap";
 
 export type DecisionRecord = {
   decision_id: string;
@@ -29,6 +31,8 @@ export type DecisionRecord = {
     decision: { action: DecisionKind; position: number | null } | null;
   };
   after: { position: number | null };
+  // roadmap: o que mudou e o impacto confirmado, em frases (da API).
+  summary: string[];
   created_at: string;
 };
 
@@ -46,7 +50,7 @@ export const REASON_REQUIRED = "Write the reason for this decision. Nothing was 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
-const ACTIONS = new Set<DecisionKind>(["approve", "change", "reject", "clear"]);
+const ACTIONS = new Set<DecisionKind>(["approve", "change", "reject", "clear", "roadmap"]);
 
 function parseRecord(v: unknown): DecisionRecord | null {
   if (!isRecord(v)) return null;
@@ -77,6 +81,7 @@ function parseRecord(v: unknown): DecisionRecord | null {
           : null,
     },
     after: { position: num(after.position) },
+    summary: Array.isArray(after.summary) ? after.summary.filter((s): s is string => typeof s === "string") : [],
     created_at: v.created_at,
   };
 }
@@ -92,7 +97,7 @@ export function parseDecisionLog(value: unknown): DecisionLog | null {
 /** As decisoes em vigor como entrada de applyDecisions (a ordem e a da API). */
 export function toPins(current: DecisionRecord[]): PinDecision[] {
   return current
-    .filter((d) => d.item_id !== null && d.action !== "clear")
+    .filter((d) => d.item_id !== null && d.action !== "clear" && d.action !== "roadmap")
     .map((d, n) => ({
       item_id: d.item_id as string,
       action: d.action as PinDecision["action"],
@@ -120,7 +125,9 @@ export function decidedRows(
   current: DecisionRecord[],
   apply: (rankedIds: string[], pins: PinDecision[]) => DecidedOrder,
 ): { ordered: DecidedRow[]; rejected: DecidedRow[] } {
-  const byItem = new Map(current.filter((d) => d.item_id).map((d) => [d.item_id as string, d]));
+  const byItem = new Map(
+    current.filter((d) => d.item_id && d.action !== "roadmap").map((d) => [d.item_id as string, d]),
+  );
   const rows = new Map(ranked.map((r) => [r.item_id, r]));
   const decided = apply(
     ranked.map((r) => r.item_id),
@@ -211,12 +218,17 @@ const VERB: Record<DecisionKind, string> = {
   change: "moved",
   reject: "rejected",
   clear: "cleared the decision on",
+  roadmap: "changed the roadmap for",
 };
 
 const at = (p: number | null): string => (p === null ? "out" : `#${p}`);
 
 /** Uma linha do registro: quem, o que, antes → depois, e o motivo. */
 export function logLine(d: DecisionRecord): string {
+  if (d.action === "roadmap") {
+    const what = d.summary.length ? d.summary.join("; ") : "changed";
+    return `${d.decided_by} ${VERB.roadmap} “${d.item_title}”${d.item_id === null ? " (item deleted)" : ""}: ${what}. Reason: “${d.reason}”`;
+  }
   const model = d.model ? ` (${d.model.toUpperCase()})` : "";
   const computed = d.before.computed_position === null ? "" : `, computed #${d.before.computed_position}`;
   return `${d.decided_by} ${VERB[d.action]} “${d.item_title}”${d.item_id === null ? " (item deleted)" : ""}: ${at(d.before.position)} → ${at(d.after.position)}${computed}${model}. Reason: “${d.reason}”`;

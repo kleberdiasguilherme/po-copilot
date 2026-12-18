@@ -71,6 +71,7 @@ function record(over: Partial<DecisionRecord>): DecisionRecord {
     model: "rice",
     before: { computed_position: 2, position: 2, decision: null },
     after: { position: 5 },
+    summary: [],
     created_at: "2026-12-17T10:00:00Z",
     ...over,
   };
