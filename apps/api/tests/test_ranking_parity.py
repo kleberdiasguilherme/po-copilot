@@ -12,7 +12,15 @@ from typing import Any
 
 import pytest
 
-from app.prioritization import ItemInputs, PriorityConfig, explain, format_number, rank
+from app.prioritization import (
+    Decision,
+    ItemInputs,
+    PriorityConfig,
+    apply_decisions,
+    explain,
+    format_number,
+    rank,
+)
 
 CASES_FILE = (
     Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "backlog" / "ranking_cases.json"
@@ -62,3 +70,20 @@ def test_rank_matches_shared_cases(case: dict[str, Any]) -> None:
         for row in ranking.rows
     ]
     assert got == case["expected"]
+
+
+# F4-S4 (US-068): a decisao humana por cima da ordem calculada, nos dois lados.
+@pytest.mark.parametrize(
+    "case", DATA["decision_cases"], ids=[c["name"] for c in DATA["decision_cases"]]
+)
+def test_apply_decisions_matches_shared_cases(case: dict[str, Any]) -> None:
+    decisions = [
+        Decision(item_id=d["item_id"], action=d["action"], position=d["position"], order=d["order"])
+        for d in case["decisions"]
+    ]
+    got = apply_decisions(case["ranked"], decisions)
+    assert {
+        "order": got.order,
+        "rejected": got.rejected,
+        "shifted": got.shifted,
+    } == case["expected"]

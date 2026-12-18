@@ -39,6 +39,8 @@ export type BacklogItem = {
   story_linked: boolean;
   opportunity: { opportunity_id: string; title: string; theme_name: string } | null;
   opportunity_linked: boolean;
+  // F4-S4 (US-069): objetivo ou metrica, texto livre provisorio ate a F5.
+  objective: string | null;
 };
 
 export type Suggestion = {
@@ -49,6 +51,8 @@ export type Suggestion = {
   kept?: "human" | "imported" | "invalid";
   confirmed?: boolean;
 };
+
+export const MAX_OBJECTIVE_CHARS = 200;
 
 export const IMPACT_STEPS = [0.25, 0.5, 1, 2, 3] as const;
 // WSJF: escala de Fibonacci modificada do SAFe; job size = Effort.
@@ -102,7 +106,8 @@ export type EditableField =
   | "dependencies"
   | "estimated_cost"
   | "evidence"
-  | "status";
+  | "status"
+  | "objective";
 
 /** O formulario: tudo texto, como nos campos da tela. */
 export type ItemForm = {
@@ -120,6 +125,7 @@ export type ItemForm = {
   status: ItemStatus;
   dependencies: string[];
   urls: string;
+  objective: string;
 };
 
 export const EMPTY_FORM: ItemForm = {
@@ -137,6 +143,7 @@ export const EMPTY_FORM: ItemForm = {
   status: "new",
   dependencies: [],
   urls: "",
+  objective: "",
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -173,6 +180,7 @@ function parseItem(v: unknown): BacklogItem | null {
     story_linked: v.story_linked === true,
     opportunity: isRecord(v.opportunity) ? (v.opportunity as BacklogItem["opportunity"]) : null,
     opportunity_linked: v.opportunity_linked === true,
+    objective: typeof v.objective === "string" ? v.objective : null,
   };
 }
 
@@ -252,7 +260,11 @@ export function formToFields(form: ItemForm): Record<string, unknown> | string {
     dependencies: form.dependencies,
     risk: form.risk || null,
     impact: form.impact ? Number(form.impact) : null,
+    objective: form.objective.trim() || null,
   };
+  if (form.objective.trim().length > MAX_OBJECTIVE_CHARS) {
+    return `Keep the objective under ${MAX_OBJECTIVE_CHARS} characters.`;
+  }
   for (const { field } of WSJF_FIELDS) out[field] = form[field] ? Number(form[field]) : null;
   for (const { field, label } of NUMBER_FIELDS) {
     const value = parseNumber(form[field]);
@@ -335,6 +347,7 @@ export function formFromItem(item: BacklogItem): ItemForm {
       .filter((e) => e.kind === "url")
       .map((e) => e.ref)
       .join("\n"),
+    objective: item.objective ?? "",
   };
 }
 
@@ -437,7 +450,7 @@ export function incomingNote(link: IncomingLink, item: BacklogItem, created: boo
 
 /** O CSV de exemplo, o mesmo modelo de docs/backlog-import.md. */
 export const CSV_EXAMPLE = [
-  "id,title,description,reach,impact,confidence,effort,business_value,time_criticality,risk_reduction,risk,depends_on,estimated_cost,status,evidence",
-  "B-1,Faster dashboard,Cut dashboard load time below 2 s,800,2,80,2,8,5,3,low,,12000,ready,https://example.com/tickets/42",
-  "B-2,SSO for teams,Sign in with the company identity provider,120,3,50,5,13,8,5,high,B-1,30000,new,",
+  "id,title,description,reach,impact,confidence,effort,business_value,time_criticality,risk_reduction,risk,depends_on,estimated_cost,status,evidence,objective",
+  "B-1,Faster dashboard,Cut dashboard load time below 2 s,800,2,80,2,8,5,3,low,,12000,ready,https://example.com/tickets/42,Weekly active teams +10% by Q2",
+  "B-2,SSO for teams,Sign in with the company identity provider,120,3,50,5,13,8,5,high,B-1,30000,new,,Enterprise churn below 3%",
 ].join("\n");

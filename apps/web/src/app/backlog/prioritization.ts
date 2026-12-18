@@ -510,3 +510,74 @@ export function displayRows(
     rationale: rationale.get(row.item_id) ?? null,
   }));
 }
+
+// --- Decisao humana (F4-S4, US-068) --------------------------------------------
+// A MESMA regra de apply_decisions em apps/api/app/prioritization.py, conferida
+// pelos casos "decision_cases" de ranking_cases.json nos dois lados.
+
+export type DecisionAction = "approve" | "change" | "reject";
+
+export type PinDecision = {
+  item_id: string;
+  action: DecisionAction;
+  position: number | null;
+  // A ordem em que as decisoes foram tomadas: a mais antiga fica com a vaga.
+  order: number;
+};
+
+export type DecidedOrder = {
+  // A ordem final dos ranqueados (posicao = indice + 1), sem os rejeitados.
+  order: string[];
+  rejected: string[];
+  // Fixados que nao couberam na posicao pedida.
+  shifted: string[];
+};
+
+/**
+ * A ordem calculada com as decisoes humanas por cima: o calculo nunca
+ * sobrescreve uma decisao. reject tira o item da ordem; approve e change o
+ * fixam na posicao (limitada ao tamanho da lista), e os outros preenchem as
+ * vagas na ordem calculada. Conflito: a decisao mais antiga fica com a vaga; a
+ * outra vai para a proxima livre abaixo (ou a mais proxima acima). Decisao de
+ * item fora da ordem calculada nao se aplica.
+ */
+export function applyDecisions(rankedIds: string[], decisions: PinDecision[]): DecidedOrder {
+  const present = new Set(rankedIds);
+  const active = new Map<string, PinDecision>();
+  for (const d of [...decisions].sort((a, b) => a.order - b.order)) {
+    if (present.has(d.item_id)) active.set(d.item_id, d);
+  }
+  const rejected = rankedIds.filter((id) => active.get(id)?.action === "reject");
+  const pool = rankedIds.filter((id) => !rejected.includes(id));
+  const size = pool.length;
+  const slots: (string | null)[] = new Array(size).fill(null);
+  const shifted: string[] = [];
+  const pins = [...active.values()]
+    .filter((d) => d.action !== "reject" && d.position !== null)
+    .sort((a, b) => a.order - b.order);
+  for (const pin of pins) {
+    const target = Math.min(Math.max(pin.position ?? 1, 1), size) - 1;
+    let slot = -1;
+    for (let n = target; n < size; n++) {
+      if (slots[n] === null) {
+        slot = n;
+        break;
+      }
+    }
+    if (slot === -1) {
+      for (let n = size - 1; n >= 0; n--) {
+        if (slots[n] === null) {
+          slot = n;
+          break;
+        }
+      }
+    }
+    slots[slot] = pin.item_id;
+    if (slot !== target) shifted.push(pin.item_id);
+  }
+  const pinned = new Set(pins.map((p) => p.item_id));
+  const rest = pool.filter((id) => !pinned.has(id));
+  let next = 0;
+  const order = slots.map((s) => s ?? rest[next++]);
+  return { order, rejected, shifted };
+}

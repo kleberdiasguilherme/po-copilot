@@ -87,14 +87,14 @@ export const MODULES: Module[] = [
   {
     slug: "backlog",
     label: "Backlog",
-    // Building desde a F4-S1. A S2 trouxe o ranking (RICE/WSJF no codigo), a
-    // sugestao da IA e a justificativa conferida; sensibilidade e decisoes
-    // vem na S3 e na S4 (live na S4).
+    // Live desde a F4-S4: itens (S1), ranking RICE/WSJF no codigo com
+    // sugestao e justificativa conferida (S2), recalculo e sensibilidade no
+    // navegador (S3) e a decisao humana registrada com motivo (S4).
     href: "/backlog",
-    status: "building",
+    status: "live",
     phase: "F4",
     summary:
-      "Ranks backlog items with RICE or WSJF computed in code, every value tagged with where it came from. The AI can suggest inputs (marked until you confirm) and explain the ranking with numbers checked against the table. Sensitivity and your recorded decisions are coming next.",
+      "Ranks backlog items with RICE or WSJF computed in code, every value tagged with where it came from. The AI can suggest inputs (marked until you confirm) and explain the ranking with numbers checked against the table; you see what would change each position, then approve, change or reject it with a reason that a recalculation never overwrites.",
     doneWhen: [
       "The ranking explains why each item is where it is.",
       "Your override is recorded next to the suggested score.",
@@ -211,12 +211,12 @@ export const YOU_ARE_HERE = {
     progress: { current: 1, total: 2, label: "Step 1 of 2: import, generate themes, create a story" },
   },
   backlog: {
-    stage: "Backlog — collect the items and rank them",
+    stage: "Backlog — collect, rank, then decide",
     nextStep:
-      "Add items (type, import a CSV, or Add to backlog from feedback or a story), fill in the inputs or ask the AI to suggest them, confirm the suggestions, then read the ranking and click Explain the ranking.",
-    why: "A ranking is only as honest as its inputs. Every value shows where it came from — you, an import, or an AI suggestion you still have to confirm — and the order is computed in code, so the AI can explain it but never change it.",
+      "Add items (type, import a CSV, or Add to backlog from feedback or a story) and fill in the inputs or ask the AI to suggest them. Read the ranking, open What changes its position?, then Approve, change or reject each position with a reason.",
+    why: "A ranking is only as honest as its inputs. Every value shows where it came from, the order is computed in code, and the decision stays yours: it is logged with its reason, and a recalculation shows the computed position next to it instead of overwriting it.",
     doneWhen:
-      "Each item you want ranked has its inputs confirmed by you, and every position has an explanation whose numbers match the table.",
-    progress: { current: 2, total: 3, label: "Step 2 of 3: rank and explain (your decisions come next)" },
+      "Every position you rely on was approved, changed or rejected by you with a reason, and the decision log shows it.",
+    progress: { current: 3, total: 3, label: "Step 3 of 3: rank, explain and decide" },
   },
 } satisfies Record<string, YouAreHere>;

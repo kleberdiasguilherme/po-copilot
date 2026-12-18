@@ -55,6 +55,7 @@ FIELDS: tuple[str, ...] = (
     "estimated_cost",
     "evidence",
     "status",
+    "objective",
 )
 # As entradas do WSJF (F4-S2): escala de Fibonacci modificada do SAFe.
 WSJF_FIELDS: tuple[str, ...] = ("business_value", "time_criticality", "risk_reduction")
@@ -73,6 +74,9 @@ IMPACT_WORDS: dict[str, float] = {
 
 MAX_TITLE_CHARS = 160
 MAX_DESCRIPTION_CHARS = 2000
+# Objetivo ou metrica em texto livre (F4-S4, US-069): provisorio ate as
+# entidades de objetivo da F5.
+MAX_OBJECTIVE_CHARS = 200
 MAX_DEPENDENCIES = 50
 MAX_EVIDENCE_LINKS = 30
 MAX_REACH = 1_000_000_000
@@ -140,6 +144,12 @@ class ItemFields(BaseModel):
     estimated_cost: float | None = Field(default=None, ge=0, le=MAX_COST)
     evidence: list[EvidenceLink] | None = Field(default=None, max_length=MAX_EVIDENCE_LINKS)
     status: Status | None = None
+    objective: str | None = Field(default=None, max_length=MAX_OBJECTIVE_CHARS)
+
+    @field_validator("objective")
+    @classmethod
+    def _blank_objective(cls, value: str | None) -> str | None:
+        return value or None
 
     @field_validator("impact")
     @classmethod
@@ -248,6 +258,9 @@ COLUMN_ALIASES: dict[str, str] = {
     "cost": "estimated_cost",
     "status": "status",
     "evidence": "evidence",
+    "objective": "objective",
+    "metric": "objective",
+    "objective_metric": "objective",
 }
 
 STATUS_WORDS: dict[str, str] = {
@@ -325,6 +338,11 @@ def _parse_row(
         raise ValueError(f"description is longer than {MAX_DESCRIPTION_CHARS} characters")
     if description:
         data["description"] = description
+    objective = cells.get("objective", "").strip()
+    if len(objective) > MAX_OBJECTIVE_CHARS:
+        raise ValueError(f"objective is longer than {MAX_OBJECTIVE_CHARS} characters")
+    if objective:
+        data["objective"] = objective
     for name in ("reach", "confidence", "effort", "estimated_cost", *WSJF_FIELDS):
         raw = cells.get(name, "").strip()
         if raw:

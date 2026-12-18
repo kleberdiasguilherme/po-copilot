@@ -54,10 +54,10 @@ test("every module without its own page resolves to a planned page (no 404)", ()
   assert.equal(findPlannedModule("user-story"), undefined);
 });
 
-test("only the home, RAG context, the User Story Generator and Feedback are live", () => {
+test("only the home, RAG context, the User Story Generator, Feedback and Backlog are live", () => {
   assert.deepEqual(
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
-    ["home", "rag-context", "user-stories", "feedback"],
+    ["home", "rag-context", "user-stories", "feedback", "backlog"],
   );
 });
 
@@ -89,13 +89,14 @@ test("Feedback has its own page and is live since F3 Session 4", () => {
   assert.match(feedback?.summary ?? "", /turns an opportunity into a user story/);
 });
 
-test("Backlog has its own page and is building since F4 Session 1", () => {
+test("Backlog has its own page and is live since F4 Session 4", () => {
   const backlog = MODULES.find((item) => item.slug === "backlog");
   assert.equal(backlog?.href, "/backlog");
-  assert.equal(backlog?.status, "building");
+  assert.equal(backlog?.status, "live");
   assert.equal(findPlannedModule("backlog"), undefined);
   assert.match(backlog?.summary ?? "", /computed in code/);
-  assert.match(backlog?.summary ?? "", /coming next/);
+  assert.match(backlog?.summary ?? "", /approve, change or reject it with a reason/);
+  assert.doesNotMatch(backlog?.summary ?? "", /^Will |\bnext\b|coming/);
 });
 
 test("the hero announces RAG only if RAG is live", () => {

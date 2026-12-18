@@ -15,6 +15,7 @@ import {
   EMPTY_FORM,
   IMPACT_LABEL,
   IMPACT_STEPS,
+  MAX_OBJECTIVE_CHARS,
   NUMBER_FIELDS,
   RISKS,
   STATUSES,
@@ -44,6 +45,24 @@ import {
   type ItemForm,
 } from "./backlog";
 import {
+  EMPTY_DECISION,
+  MAX_DECIDED_BY_CHARS,
+  MAX_REASON_CHARS,
+  checkDecision,
+  decidedRows,
+  decisionBody,
+  decisionNote,
+  dormantNote,
+  logLine,
+  parseDecisionLog,
+  type DecidedRow,
+  type DecisionForm,
+  type DecisionLog,
+  type DecisionRecord,
+  type FormProblem,
+} from "./decisions";
+import {
+  applyDecisions,
   applyOverrides,
   configKey,
   displayRows,
@@ -91,7 +110,8 @@ type Busy =
   | "link"
   | "rationale"
   | "suggest"
-  | "confirm";
+  | "confirm"
+  | "decision";
 type ApiResult = { status: number; body: unknown };
 
 async function call(path: string, init: RequestInit = {}): Promise<ApiResult> {
@@ -150,6 +170,8 @@ export function BacklogWorkspace() {
   // Valores de "e se" ainda nao salvos, por item.
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [suggesting, setSuggesting] = useState<string | null>(null);
+  // F4-S4: as decisoes em vigor e o registro (GET .../backlog/decisions).
+  const [decisions, setDecisions] = useState<DecisionLog | null>(null);
 
   const [form, setForm] = useState<ItemForm>(EMPTY_FORM);
   const [editing, setEditing] = useState<BacklogItem | null>(null);
@@ -209,7 +231,37 @@ export function BacklogWorkspace() {
     setItems(parsed);
     // Os valores de "e se" valiam para a lista antiga.
     setOverrides({});
+    const log = await call(`/api/workspaces/${creds.id}/backlog/decisions`, { headers: workspaceHeaders(creds) });
+    const parsedLog = log.status === 200 ? parseDecisionLog(log.body) : null;
+    if (!parsedLog) return setError(detail(log, "Could not load your decisions. Try again."));
+    setDecisions(parsedLog);
     await loadRanking(creds, configRef.current);
+  }
+
+  // Grava uma decisao (motivo obrigatorio, conferido antes na tela e de novo
+  // na API). Devolve a mensagem de erro para o painel, ou null se gravou.
+  async function saveDecision(itemId: string, title: string, decision: DecisionForm): Promise<string | null> {
+    if (!credentials || busy) return "Wait for the current action to finish.";
+    let problem: string | null = null;
+    await run("decision", async () => {
+      const result = await call(`/api/workspaces/${credentials.id}/backlog/${itemId}/decision`, {
+        method: "POST",
+        body: JSON.stringify(decisionBody(decision, configRef.current)),
+        headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+      if (result.status !== 201) {
+        problem = detail(result, "Could not save the decision. Try again.");
+        return;
+      }
+      setNote(
+        decision.action === "clear"
+          ? `Cleared your decision on "${title}": it follows the computed ranking again.`
+          : `Decision recorded for "${title}". A recalculation keeps it; the computed position is shown next to it.`,
+      );
+      await loadItems(credentials);
+    });
+    return problem;
   }
 
   // A tela recalcula o ranking sozinha (prioritization.ts, a mesma formula da
@@ -503,11 +555,8 @@ export function BacklogWorkspace() {
         came from: typed by <strong>you</strong>, <strong>imported</strong> from a CSV, a story or
         a feedback opportunity, or <strong>AI suggested</strong> until you confirm it. The ranking
         is computed in code; the AI only suggests inputs and writes a rationale whose numbers are
-        checked against the table.
-      </p>
-      <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-        Coming next: instant recalculation and &ldquo;what would change this position&rdquo;, then your
-        recorded decisions.
+        checked against the table. You approve, change or reject each position with a reason, and a
+        recalculation never overwrites your decision.
       </p>
 
       {!API_URL && (
@@ -575,7 +624,11 @@ export function BacklogWorkspace() {
             onTry={tryValue}
             onSaveOverrides={saveOverrides}
             onDiscardOverrides={() => setOverrides({})}
+            decisions={decisions}
+            onDecide={saveDecision}
           />
+
+          <DecisionLogSection decisions={decisions} />
 
           <section aria-labelledby="items-heading" className="mt-10">
             <h2 id="items-heading" className="text-lg font-medium">
@@ -634,6 +687,20 @@ export function BacklogWorkspace() {
                   disabled={busy !== null}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
+              </label>
+              <label className="block text-sm">
+                <span className="text-black/70 dark:text-white/70">Objective or metric (optional)</span>
+                <input
+                  className={`${FIELD} mt-1`}
+                  value={form.objective}
+                  maxLength={MAX_OBJECTIVE_CHARS}
+                  disabled={busy !== null}
+                  placeholder="e.g. Weekly active teams +10% by Q2"
+                  onChange={(e) => setForm({ ...form, objective: e.target.value })}
+                />
+                <span className="mt-1 block text-xs text-black/50 dark:text-white/50">
+                  Free text for now: objectives and metrics get their own page with the roadmap.
+                </span>
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 {NUMBER_FIELDS.slice(0, 1).map(({ field, label, hint }) => (
@@ -847,6 +914,8 @@ function RankingSection({
   onTry,
   onSaveOverrides,
   onDiscardOverrides,
+  decisions,
+  onDecide,
 }: {
   config: RankingConfig;
   items: BacklogItem[] | null;
@@ -859,6 +928,8 @@ function RankingSection({
   onTry: (itemId: string, patch: Override) => void;
   onSaveOverrides: () => void;
   onDiscardOverrides: () => void;
+  decisions: DecisionLog | null;
+  onDecide: (itemId: string, title: string, form: DecisionForm) => Promise<string | null>;
 }) {
   const [weights, setWeights] = useState({
     low: String(config.risk_multipliers.low),
@@ -889,6 +960,11 @@ function RankingSection({
     pendingNotes.length > 0 && items ? rankItems(items, config).map((r) => [r.item_id, r.position]) : [],
   );
   const [openPanel, setOpenPanel] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<string | null>(null);
+  // F4-S4: a ordem da tela e a calculada com as suas decisoes por cima.
+  const current = decisions?.current ?? [];
+  const { ordered, rejected } = decidedRows(ranked, current, applyDecisions);
+  const byItem = new Map(current.filter((d) => d.item_id).map((d) => [d.item_id as string, d]));
 
   function applyWeights() {
     const low = parseMultiplier(weights.low);
@@ -999,20 +1075,32 @@ function RankingSection({
         </p>
       ) : (
         <ol className="mt-4 space-y-3">
-          {ranked.map((row) => {
+          {ordered.map((decided) => {
+            const row = decided.row;
             const status = rationaleStatus(row, meta);
             const saved = savedPositions.get(row.item_id) ?? null;
             const moved = pendingNotes.length > 0 && saved !== row.position;
             const open = openPanel === row.item_id;
+            const note = decisionNote(decided);
+            const decidingThis = deciding === row.item_id;
             return (
-              <li key={row.item_id} className="rounded-lg border border-black/10 p-3 dark:border-white/15">
+              <li
+                key={row.item_id}
+                className={`rounded-lg border p-3 ${decided.decision ? "border-emerald-600/40 dark:border-emerald-400/40" : "border-black/10 dark:border-white/15"}`}
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-medium">
-                    <span className="mr-2 font-mono text-sm text-black/60 dark:text-white/60">#{row.position}</span>
+                    <span className="mr-2 font-mono text-sm text-black/60 dark:text-white/60">#{decided.final}</span>
                     {row.title}
+                    {decided.decision && (
+                      <span className="ml-2 rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-300">
+                        {decided.decision.action === "approve" ? "approved by you" : "placed by you"}
+                        {decided.final !== row.position ? ` · computed #${row.position}` : ""}
+                      </span>
+                    )}
                     {moved && (
                       <span className="ml-2 rounded bg-sky-500/15 px-1 py-0.5 text-[10px] font-medium text-sky-800 dark:text-sky-300">
-                        {saved === null ? "newly ranked" : `was #${saved}`}
+                        {saved === null ? "newly ranked" : `computed was #${saved}`}
                       </span>
                     )}
                     {row.held_back && (
@@ -1023,6 +1111,9 @@ function RankingSection({
                   </p>
                   <span className="font-mono text-sm">score {formatScore(row.score)}</span>
                 </div>
+                {note && (
+                  <p className="mt-1 rounded bg-emerald-500/10 p-2 text-sm text-black/80 dark:text-white/80">{note}</p>
+                )}
                 <p className="mt-1 text-xs text-black/70 dark:text-white/70">{row.explanation}</p>
                 {status && (
                   <div className="mt-2 text-sm">
@@ -1036,23 +1127,57 @@ function RankingSection({
                     </p>
                   </div>
                 )}
-                <button
-                  type="button"
-                  className="mt-2 text-xs underline underline-offset-2"
-                  aria-expanded={open}
-                  aria-controls={`sensitivity-${row.item_id}`}
-                  onClick={() => setOpenPanel(open ? null : row.item_id)}
-                >
-                  {open ? "Hide what changes its position" : "What changes its position?"}
-                </button>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                  <button
+                    type="button"
+                    className="text-xs underline underline-offset-2"
+                    aria-expanded={open}
+                    aria-controls={`sensitivity-${row.item_id}`}
+                    onClick={() => setOpenPanel(open ? null : row.item_id)}
+                  >
+                    {open ? "Hide what changes its position" : "What changes its position?"}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-xs underline underline-offset-2"
+                    aria-expanded={decidingThis}
+                    aria-controls={`decision-${row.item_id}`}
+                    disabled={pendingNotes.length > 0}
+                    title={pendingNotes.length > 0 ? "Save or discard the what-if values first." : undefined}
+                    onClick={() => setDeciding(decidingThis ? null : row.item_id)}
+                  >
+                    {decidingThis ? "Close the decision" : decided.decision ? "Change your decision…" : "Approve, change or reject…"}
+                  </button>
+                </div>
                 {open && (
-                  <SensitivityPanel
-                    id={`sensitivity-${row.item_id}`}
-                    items={whatIfItems}
-                    config={config}
-                    itemId={row.item_id}
-                    disabled={busy !== null}
-                    onTry={onTry}
+                  <>
+                    {decided.decision && (
+                      <p className="mt-2 text-xs text-black/60 dark:text-white/60">
+                        Positions below are computed. Your decision keeps this item at #{decided.final} whatever they say.
+                      </p>
+                    )}
+                    <SensitivityPanel
+                      id={`sensitivity-${row.item_id}`}
+                      items={whatIfItems}
+                      config={config}
+                      itemId={row.item_id}
+                      disabled={busy !== null}
+                      onTry={onTry}
+                    />
+                  </>
+                )}
+                {decidingThis && (
+                  <DecisionPanel
+                    id={`decision-${row.item_id}`}
+                    decided={decided}
+                    slots={ordered.length}
+                    busy={busy}
+                    onCancel={() => setDeciding(null)}
+                    onSave={async (form) => {
+                      const problem = await onDecide(row.item_id, row.title, form);
+                      if (problem === null) setDeciding(null);
+                      return problem;
+                    }}
                   />
                 )}
               </li>
@@ -1060,17 +1185,65 @@ function RankingSection({
           })}
         </ol>
       )}
+      {rejected.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-sm font-medium">Rejected by you ({rejected.length})</h3>
+          <p className="text-xs text-black/60 dark:text-white/60">
+            Out of the order until you clear the decision. The computed position is still shown.
+          </p>
+          <ul className="mt-2 space-y-2">
+            {rejected.map((decided) => {
+              const row = decided.row;
+              const decidingThis = deciding === row.item_id;
+              return (
+                <li key={row.item_id} className="rounded-lg border border-red-600/30 p-3 text-sm dark:border-red-400/30">
+                  <p className="font-medium">{row.title}</p>
+                  <p className="mt-1 text-black/80 dark:text-white/80">{decisionNote(decided)}</p>
+                  <button
+                    type="button"
+                    className="mt-1 text-xs underline underline-offset-2"
+                    aria-expanded={decidingThis}
+                    aria-controls={`decision-${row.item_id}`}
+                    disabled={pendingNotes.length > 0}
+                    onClick={() => setDeciding(decidingThis ? null : row.item_id)}
+                  >
+                    {decidingThis ? "Close the decision" : "Change your decision…"}
+                  </button>
+                  {decidingThis && (
+                    <DecisionPanel
+                      id={`decision-${row.item_id}`}
+                      decided={decided}
+                      slots={ordered.length + 1}
+                      busy={busy}
+                      onCancel={() => setDeciding(null)}
+                      onSave={async (form) => {
+                        const problem = await onDecide(row.item_id, row.title, form);
+                        if (problem === null) setDeciding(null);
+                        return problem;
+                      }}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {unranked.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-black/70 dark:text-white/70">
             Not ranked ({unranked.length})
           </summary>
           <ul className="mt-2 space-y-1 text-xs text-black/60 dark:text-white/60">
-            {unranked.map((row) => (
-              <li key={row.item_id}>
-                <strong>{titles.get(row.item_id) ?? row.title}</strong> — {row.explanation}
-              </li>
-            ))}
+            {unranked.map((row) => {
+              const dormant = byItem.get(row.item_id);
+              return (
+                <li key={row.item_id}>
+                  <strong>{titles.get(row.item_id) ?? row.title}</strong> — {row.explanation}
+                  {dormant && <> {dormantNote(dormant)}</>}
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}
@@ -1100,6 +1273,160 @@ function RankingSection({
         </div>
       )}
     </section>
+  );
+}
+
+// Decisao humana (F4-S4, US-068): aprovar, mudar ou rejeitar a posicao
+// calculada. O motivo e obrigatorio: sem ele, nada e enviado e o campo fica
+// destacado (a API confere de novo).
+function DecisionPanel({
+  id,
+  decided,
+  slots,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  id: string;
+  decided: DecidedRow;
+  slots: number;
+  busy: Busy;
+  onCancel: () => void;
+  onSave: (form: DecisionForm) => Promise<string | null>;
+}) {
+  const computed = decided.row.position;
+  const [form, setForm] = useState<DecisionForm>(() => ({
+    ...EMPTY_DECISION,
+    action: "approve",
+    position: String(decided.final ?? computed ?? ""),
+  }));
+  const [problem, setProblem] = useState<FormProblem | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const positionRef = useRef<HTMLInputElement>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setServerError(null);
+    const found = checkDecision(form, slots);
+    setProblem(found);
+    if (found) {
+      (found.field === "reason" ? reasonRef : positionRef).current?.focus();
+      return;
+    }
+    const error = await onSave(form);
+    if (error) setServerError(error);
+  }
+
+  const choices: { value: DecisionForm["action"]; label: string }[] = [
+    { value: "approve", label: `Approve the computed #${computed}` },
+    { value: "change", label: "Change the position" },
+    { value: "reject", label: "Reject (take it out of the order)" },
+  ];
+  if (decided.decision) choices.push({ value: "clear", label: "Clear my decision (follow the computed ranking)" });
+  const reasonInvalid = problem?.field === "reason";
+  const positionInvalid = problem?.field === "position";
+
+  return (
+    <form id={id} onSubmit={submit} noValidate className="mt-2 space-y-3 rounded-lg bg-black/[0.03] p-3 text-sm dark:bg-white/[0.05]">
+      <fieldset>
+        <legend className="text-xs text-black/70 dark:text-white/70">Your decision</legend>
+        <div className="mt-1 flex flex-col gap-1">
+          {choices.map((c) => (
+            <label key={c.value} className="inline-flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-action`}
+                value={c.value}
+                checked={form.action === c.value}
+                onChange={() => {
+                  setForm({ ...form, action: c.value });
+                  setProblem(null);
+                }}
+              />
+              {c.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {form.action === "change" && (
+        <label className="block w-32">
+          <span className="text-xs text-black/70 dark:text-white/70">New position (1–{slots})</span>
+          <input
+            ref={positionRef}
+            className={`${FIELD} mt-1 ${positionInvalid ? "border-red-600 outline-red-600 dark:border-red-400" : ""}`}
+            inputMode="numeric"
+            value={form.position}
+            aria-invalid={positionInvalid}
+            aria-describedby={positionInvalid ? `${id}-problem` : undefined}
+            onChange={(e) => setForm({ ...form, position: e.target.value })}
+          />
+        </label>
+      )}
+      <label className="block">
+        <span className="text-xs text-black/70 dark:text-white/70">Reason (required)</span>
+        <textarea
+          ref={reasonRef}
+          className={`${FIELD} mt-1 ${reasonInvalid ? "border-red-600 bg-red-500/5 outline-red-600 dark:border-red-400" : ""}`}
+          rows={2}
+          maxLength={MAX_REASON_CHARS}
+          value={form.reason}
+          aria-invalid={reasonInvalid}
+          aria-required
+          aria-describedby={reasonInvalid ? `${id}-problem` : undefined}
+          placeholder="Why? e.g. waiting for the legal review; the sales team committed it for Q1"
+          onChange={(e) => {
+            setForm({ ...form, reason: e.target.value });
+            if (reasonInvalid) setProblem(null);
+          }}
+        />
+      </label>
+      <label className="block max-w-xs">
+        <span className="text-xs text-black/70 dark:text-white/70">Your name (optional, shown in the log)</span>
+        <input
+          className={`${FIELD} mt-1`}
+          maxLength={MAX_DECIDED_BY_CHARS}
+          value={form.decided_by}
+          onChange={(e) => setForm({ ...form, decided_by: e.target.value })}
+        />
+      </label>
+      {(problem || serverError) && (
+        <p id={`${id}-problem`} role="alert" className="text-xs text-red-700 dark:text-red-400">
+          {problem?.message ?? serverError}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={SECONDARY} disabled={!API_URL || busy !== null}>
+          {busy === "decision" ? "Saving…" : "Save the decision"}
+        </button>
+        <button type="button" className={SECONDARY} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      <p className="text-xs text-black/60 dark:text-white/60">
+        No AI involved. Every decision is kept in the decision log with who, when, the position before and after, and
+        the reason.
+      </p>
+    </form>
+  );
+}
+
+function DecisionLogSection({ decisions }: { decisions: DecisionLog | null }) {
+  if (!decisions || decisions.log.length === 0) return null;
+  return (
+    <details className="mt-4 rounded-xl border border-black/10 p-4 text-sm dark:border-white/15">
+      <summary className="cursor-pointer font-medium">Decision log ({decisions.log.length})</summary>
+      <ol className="mt-2 space-y-1 text-xs text-black/70 dark:text-white/70">
+        {decisions.log.map((d: DecisionRecord) => (
+          <li key={d.decision_id}>
+            <time dateTime={d.created_at} className="font-mono text-black/50 dark:text-white/50">
+              {new Date(d.created_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
+            </time>{" "}
+            {logLine(d)}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -1234,6 +1561,12 @@ function ItemCard({
         <span className="rounded bg-black/5 px-1.5 py-0.5 text-xs dark:bg-white/10">{status}</span>
       </div>
       {item.description && <p className="mt-1 text-sm text-black/70 dark:text-white/70">{item.description}</p>}
+      {item.objective && (
+        <p className="mt-1 text-xs">
+          <span className="text-black/50 dark:text-white/50">Objective / metric:</span> {item.objective}
+          <ProvenanceBadge item={item} field="objective" />
+        </p>
+      )}
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
         {values.map((v) => (
           <div key={v.field} className="flex items-baseline gap-1">
