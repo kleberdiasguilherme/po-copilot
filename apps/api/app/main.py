@@ -29,7 +29,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from app import (
@@ -58,10 +58,10 @@ from app.chunking import chunk_text, estimate_tokens
 from app.config import settings
 from app.db import Database
 from app.embeddings import EmbeddingError, VoyageEmbedder, estimated_cost_usd
-from app.feedback_store import insert_feedback
+from app.feedback_store import insert_feedback, purge_expired_examples
 from app.log_redaction import KEY_PATTERN, install_key_redaction
 from app.migrations import ensure_migrated
-from app.personal_data import detect_personal_data
+from app.personal_data import anonymize_personal_data, detect_personal_data
 from app.providers.anthropic_provider import AnthropicProvider
 from app.providers.anthropic_provider import estimated_cost_usd as model_cost_usd
 from app.rate_limit import RateLimiter, client_ip
@@ -971,6 +971,19 @@ class FeedbackRequest(BaseModel):
     # O nome do arquivo do prompt, que e a versao (US-008): user_story_v2,
     # user_story_v2_1...
     prompt_version: str = Field(pattern=r"^user_story_v\d+(_\d+)?$")
+    # F6-S4 (US-079): a caixa "allow this example to be used to improve
+    # quality", desmarcada por padrao. So num voto "not_useful"; com ela, e so
+    # com ela, a descricao pode vir junto para virar caso candidato de eval.
+    allow_example_use: bool = False
+    example_text: str | None = Field(default=None, min_length=1, max_length=4000)
+
+    @model_validator(mode="after")
+    def _example_needs_consent(self) -> "FeedbackRequest":
+        if self.allow_example_use and self.vote != "not_useful":
+            raise ValueError("allow_example_use only applies to a not_useful vote")
+        if self.example_text is not None and not self.allow_example_use:
+            raise ValueError("example_text is only accepted with allow_example_use")
+        return self
 
 
 # Feedback nao gasta API, mas cada voto vira uma linha de log: o limite so
@@ -998,19 +1011,38 @@ def create_feedback(
     limite, mas nao vai nem para o log nem para a tabela.
     """
     rate_limit.enforce(ip, "Too much feedback from this address. Try again later.")
-    record = feedback.model_dump()
+    record = feedback.model_dump(exclude={"allow_example_use", "example_text"})
     # Motivo so faz sentido no voto negativo; repetido, conta uma vez.
     record["reasons"] = (
         list(dict.fromkeys(feedback.reasons)) if feedback.vote == "not_useful" else []
     )
-    logger.info("feedback %s", json.dumps(record, sort_keys=True))
+    # O texto do exemplo nunca vai para o log: so o consentimento e o que o
+    # detector achou (tipo e contagem, nunca o valor).
+    example_text = None
+    found: dict[str, int] = {}
+    if feedback.example_text is not None:
+        example_text, found = anonymize_personal_data(feedback.example_text.strip())
+        example_text = example_text or None
+    logged = {
+        **record,
+        "example_consent": feedback.allow_example_use,
+        "example_text_stored": example_text is not None,
+        "example_personal_data": found,
+    }
+    logger.info("feedback %s", json.dumps(logged, sort_keys=True))
     if db is None:
         return
     try:
         ensure_migrated(db)
         with db.connect() as conn:
             workspaces.purge_expired(conn)
-            insert_feedback(conn, **record)
+            purge_expired_examples(conn)
+            insert_feedback(
+                conn,
+                **record,
+                example_consent=feedback.allow_example_use,
+                example_text=example_text,
+            )
     except Exception as exc:
         logger.warning("feedback not stored in the database: %s", type(exc).__name__)
 
@@ -1662,6 +1694,15 @@ class QueryVoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     vote: rag_queries.Vote
+    # F6-S4 (US-079): consentimento para a pergunta virar caso candidato de
+    # eval. Desmarcado por padrao; so vale num voto "not_useful".
+    allow_example_use: bool = False
+
+    @model_validator(mode="after")
+    def _example_needs_not_useful(self) -> "QueryVoteRequest":
+        if self.allow_example_use and self.vote != "not_useful":
+            raise ValueError("allow_example_use only applies to a not_useful vote")
+        return self
 
 
 QUERY_NOT_FOUND_DETAIL = "Question not found."
@@ -1696,12 +1737,20 @@ def vote_query_endpoint(
     with db.connect() as conn:
         workspaces.purge_expired(conn)
         found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
-        voted = found is not None and rag_queries.set_vote(conn, workspace_id, query_id, body.vote)
+        voted = found is not None and rag_queries.set_vote(
+            conn, workspace_id, query_id, body.vote, example_consent=body.allow_example_use
+        )
     if found is None:
         raise _not_found()
     if not voted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=QUERY_NOT_FOUND_DETAIL)
-    logger.info("rag vote workspace=%s query=%s vote=%s", workspace_id, query_id, body.vote)
+    logger.info(
+        "rag vote workspace=%s query=%s vote=%s example_consent=%s",
+        workspace_id,
+        query_id,
+        body.vote,
+        body.allow_example_use,
+    )
 
 
 # --- Stories guardadas no workspace (US-056) --------------------------------

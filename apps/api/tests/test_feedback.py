@@ -55,6 +55,9 @@ def test_not_useful_vote_is_logged_with_reason_version_and_id(
             "prompt_version": "user_story_v2",
             "reasons": ["invented_requirement"],
             "vote": "not_useful",
+            "example_consent": False,
+            "example_text_stored": False,
+            "example_personal_data": {},
         }
     ]
 

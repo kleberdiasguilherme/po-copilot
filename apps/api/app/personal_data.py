@@ -40,24 +40,34 @@ def _is_phone(candidate: str) -> bool:
 
 def detect_personal_data(text: str) -> dict[str, int]:
     """Tipos de dado pessoal achados e quantas vezes: {"email": 2, "cpf": 1}."""
+    return anonymize_personal_data(text)[1]
+
+
+def anonymize_personal_data(text: str) -> tuple[str, dict[str, int]]:
+    """O texto com cada dado pessoal trocado pelo tipo ("[email]", "[cpf]",
+    "[phone]") e a contagem por tipo (F6-S4, US-079).
+
+    As mesmas regras do detector, na mesma ordem: o e-mail sai primeiro, e um
+    CPF valido sai antes do telefone, para nao contar duas vezes. So pega o que
+    o regex conhece: nome de pessoa ou endereco continuam no texto, por isso o
+    caso candidato ainda passa por um humano antes de entrar no dataset.
+    """
     found: dict[str, int] = {}
 
-    def blank(match: re.Match[str]) -> str:
-        # O que ja contou sai do texto, para um CPF nao contar tambem como telefone.
-        return " " * len(match.group(0))
+    def count(kind: str, n: int) -> None:
+        if n:
+            found[kind] = n
 
-    emails = EMAIL.findall(text)
-    if emails:
-        found["email"] = len(emails)
-    text = EMAIL.sub(blank, text)
+    text, n = EMAIL.subn("[email]", text)
+    count("email", n)
 
     cpfs = [m for m in CPF.finditer(text) if _valid_cpf(m.group(0))]
-    if cpfs:
-        found["cpf"] = len(cpfs)
+    count("cpf", len(cpfs))
     for m in reversed(cpfs):
-        text = text[: m.start()] + blank(m) + text[m.end() :]
+        text = text[: m.start()] + "[cpf]" + text[m.end() :]
 
-    phones = [m for m in PHONE.findall(text) if _is_phone(m)]
-    if phones:
-        found["phone"] = len(phones)
-    return found
+    phones = [m for m in PHONE.finditer(text) if _is_phone(m.group(0))]
+    count("phone", len(phones))
+    for m in reversed(phones):
+        text = text[: m.start()] + "[phone]" + text[m.end() :]
+    return text, found

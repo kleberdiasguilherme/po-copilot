@@ -40,7 +40,14 @@ import {
   type ByokSettings,
   type Quota,
 } from "./byok";
-import { FEEDBACK_REASONS, feedbackPayload, type FeedbackReason, type Vote } from "./feedback";
+import {
+  EXAMPLE_CONSENT_HINT,
+  EXAMPLE_CONSENT_LABEL,
+  FEEDBACK_REASONS,
+  feedbackPayload,
+  type FeedbackReason,
+  type Vote,
+} from "./feedback";
 import {
   SECTION_TITLES,
   sectionMarkdown,
@@ -2061,11 +2068,13 @@ function LocalDate({ iso }: { iso: string }) {
 
 /**
  * Util / nao util (US-042). O voto manda so metadados — id da geracao, versao
- * do prompt, voto e motivos —, nunca o texto (veja feedback.ts).
+ * do prompt, voto e motivos. A descricao so vai junto se o usuario marcar a
+ * caixa de consentimento (F6-S4, US-079), desmarcada por padrao.
  */
 function Feedback({ generation }: { generation: SavedGeneration }) {
   const [step, setStep] = useState<"ask" | "reasons" | "sending" | "sent" | "failed">("ask");
   const [reasons, setReasons] = useState<FeedbackReason[]>([]);
+  const [allowExample, setAllowExample] = useState(false);
 
   async function send(vote: Vote) {
     setStep("sending");
@@ -2073,7 +2082,7 @@ function Feedback({ generation }: { generation: SavedGeneration }) {
       const response = await fetch(`${API_URL}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(feedbackPayload(generation, vote, reasons)),
+        body: JSON.stringify(feedbackPayload(generation, vote, reasons, allowExample)),
       });
       setStep(response.ok ? "sent" : "failed");
     } catch {
@@ -2128,6 +2137,20 @@ function Feedback({ generation }: { generation: SavedGeneration }) {
               </label>
             ))}
           </div>
+          <label className="mt-3 flex items-start gap-1.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={allowExample}
+              onChange={(event) => setAllowExample(event.target.checked)}
+            />
+            <span>
+              {EXAMPLE_CONSENT_LABEL}
+              <span className="block text-xs text-black/50 dark:text-white/50">
+                {EXAMPLE_CONSENT_HINT}
+              </span>
+            </span>
+          </label>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => send("not_useful")} className={button}>
               Send
@@ -2144,7 +2167,9 @@ function Feedback({ generation }: { generation: SavedGeneration }) {
         </p>
       )}
       <p className="mt-2 text-xs text-black/50 dark:text-white/50">
-        Only the vote and reasons are sent, never the story or your description.
+        {step === "reasons" && allowExample
+          ? "The vote, the reasons and your description are sent — never the story."
+          : "Only the vote and reasons are sent, never the story or your description."}
       </p>
     </fieldset>
   );

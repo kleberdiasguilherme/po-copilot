@@ -169,6 +169,23 @@ export function reindexNote(title: string, body: unknown): string {
   return `Reindexed "${title}" — ${count} passage${count === 1 ? "" : "s"} re-embedded.`;
 }
 
+/**
+ * O corpo do PUT .../vote. O consentimento (F6-S4, US-079) so vai num voto
+ * "not useful" com a caixa marcada; votar de novo sem ela o retira.
+ */
+export function votePayload(
+  vote: QueryVote,
+  allowExampleUse = false,
+): { vote: QueryVote; allow_example_use?: true } {
+  return vote === "not_useful" && allowExampleUse ? { vote, allow_example_use: true } : { vote };
+}
+
+export const QUESTION_CONSENT_LABEL =
+  "If not useful, allow this question to be used to improve quality";
+
+export const QUESTION_CONSENT_HINT =
+  "Off by default. E-mails, phone numbers and CPFs are removed, and a person reviews it before it becomes a test case. Your documents are never used.";
+
 export function voteThanks(vote: QueryVote): string {
   return vote === "useful"
     ? "Thanks — marked as useful."

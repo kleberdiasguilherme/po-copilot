@@ -30,7 +30,15 @@ export const STATUS_LABEL: Record<ModuleStatus, string> = {
 };
 
 // Rotas com pagina propria; os demais modulos usam a rota dinamica /[module].
-const BUILT_ROUTES = new Set(["/", "/user-story", "/context", "/feedback", "/backlog", "/roadmap"]);
+const BUILT_ROUTES = new Set([
+  "/",
+  "/user-story",
+  "/context",
+  "/feedback",
+  "/backlog",
+  "/roadmap",
+  "/evals",
+]);
 
 export const MODULES: Module[] = [
   {
@@ -120,11 +128,13 @@ export const MODULES: Module[] = [
   {
     slug: "evals",
     label: "Evals",
+    // Live desde a F6-S4: dataset e checks (S1), runner e juiz (S2), gate de
+    // regressao na CI (S3), pagina /evals e voto negativo que vira caso (S4).
     href: "/evals",
-    status: "planned",
+    status: "live",
     phase: "F6",
     summary:
-      "Will measure the quality of every generated artifact against a fixed dataset.",
+      "Measures each AI module on a fixed synthetic dataset — deterministic checks in CI, a rubric judge for quality — shows the score and its trend per module, and blocks a prompt or model change that has no eval report or regresses. A consented \"not useful\" vote can become a new test case.",
     doneWhen: [
       "A prompt or model change cannot merge without an eval report.",
       "A failure reported by a user becomes a new test case.",

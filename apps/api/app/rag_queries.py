@@ -70,12 +70,21 @@ def insert_query(conn: psycopg.Connection, record: QueryRecord) -> uuid.UUID:
 
 
 def set_vote(
-    conn: psycopg.Connection, workspace_id: uuid.UUID, query_id: uuid.UUID, vote: Vote
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    query_id: uuid.UUID,
+    vote: Vote,
+    *,
+    example_consent: bool = False,
 ) -> bool:
     """Grava (ou troca) o voto. False se a pergunta nao e deste workspace: quem
-    chama responde 404, sem dizer se existe noutro."""
+    chama responde 404, sem dizer se existe noutro.
+
+    O consentimento (F6-S4, US-079) acompanha o voto: votar de novo sem a
+    caixa marcada retira o consentimento, e ele so vale num "not_useful"."""
     cur = conn.execute(
-        "UPDATE rag_queries SET vote = %s WHERE id = %s AND workspace_id = %s",
-        (vote, query_id, workspace_id),
+        "UPDATE rag_queries SET vote = %s, example_consent = %s"
+        " WHERE id = %s AND workspace_id = %s",
+        (vote, example_consent and vote == "not_useful", query_id, workspace_id),
     )
     return cur.rowcount > 0

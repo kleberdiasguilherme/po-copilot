@@ -34,6 +34,23 @@ test("the payload has only metadata keys, never text", () => {
   assert.ok(!JSON.stringify(payload).includes("secret"));
 });
 
+test("the description goes only with consent, and only on a not-useful vote", () => {
+  const generation = { ...GENERATION, input: "  Customers forget their cart.  " };
+
+  assert.equal(feedbackPayload(generation, "not_useful", [], false).example_text, undefined);
+  assert.equal(feedbackPayload(generation, "useful", [], true).example_text, undefined);
+  assert.equal(feedbackPayload(generation, "useful", [], true).allow_example_use, undefined);
+
+  const consented = feedbackPayload(generation, "not_useful", ["other"], true);
+  assert.equal(consented.allow_example_use, true);
+  assert.equal(consented.example_text, "Customers forget their cart.");
+});
+
+test("the consented description is capped at the API limit", () => {
+  const generation = { ...GENERATION, input: "x".repeat(5000) };
+  assert.equal(feedbackPayload(generation, "not_useful", [], true).example_text?.length, 4000);
+});
+
 test("a useful vote sends no reasons", () => {
   assert.deepEqual(feedbackPayload(GENERATION, "useful", ["too_big"]).reasons, []);
 });

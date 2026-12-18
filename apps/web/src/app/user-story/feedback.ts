@@ -24,18 +24,33 @@ export type FeedbackPayload = {
   prompt_version: string;
   vote: Vote;
   reasons: FeedbackReason[];
+  // F6-S4 (US-079): so quando o usuario marcou a caixa de consentimento.
+  allow_example_use?: true;
+  example_text?: string;
 };
+
+/** O texto da caixa de consentimento (desmarcada por padrao). */
+export const EXAMPLE_CONSENT_LABEL =
+  "Allow this example (your description) to be used to improve quality";
+
+export const EXAMPLE_CONSENT_HINT =
+  "E-mails, phone numbers and CPFs are removed, and a person reviews it before it becomes a test case. Kept for 30 days.";
+
+/** O limite do texto do exemplo na API (FeedbackRequest.example_text). */
+export const EXAMPLE_MAX_CHARS = 4000;
 
 /**
  * O corpo do POST /api/feedback. So metadados, campo a campo: a API recusa
- * qualquer chave a mais, e o texto nunca deve sair daqui.
+ * qualquer chave a mais. A unica excecao e o consentimento explicito (F6-S4):
+ * num voto "not useful" com a caixa marcada, a descricao vai junto.
  */
 export function feedbackPayload(
-  generation: { generationId: string; promptVersion: string },
+  generation: { generationId: string; promptVersion: string; input?: string },
   vote: Vote,
   reasons: FeedbackReason[] = [],
+  allowExampleUse = false,
 ): FeedbackPayload {
-  return {
+  const payload: FeedbackPayload = {
     generation_id: generation.generationId,
     prompt_version: generation.promptVersion,
     vote,
@@ -45,4 +60,10 @@ export function feedbackPayload(
         ? FEEDBACK_REASONS.map((r) => r.value).filter((value) => reasons.includes(value))
         : [],
   };
+  if (vote === "not_useful" && allowExampleUse) {
+    payload.allow_example_use = true;
+    const text = (generation.input ?? "").trim().slice(0, EXAMPLE_MAX_CHARS);
+    if (text) payload.example_text = text;
+  }
+  return payload;
 }

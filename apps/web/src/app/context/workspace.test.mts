@@ -16,6 +16,7 @@ import {
   reindexNote,
   reindexUrl,
   similarityPercent,
+  votePayload,
   voteThanks,
   voteUrl,
   WORKSPACE_KEY,
@@ -207,6 +208,15 @@ test("after reindexing, the note says how many passages were re-embedded", () =>
   assert.equal(reindexNote("Refund", { chunk_count: 3 }), 'Reindexed "Refund" — 3 passages re-embedded.');
   assert.equal(reindexNote("Refund", { chunk_count: 1 }), 'Reindexed "Refund" — 1 passage re-embedded.');
   assert.equal(reindexNote("Refund", null), 'Reindexed "Refund".');
+});
+
+test("the question is offered as an example only with consent on a not-useful vote", () => {
+  assert.deepEqual(votePayload("not_useful"), { vote: "not_useful" });
+  assert.deepEqual(votePayload("useful", true), { vote: "useful" });
+  assert.deepEqual(votePayload("not_useful", true), {
+    vote: "not_useful",
+    allow_example_use: true,
+  });
 });
 
 test("the vote is acknowledged in plain words", () => {
