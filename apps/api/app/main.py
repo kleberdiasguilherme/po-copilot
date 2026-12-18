@@ -4088,7 +4088,9 @@ def roadmap_confirm_endpoint(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
             )
-        changed = impact["changes"]
+        # Os ids (dependencias, itens do impacto) viram texto para o jsonb.
+        impact_json = json.loads(json.dumps(impact, default=str))
+        changed = impact_json["changes"]
         decision = backlog_store.record_decision(
             conn,
             workspace_id,
@@ -4102,7 +4104,7 @@ def roadmap_confirm_endpoint(
             before={c["field"]: c["before"] for c in changed},
             after={
                 **{c["field"]: c["after"] for c in changed},
-                "impact": json.loads(json.dumps(impact, default=str)),
+                "impact": impact_json,
                 "summary": roadmap_impact.summary_lines(impact),
             },
         )
