@@ -24,10 +24,18 @@ class ModelPrice:
 
 
 ANTHROPIC_PRICING_PAGE = "https://www.anthropic.com/pricing#api"
+# F8-S5 (US-088): the "bring your own key" models of the other providers, read
+# on their pricing pages on 2026-12-18. OpenAI: the Standard tier. Gemini: the
+# paid tier (the free tier costs nothing, but Google may use the content).
+OPENAI_PRICING_PAGE = "https://developers.openai.com/api/docs/pricing"
+GEMINI_PRICING_PAGE = "https://ai.google.dev/gemini-api/docs/pricing"
 
 PRICES: dict[str, ModelPrice] = {
     "claude-haiku-5-5": ModelPrice(0.10, 0.50, "2026-12-16", ANTHROPIC_PRICING_PAGE),
     "claude-sonnet-5": ModelPrice(2.0, 10.0, "2026-12-16", ANTHROPIC_PRICING_PAGE),
+    "gpt-5.4-mini": ModelPrice(0.75, 4.50, "2026-12-18", OPENAI_PRICING_PAGE),
+    # Output includes thinking tokens (the provider counts them as output).
+    "gemini-3.5-flash-lite": ModelPrice(0.30, 2.50, "2026-12-18", GEMINI_PRICING_PAGE),
 }
 
 

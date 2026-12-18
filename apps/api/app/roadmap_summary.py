@@ -31,7 +31,7 @@ from xml.sax.saxutils import quoteattr
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.providers.base import Completion, Provider
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PROMPT_NAME = "roadmap_summary_v1"
@@ -289,7 +289,7 @@ class SummaryResult:
         return len(self.completions) > 1
 
 
-def _call(provider: AnthropicProvider, prompt: str, message: str) -> tuple[list[str], Completion]:
+def _call(provider: Provider, prompt: str, message: str) -> tuple[list[str], Completion]:
     completion = provider.complete(
         system=prompt,
         messages=[{"role": "user", "content": message}],
@@ -302,7 +302,7 @@ def _call(provider: AnthropicProvider, prompt: str, message: str) -> tuple[list[
 def generate(
     table: SummaryTable,
     fallback: list[str],
-    provider: AnthropicProvider,
+    provider: Provider,
     prompt: str | None = None,
 ) -> SummaryResult:
     """Uma chamada; uma segunda so para repor as frases que falharam.

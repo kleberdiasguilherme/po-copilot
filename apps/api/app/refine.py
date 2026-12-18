@@ -18,7 +18,8 @@ from typing import Any, Literal
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from app.providers.anthropic_provider import AnthropicProvider, Completion, estimated_cost_usd
+from app.providers.anthropic_provider import estimated_cost_usd
+from app.providers.base import Completion, Provider
 from app.stories import MAX_STORY_JSON_BYTES, EditableSection, StoredStory, _json_bytes
 from app.user_story import (
     CONFIRM_MARKER,
@@ -360,7 +361,7 @@ def load_refine_prompt() -> str:
 
 
 def refine_section(
-    request: RefineRequest, provider: AnthropicProvider, *, mode: GenerationMode = "demo"
+    request: RefineRequest, provider: Provider, *, mode: GenerationMode = "demo"
 ) -> Refinement:
     """Chama o modelo com o resumo e a secao, e devolve o patch validado."""
     model = output_model(request.action, request.section)

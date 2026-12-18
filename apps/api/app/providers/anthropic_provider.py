@@ -8,7 +8,6 @@ chamadas ao SDK espalhadas pelo codigo.
 
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
 from typing import Any
 
 import anthropic
@@ -18,6 +17,11 @@ from app import usage
 from app.config import settings
 from app.pricing import PRICES
 from app.pricing import estimated_cost_usd as estimated_cost_usd
+
+# O Completion mora em providers/base.py desde a F8-S5 (tres provedores, um
+# formato); o nome continua importavel daqui.
+from app.providers.base import Completion as Completion
+from app.providers.base import Provider as Provider
 from app.usage import Mode
 
 # O teto de saida e o que limita quanto uma geracao custa (ADR-007): a 3000
@@ -35,26 +39,6 @@ PRICES_PER_MILLION_USD = {
     name: (price.input_per_million_usd, price.output_per_million_usd)
     for name, price in PRICES.items()
 }
-
-
-@dataclass(frozen=True)
-class Completion:
-    """O texto da resposta e os metadados da chamada.
-
-    Os metadados alimentam o dashboard de custos do M3 (US-018): coletar agora
-    custa quase nada, reconstruir depois e impossivel.
-    """
-
-    text: str
-    model: str
-    input_tokens: int
-    output_tokens: int
-    latency_ms: int
-    stop_reason: str | None
-    # Do inicio da chamada ate o primeiro trecho de texto do modelo: conexao com
-    # a API mais o tempo ate o primeiro token. So existe com streaming; sem ele
-    # a resposta chega inteira, e o unico tempo e `latency_ms`.
-    first_token_ms: int | None = None
 
 
 class AnthropicProvider:

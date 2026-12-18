@@ -40,6 +40,9 @@ FIXTURES_DIR = EVALS_DIR / "fixtures"
 PRICES_PER_MILLION_USD: dict[str, tuple[float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50),
     "claude-sonnet-5": (2.0, 10.0),
+    # F8-S5 (ADR-015): ready for the first eval of each provider.
+    "gpt-5.4-mini": (0.75, 4.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
 }
 
 DEFAULT_MODEL = "claude-haiku-5-5"

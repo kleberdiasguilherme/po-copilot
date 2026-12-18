@@ -8,8 +8,47 @@ import type { StorageLike } from "./saved";
 
 export const BYOK_KEY = "po-copilot:byok:v1";
 
-// O mesmo formato que a API aceita (app/log_redaction.py, KEY_PATTERN).
-const KEY_FORMAT = /^sk-ant-[A-Za-z0-9_-]+$/;
+export type ProviderName = "anthropic" | "openai" | "gemini";
+
+export const PROVIDER_LABELS: Record<ProviderName, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  gemini: "Gemini",
+};
+
+// Os mesmos formatos que a API aceita (app/log_redaction.py, usados por
+// app/providers/registry.py). Anthropic primeiro: a chave dela tambem comeca
+// com "sk-", e o formato da OpenAI a exclui.
+const KEY_FORMATS: [ProviderName, RegExp][] = [
+  ["anthropic", /^sk-ant-[A-Za-z0-9_-]+$/],
+  ["openai", /^sk-(?!ant-)[A-Za-z0-9_-]{16,}$/],
+  ["gemini", /^AIza[0-9A-Za-z_-]{20,}$/],
+];
+
+/** De qual provedor e esta chave, pelo formato; null se nenhum. */
+export function keyProvider(apiKey: string): ProviderName | null {
+  const key = apiKey.trim();
+  return KEY_FORMATS.find(([, format]) => format.test(key))?.[0] ?? null;
+}
+
+/** O provedor que serve o modelo (a mesma regra de registry.provider_for_model). */
+export function modelProvider(model: string): ProviderName {
+  if (/^(gpt-|o\d)/.test(model)) return "openai";
+  if (model.startsWith("gemini-")) return "gemini";
+  return "anthropic";
+}
+
+/**
+ * A chave e de um provedor e o modelo e de outro: a frase que a tela mostra
+ * antes de a API recusar. null quando combinam (ou sem chave valida).
+ */
+export function keyModelMismatch(apiKey: string, model: string): string | null {
+  const key = keyProvider(apiKey);
+  if (key === null || !model) return null;
+  const served = modelProvider(model);
+  if (key === served) return null;
+  return `This looks like a key from ${PROVIDER_LABELS[key]}, but ${modelLabel(model)} is a model from ${PROVIDER_LABELS[served]}.`;
+}
 
 export type ByokSettings = {
   apiKey: string;
@@ -27,6 +66,14 @@ export const MODEL_INFO: Record<string, { label: string; costPerStory: string }>
   // US$0,0009 por geracao (Haiku) e US$0,021 (Sonnet), max_tokens de 3000.
   "claude-haiku-5-5": { label: "Haiku 5.5", costPerStory: "about $0.001 per story" },
   "claude-sonnet-5": { label: "Sonnet 5", costPerStory: "about $0.02 per story" },
+  // F8-S5 (ADR-015): suportados no codigo, sem mini-eval ainda. A tela os
+  // mostra como "not evaluated" e eles nao entram no seletor ate a API os
+  // oferecer (byok_models).
+  "gpt-5.4-mini": { label: "GPT-5.4 mini (OpenAI)", costPerStory: "not evaluated yet" },
+  "gemini-3.5-flash-lite": {
+    label: "Gemini 3.5 Flash-Lite (Google)",
+    costPerStory: "not evaluated yet",
+  },
 };
 
 /** O sessionStorage, ou null se o navegador o bloqueia (veja browserStorage). */
@@ -47,7 +94,12 @@ export function modelCost(model: string): string {
 }
 
 export function isKeyFormat(apiKey: string): boolean {
-  return KEY_FORMAT.test(apiKey.trim());
+  return keyProvider(apiKey) !== null;
+}
+
+/** Os modelos suportados que a API ainda nao oferece (sem eval). */
+export function notEvaluatedModels(quota: Quota | null): string[] {
+  return quota?.byok_not_evaluated_models ?? [];
 }
 
 /**
@@ -115,6 +167,8 @@ export type Quota = {
   retry_after_seconds: number | null;
   byok_models: string[];
   byok_default_model: string;
+  // F8-S5: opcional, para uma API anterior continuar valendo.
+  byok_not_evaluated_models?: string[];
 };
 
 export function parseQuota(value: unknown): Quota | null {
@@ -135,7 +189,10 @@ export function parseQuota(value: unknown): Quota | null {
     (v.retry_after_seconds === null || typeof v.retry_after_seconds === "number") &&
     Array.isArray(v.byok_models) &&
     v.byok_models.every((m) => typeof m === "string") &&
-    typeof v.byok_default_model === "string";
+    typeof v.byok_default_model === "string" &&
+    (v.byok_not_evaluated_models === undefined ||
+      (Array.isArray(v.byok_not_evaluated_models) &&
+        v.byok_not_evaluated_models.every((m) => typeof m === "string")));
   return ok ? (v as Quota) : null;
 }
 

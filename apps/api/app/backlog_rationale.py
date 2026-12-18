@@ -40,7 +40,7 @@ from app.prioritization import (
     format_number,
     model_inputs,
 )
-from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.providers.base import Completion, Provider
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PROMPT_NAME = "backlog_rationale_v1"
@@ -325,7 +325,7 @@ class RationaleResult:
 
 
 def _call(
-    provider: AnthropicProvider, prompt: str, message: str, count: int
+    provider: Provider, prompt: str, message: str, count: int
 ) -> tuple[dict[str, str], Completion]:
     completion = provider.complete(
         system=prompt,
@@ -343,7 +343,7 @@ def generate(
     ranking: Ranking,
     titles: dict[str, str],
     evidence: dict[str, EvidenceNote],
-    provider: AnthropicProvider,
+    provider: Provider,
     prompt: str | None = None,
 ) -> RationaleResult:
     """Uma chamada para a tabela; uma segunda so se algum paragrafo falhou.

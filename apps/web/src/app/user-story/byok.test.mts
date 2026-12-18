@@ -10,9 +10,13 @@ import {
   demoExhausted,
   EMPTY_BYOK,
   isKeyFormat,
+  keyModelMismatch,
+  keyProvider,
   modeText,
   modelCost,
   modelLabel,
+  modelProvider,
+  notEvaluatedModels,
   parseQuota,
   readByok,
   writeByok,
@@ -184,4 +188,48 @@ test("parseQuota accepts the API shape and rejects anything else", () => {
   assert.equal(parseQuota(null), null);
   assert.equal(parseQuota({ ...QUOTA, remaining: "3" }), null);
   assert.equal(parseQuota({ detail: "Not Found" }), null);
+});
+
+// --- F8-S5 (US-088): OpenAI and Gemini keys ---------------------------------------
+
+const OPENAI_KEY = "sk-proj-Test0penAIkey_1234567890abcdef";
+const GEMINI_KEY = "AIzaSyTestGeminiKey_1234567890abcdef";
+
+test("each provider's key format is recognised, Anthropic's first", () => {
+  assert.equal(keyProvider(KEY), "anthropic");
+  assert.equal(keyProvider(OPENAI_KEY), "openai");
+  assert.equal(keyProvider(`  ${GEMINI_KEY} `), "gemini");
+  assert.equal(keyProvider("sk-proj-123"), null);
+  assert.equal(keyProvider("lin_api_abc"), null);
+  assert.ok(isKeyFormat(OPENAI_KEY));
+  assert.ok(isKeyFormat(GEMINI_KEY));
+});
+
+test("the model decides the provider, as in the API", () => {
+  assert.equal(modelProvider("claude-haiku-5-5"), "anthropic");
+  assert.equal(modelProvider("gpt-5.4-mini"), "openai");
+  assert.equal(modelProvider("gemini-3.5-flash-lite"), "gemini");
+});
+
+test("a key of one provider with a model of another is flagged before sending", () => {
+  assert.equal(keyModelMismatch(KEY, "claude-haiku-5-5"), null);
+  assert.equal(keyModelMismatch(OPENAI_KEY, "gpt-5.4-mini"), null);
+  assert.equal(
+    keyModelMismatch(OPENAI_KEY, "claude-haiku-5-5"),
+    "This looks like a key from OpenAI, but Haiku 5.5 is a model from Anthropic.",
+  );
+  assert.equal(keyModelMismatch("typo", "claude-haiku-5-5"), null);
+});
+
+test("not evaluated models come from the API and are labelled, never priced", () => {
+  assert.deepEqual(notEvaluatedModels(QUOTA), []);
+  assert.deepEqual(notEvaluatedModels(null), []);
+  const quota = { ...QUOTA, byok_not_evaluated_models: ["gpt-5.4-mini", "gemini-3.5-flash-lite"] };
+  assert.deepEqual(parseQuota(quota), quota);
+  assert.deepEqual(notEvaluatedModels(quota), ["gpt-5.4-mini", "gemini-3.5-flash-lite"]);
+  for (const model of notEvaluatedModels(quota)) {
+    assert.notEqual(modelLabel(model), model);
+    assert.equal(modelCost(model), "not evaluated yet");
+  }
+  assert.equal(parseQuota({ ...QUOTA, byok_not_evaluated_models: [1] }), null);
 });
