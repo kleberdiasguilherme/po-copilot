@@ -65,6 +65,34 @@ jobs:
       - name: Tests (pytest)
         run: pytest tests -q
 
+  evals:
+    name: Evals — dataset + checks (no API)
+    runs-on: ubuntu-latest
+    # F6 (US-075): the eval dataset and the deterministic checks. Standard
+    # library only, so this job installs just the test tools. It never calls a
+    # paid API: the checks read saved outputs and the synthetic fixtures.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install test tools (same versions as apps/api/requirements-dev.txt)
+        run: python -m pip install pytest==9.1.1 ruff==0.16.7
+
+      - name: Lint (ruff)
+        run: ruff check evals
+
+      - name: Format check (ruff)
+        run: ruff format --check evals
+
+      - name: Validate the dataset
+        run: python -m evals.check --validate-cases
+
+      - name: Tests of the checks
+        run: python -m pytest evals/tests -q -p no:cacheprovider
+
   web:
     name: Web — tsc + eslint
     runs-on: ubuntu-latest

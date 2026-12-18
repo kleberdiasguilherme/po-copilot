@@ -1,0 +1,10 @@
+# Same rules as apps/api/pyproject.toml: `ruff check evals` and
+# `ruff format --check evals` run from the repo root in CI.
+target-version = "py313"
+line-length = 100
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[lint.isort]
+known-first-party = ["evals"]
