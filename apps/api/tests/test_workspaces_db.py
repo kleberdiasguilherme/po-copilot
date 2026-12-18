@@ -115,6 +115,7 @@ def test_applying_migrations_twice_changes_nothing(pg: Database) -> None:
         ("013",),
         ("014",),
         ("015",),
+        ("016",),
     ]
 
 

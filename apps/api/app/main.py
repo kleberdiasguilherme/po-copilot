@@ -52,6 +52,7 @@ from app import (
     roadmap_store,
     roadmap_summary,
     stories,
+    workflow,
     workspaces,
 )
 from app.chunking import chunk_text, estimate_tokens
@@ -4632,4 +4633,680 @@ def progress_endpoint(
     view = _roadmap_view(items, objectives, metrics)
     return ProgressResponse(
         **roadmap.progress(view, counts, [{"status": r.status, "owner": r.owner} for r in risks])
+    )
+
+
+# --- Fluxo "Pacote de refinamento" (F7-S1, US-080, ADR-014) --------------------
+# Passos fixos: contexto -> story -> prioridade -> horizonte. Cada endpoint
+# recebe a aprovacao do passo anterior (a versao aprovada, editada ou nao) e so
+# entao roda o seu. Nenhum segura a conexao do banco durante a chamada ao
+# modelo: o workspace fica travado so para conferir e gravar.
+
+WORKFLOW_NOT_FOUND_DETAIL = "Workflow not found. Start a new one."
+WORKFLOW_ORDER_DETAIL = (
+    "This step cannot run yet: approve, edit or discard the previous step first."
+)
+WORKFLOW_CALL_CAP_DETAIL = (
+    f"This workflow reached its limit of {workflow.MAX_MODEL_CALLS} model calls."
+    " Approve what you have, or start a new workflow."
+)
+WORKFLOW_MODE_DEMO_DETAIL = (
+    "This workflow started on the free demo. Clear your own key to continue it,"
+    " or start a new workflow with your key."
+)
+WORKFLOW_MODE_BYOK_DETAIL = (
+    "This workflow started with your own Anthropic key. Paste the key again to continue it."
+)
+WORKFLOW_UNKNOWN_PASSAGE_DETAIL = "Only passages found by the context step can be approved."
+WORKFLOW_FINISHED_DETAIL = "This workflow is finished: its story and backlog item are saved."
+
+
+class WorkflowUsageOut(BaseModel):
+    """O que o fluxo ja gastou, para a tela mostrar."""
+
+    mode: Literal["demo", "byok"]
+    model: str | None
+    model_calls: int
+    max_model_calls: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    # Demo: o run ja levou a sua 1 geracao da cota.
+    counted_in_demo_quota: bool
+
+
+class WorkflowPassageOut(BaseModel):
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_title: str
+    position: int
+    text: str
+    similarity: float
+
+
+class WorkflowStartResponse(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    passages: list[WorkflowPassageOut]
+    # Quantos trechos a busca trouxe antes do limiar (0 sem documentos).
+    retrieved: int
+    searched: bool
+    usage: WorkflowUsageOut
+
+
+class WorkflowStoryResponse(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    generation_id: str
+    prompt_version: str
+    story: dict[str, Any]
+    # Os trechos aprovados que foram ao modelo, na ordem S1, S2...
+    sources: list[WorkflowPassageOut]
+    usage: WorkflowUsageOut
+
+
+class WorkflowSuggestionOut(BaseModel):
+    value: float | None
+    reason: str
+    # False: valor fora da escala, que a tela nao preenche.
+    valid: bool
+
+
+class WorkflowPriorityResponse(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    reach: WorkflowSuggestionOut
+    impact: WorkflowSuggestionOut
+    confidence: WorkflowSuggestionOut
+    prompt_version: str
+    usage: WorkflowUsageOut
+
+
+class WorkflowHorizonResponse(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    horizon: backlog.Horizon
+    reason: str
+    position: int
+    ranked: int
+    score: float
+    usage: WorkflowUsageOut
+
+
+class WorkflowFinishResponse(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    generation_id: str
+    item: BacklogItemOut
+    usage: WorkflowUsageOut
+
+
+def _workflow_usage(run: workflow.Run) -> WorkflowUsageOut:
+    return WorkflowUsageOut(
+        mode=run.mode,
+        model=run.last_model,
+        model_calls=run.model_calls,
+        max_model_calls=workflow.MAX_MODEL_CALLS,
+        input_tokens=run.input_tokens,
+        output_tokens=run.output_tokens,
+        estimated_cost_usd=round(run.estimated_cost_usd, 6),
+        counted_in_demo_quota=run.quota_charged,
+    )
+
+
+def _workflow_run(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    token: str | None,
+    step: str,
+) -> workflow.Run:
+    """O run, autenticado e no estagio certo para `step` (travado ate o fim
+    da transacao)."""
+    _authenticated(conn, workspace_id, token)
+    run = workflow.get_run(conn, workspace_id, run_id, lock=True)
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=WORKFLOW_NOT_FOUND_DETAIL)
+    if run.stage == "done":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=WORKFLOW_FINISHED_DETAIL)
+    if not workflow.can_run(step, run.stage):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=WORKFLOW_ORDER_DETAIL)
+    return run
+
+
+def _workflow_generation(
+    run: workflow.Run,
+    *,
+    user_key: str | None,
+    user_model: str | None,
+    ip: str,
+    server_provider: AnthropicProvider | None,
+    byok_factory: ByokProviderFactory,
+    rate_limit: RateLimiter,
+    quota: RateLimiter,
+    byok_limit: RateLimiter,
+) -> tuple[Generation, bool]:
+    """Quem gera a proxima chamada do run, e se ela leva a geracao da cota.
+
+    O modo e o do comeco do run. No demo, so a primeira chamada passa pelos
+    limites do demo (por IP e do dia): o run inteiro e 1 geracao. Com a chave
+    do visitante, cada chamada passa pelo limite do BYOK, como no gerador."""
+    if run.model_calls >= workflow.MAX_MODEL_CALLS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=WORKFLOW_CALL_CAP_DETAIL
+        )
+    byok = _check_byok_headers(user_key, user_model)
+    if run.mode == "byok":
+        if byok is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=WORKFLOW_MODE_BYOK_DETAIL
+            )
+        generation = _resolve_generation(
+            user_key=user_key,
+            user_model=user_model,
+            ip=ip,
+            server_provider=server_provider,
+            byok_factory=byok_factory,
+            rate_limit=rate_limit,
+            quota=quota,
+            byok_limit=byok_limit,
+        )
+        return generation, False
+    if byok is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=WORKFLOW_MODE_DEMO_DETAIL)
+    if server_provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
+        )
+    if not run.quota_charged:
+        _enforce_limits(rate_limit, quota, ip)
+        return Generation(server_provider, "demo"), True
+    return Generation(server_provider, "demo"), False
+
+
+def _reserve_workflow_call(db: Database, run_id: uuid.UUID, *, charge_quota: bool) -> None:
+    with db.connect() as conn:
+        if not workflow.reserve_call(conn, run_id, charge_quota=charge_quota):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=WORKFLOW_CALL_CAP_DETAIL
+            )
+
+
+def _add_workflow_usage(db: Database, run_id: uuid.UUID, completion: Any) -> None:
+    """Os tokens e o custo de uma chamada entram no run, valida ou nao."""
+    cost = model_cost_usd(completion.model, completion.input_tokens, completion.output_tokens)
+    with db.connect() as conn:
+        workflow.add_usage(
+            conn,
+            run_id,
+            completion.model,
+            completion.input_tokens,
+            completion.output_tokens,
+            cost,
+        )
+
+
+def _log_workflow(step: str, run: workflow.Run, completion: Any = None, **extra: object) -> None:
+    """Uma linha por passo: ids, contagens, tokens e custo. Nunca o texto."""
+    parts = [
+        f"workflow step={step} run={run.id} workspace={run.workspace_id} mode={run.mode}",
+        f"calls={run.model_calls}/{workflow.MAX_MODEL_CALLS}",
+    ]
+    if completion is not None:
+        cost = model_cost_usd(completion.model, completion.input_tokens, completion.output_tokens)
+        cost_text = f"{cost:.6f}" if cost is not None else "unknown"
+        parts.append(
+            f"model={completion.model} input_tokens={completion.input_tokens}"
+            f" output_tokens={completion.output_tokens}"
+            f" estimated_cost_usd={cost_text} latency_ms={completion.latency_ms}"
+        )
+    parts.extend(f"{k}={v}" for k, v in extra.items())
+    parts.append(f"run_cost_usd={run.estimated_cost_usd:.6f}")
+    logger.info(" ".join(parts))
+
+
+def _decision(kept: int, total: int) -> str:
+    if kept == total:
+        return "approved"
+    return "discarded" if kept == 0 else "edited"
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows",
+    status_code=status.HTTP_201_CREATED,
+    response_model=WorkflowStartResponse,
+)
+def start_workflow_endpoint(
+    workspace_id: uuid.UUID,
+    body: workflow.StartRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    search_limit: RateLimiter = Depends(get_ask_rate_limit),  # noqa: B008
+    write_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    threshold: float = Depends(get_rag_min_similarity),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowStartResponse:
+    """Passo 1: comeca o run e busca o contexto nos documentos (F1).
+
+    Sem chamada ao modelo: nao gasta cota. O modo (demo ou a chave do
+    visitante) fica decidido aqui e vale para o run inteiro."""
+    if not x_workspace_token:
+        raise _not_found()
+    byok = _check_byok_headers(x_user_api_key, x_user_model)
+    if byok is None and provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
+        )
+    mode: Literal["demo", "byok"] = "demo" if byok is None else "byok"
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        has_chunks = workspaces.count_chunks(conn, workspace_id) > 0
+    write_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    retrieved: list[rag.RetrievedChunk] = []
+    searched = False
+    if body.use_documents and has_chunks:
+        if embedder is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
+            )
+        search_limit.enforce(ip, SOURCE_SEARCH_RATE_LIMIT_DETAIL)
+        try:
+            vector = embedder.embed([body.description], input_type="query").vectors[0]
+        except EmbeddingError as exc:
+            logger.warning("workflow context search failed: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+            ) from exc
+        searched = True
+        with db.connect() as conn:
+            retrieved = rag.search_chunks(
+                conn, workspace_id, vector, document_ids=body.document_ids
+            )
+    passages = [workflow.passage_out(c) for c in rag.passes_threshold(retrieved, threshold)]
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        run = workflow.create_run(conn, workspace_id, mode, body.description, passages)
+    _log_workflow(
+        "context", run, searched=searched, passages=len(passages), retrieved=len(retrieved)
+    )
+    return WorkflowStartResponse(
+        run_id=run.id,
+        stage=run.stage,
+        passages=[WorkflowPassageOut.model_validate(p) for p in passages],
+        retrieved=len(retrieved),
+        searched=searched,
+        usage=_workflow_usage(run),
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/story",
+    response_model=WorkflowStoryResponse,
+)
+def workflow_story_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    body: workflow.StoryStepRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowStoryResponse:
+    """Passo 2: aprova o contexto (os trechos mantidos: todos, alguns ou
+    nenhum) e gera a story com evidencia (F2) so a partir deles."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        run = _workflow_run(conn, workspace_id, run_id, x_workspace_token, "story")
+    found = {str(p["chunk_id"]) for p in run.passages}
+    kept_ids = {str(i) for i in body.passage_ids}
+    if not kept_ids <= found:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=WORKFLOW_UNKNOWN_PASSAGE_DETAIL,
+        )
+    # Na ordem em que a busca os trouxe: S1 e o mais proximo.
+    kept = [p for p in run.passages if str(p["chunk_id"]) in kept_ids]
+    chunks = [workflow.passage_chunk(p) for p in kept]
+    generation, charge = _workflow_generation(
+        run,
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
+    _reserve_workflow_call(db, run_id, charge_quota=charge)
+    retrieval = Retrieval(
+        passages=chunks,
+        retrieved=len(run.passages),
+        top_similarity=chunks[0].similarity if chunks else None,
+    )
+    context_decision = _decision(len(kept), len(run.passages))
+    try:
+        result = generate_user_story(
+            build_user_message(run.description, None, chunks),
+            generation.provider,
+            mode=generation.mode,
+            context_log=log_summary(None, retrieval),
+            evidence=EvidenceBase(facts=facts_text(run.description), passages=chunks),
+        )
+    except InvalidUserStoryError as exc:
+        logger.warning("workflow story invalid response: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_STORY_DETAIL
+        ) from exc
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    _add_workflow_usage(db, run_id, result.completion)
+    story = result.story.model_dump()
+    with db.connect() as conn:
+        saved = workflow.save_step(
+            conn,
+            run_id,
+            "story",
+            generated={
+                "story": {
+                    "generation_id": result.generation_id,
+                    "prompt_version": result.prompt_version,
+                    "story": story,
+                }
+            },
+            approved={
+                "context": {
+                    "passage_ids": [str(p["chunk_id"]) for p in kept],
+                    "found": len(run.passages),
+                    "decision": context_decision,
+                }
+            },
+        )
+    _log_workflow(
+        "story",
+        saved,
+        result.completion,
+        generation_id=result.generation_id,
+        context=context_decision,
+        passages=len(kept),
+    )
+    return WorkflowStoryResponse(
+        run_id=saved.id,
+        stage=saved.stage,
+        generation_id=result.generation_id,
+        prompt_version=result.prompt_version,
+        story=story,
+        sources=[WorkflowPassageOut.model_validate(p) for p in kept],
+        usage=_workflow_usage(saved),
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/priority",
+    response_model=WorkflowPriorityResponse,
+)
+def workflow_priority_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    body: workflow.PriorityStepRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowPriorityResponse:
+    """Passo 3: aprova a story (a versao que o usuario mandou, editada ou nao)
+    e sugere Reach, Impact e Confidence a partir DELA (F4)."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        run = _workflow_run(conn, workspace_id, run_id, x_workspace_token, "priority")
+    kept_ids = set((run.approved.get("context") or {}).get("passage_ids") or [])
+    kept = [p for p in run.passages if str(p["chunk_id"]) in kept_ids]
+    ctx = workflow.suggest_context(body.story, kept)
+    generation, charge = _workflow_generation(
+        run,
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
+    _reserve_workflow_call(db, run_id, charge_quota=charge)
+    try:
+        model, completion = backlog_suggest.suggest(ctx, generation.provider)
+    except backlog_suggest.InvalidSuggestionError as exc:
+        logger.warning("workflow priority invalid response: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=BACKLOG_INVALID_SUGGESTION_DETAIL
+        ) from exc
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    _add_workflow_usage(db, run_id, completion)
+    plan = backlog_suggest.plan(model, {})
+    suggestions = {
+        name: {
+            "value": entry.get("value"),
+            "reason": entry.get("reason", ""),
+            "valid": entry.get("kept") != "invalid",
+        }
+        for name, entry in plan.suggestions.items()
+    }
+    story_decision = "edited" if body.edited_sections else "approved"
+    with db.connect() as conn:
+        saved = workflow.save_step(
+            conn,
+            run_id,
+            "priority",
+            generated={
+                "priority": {
+                    "suggestions": suggestions,
+                    "prompt_version": backlog_suggest.PROMPT_NAME,
+                }
+            },
+            approved={
+                "story": {
+                    "story": body.story.model_dump(),
+                    "edited_sections": list(body.edited_sections),
+                    "decision": story_decision,
+                }
+            },
+        )
+    _log_workflow(
+        "priority",
+        saved,
+        completion,
+        story=story_decision,
+        edited_sections=",".join(body.edited_sections) or "-",
+    )
+    return WorkflowPriorityResponse(
+        run_id=saved.id,
+        stage=saved.stage,
+        reach=WorkflowSuggestionOut(**suggestions["reach"]),
+        impact=WorkflowSuggestionOut(**suggestions["impact"]),
+        confidence=WorkflowSuggestionOut(**suggestions["confidence"]),
+        prompt_version=backlog_suggest.PROMPT_NAME,
+        usage=_workflow_usage(saved),
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/horizon",
+    response_model=WorkflowHorizonResponse,
+)
+def workflow_horizon_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    body: workflow.HorizonStepRequest,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowHorizonResponse:
+    """Passo 4: aprova os valores de prioridade e sugere o horizonte do
+    roadmap (F5), calculado no codigo a partir do ranking. Sem modelo."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        run = _workflow_run(conn, workspace_id, run_id, x_workspace_token, "horizon")
+        items = backlog_store.list_items(conn, workspace_id)
+        story = (run.approved.get("story") or {}).get("story") or {}
+        suggestion = workflow.suggest_horizon(
+            body.values,
+            str(story.get("title") or "New item"),
+            [(_inputs(i), i.horizon) for i in items],
+        )
+        if body.discarded_suggestion:
+            decision = "discarded"
+        else:
+            decision = "edited" if body.edited_fields else "approved"
+        saved = workflow.save_step(
+            conn,
+            run_id,
+            "horizon",
+            generated={
+                "horizon": {
+                    "horizon": suggestion.horizon,
+                    "reason": suggestion.reason,
+                    "position": suggestion.position,
+                    "ranked": suggestion.ranked,
+                }
+            },
+            approved={
+                "priority": {
+                    "values": body.values.model_dump(),
+                    "edited_fields": list(dict.fromkeys(body.edited_fields)),
+                    "decision": decision,
+                }
+            },
+        )
+    _log_workflow(
+        "horizon",
+        saved,
+        priority=decision,
+        suggested=suggestion.horizon,
+        position=f"{suggestion.position}/{suggestion.ranked}",
+    )
+    return WorkflowHorizonResponse(
+        run_id=saved.id,
+        stage=saved.stage,
+        horizon=suggestion.horizon,
+        reason=suggestion.reason,
+        position=suggestion.position,
+        ranked=suggestion.ranked,
+        score=round(suggestion.score, 4),
+        usage=_workflow_usage(saved),
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/finish",
+    response_model=WorkflowFinishResponse,
+)
+def workflow_finish_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    body: workflow.FinishRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    write_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowFinishResponse:
+    """Aprova o horizonte e grava o pacote: a story aprovada no workspace e o
+    item de backlog com os valores e o horizonte aprovados, ligado a ela.
+
+    Tudo e interno ao workspace (nenhuma acao externa) e numa transacao so:
+    ou grava os dois, ou nenhum."""
+    if not x_workspace_token:
+        raise _not_found()
+    write_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        run = _workflow_run(conn, workspace_id, run_id, x_workspace_token, "finish")
+        generated = run.generated["story"]
+        approved_story = run.approved["story"]
+        values = run.approved["priority"]["values"]
+        generation_id = str(generated["generation_id"])
+        kept_ids = set(run.approved["context"]["passage_ids"])
+        sources = [
+            {**p, "kind": "document"} for p in run.passages if str(p["chunk_id"]) in kept_ids
+        ]
+        edited = list(approved_story.get("edited_sections") or [])
+        record = stories.StoryRecordIn(
+            prompt_version=str(generated["prompt_version"]),
+            input=run.description,
+            story=stories.StoredStory.model_validate(approved_story["story"]),
+            sources=sources,
+            edited_sections=edited,
+            version=stories.VersionIn(
+                author="user" if edited else "ai", action="edit" if edited else "generate"
+            ),
+        )
+        try:
+            stories.save_story(conn, workspace_id, generation_id, record)
+        except stories.StoryLimitError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=STORY_LIMIT_DETAIL
+            ) from exc
+        linked = backlog.from_story(generation_id, record.story.model_dump(), sources, None, False)
+        data = linked.fields.model_dump(exclude_unset=True)
+        data.update(values)
+        if body.horizon is not None:
+            data["horizon"] = body.horizon
+        try:
+            item = backlog_store.create_item(
+                conn,
+                workspace_id,
+                backlog.ItemCreate.model_validate(data),
+                source="human",
+                linked=linked,
+            )
+        except backlog_store.BacklogFullError as exc:
+            raise _backlog_errors(exc) from exc
+        suggested = run.generated.get("horizon", {}).get("horizon")
+        if body.horizon is None:
+            horizon_decision = "discarded"
+        else:
+            horizon_decision = "approved" if body.horizon == suggested else "edited"
+        saved = workflow.save_step(
+            conn,
+            run_id,
+            "done",
+            approved={"horizon": {"horizon": body.horizon, "decision": horizon_decision}},
+            item_id=item.id,
+        )
+    _log_workflow(
+        "finish",
+        saved,
+        item=item.id,
+        generation_id=generation_id,
+        horizon=body.horizon or "-",
+        decision=horizon_decision,
+    )
+    return WorkflowFinishResponse(
+        run_id=saved.id,
+        stage=saved.stage,
+        generation_id=generation_id,
+        item=_backlog_out(item),
+        usage=_workflow_usage(saved),
     )

@@ -14,7 +14,7 @@ import {
   plannedModules,
 } from "./status.ts";
 
-test("navigation has the nine modules of the plan, in order", () => {
+test("navigation has the ten modules of the plan, in order", () => {
   assert.deepEqual(
     MODULES.map((item) => item.label),
     [
@@ -25,6 +25,7 @@ test("navigation has the nine modules of the plan, in order", () => {
       "Backlog",
       "Roadmap",
       "Evals",
+      "Workflow",
       "Metrics & costs",
       "Case",
     ],
@@ -54,11 +55,19 @@ test("every module without its own page resolves to a planned page (no 404)", ()
   assert.equal(findPlannedModule("user-story"), undefined);
 });
 
-test("only the home, RAG context, the User Story Generator, Feedback, Backlog, Roadmap and Evals are live", () => {
+test("only the home, RAG context, the User Story Generator, Feedback, Backlog, Roadmap, Evals and Workflow are live", () => {
   assert.deepEqual(
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
-    ["home", "rag-context", "user-stories", "feedback", "backlog", "roadmap", "evals"],
+    ["home", "rag-context", "user-stories", "feedback", "backlog", "roadmap", "evals", "workflow"],
   );
+});
+
+test("Workflow has its own page and is live since F7 Session 1", () => {
+  const workflow = MODULES.find((item) => item.slug === "workflow");
+  assert.equal(workflow?.href, "/workflow");
+  assert.equal(workflow?.status, "live");
+  assert.equal(findPlannedModule("workflow"), undefined);
+  assert.match(workflow?.summary ?? "", /approve, edit or discard/);
 });
 
 test("Evals has its own page and is live since F6 Session 4", () => {
