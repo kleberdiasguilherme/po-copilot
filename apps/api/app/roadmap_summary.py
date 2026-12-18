@@ -233,7 +233,11 @@ def verify(text: str, table: SummaryTable) -> list[str]:
 
 
 def readable(text: str, table: SummaryTable) -> str:
-    """Troca os rotulos pelo titulo verdadeiro (item com o horizonte)."""
+    """Troca os rotulos pelo titulo verdadeiro.
+
+    Na rodada paga (docs/evals/2026-12-roadmap-summary.md) o modelo escreveu
+    o rotulo e repetiu o titulo logo depois ("[I1] SSO with SAML is ..."),
+    apesar do prompt. A repeticao exata, logo depois do rotulo, sai aqui."""
     known = table.by_label()
 
     def swap(m: re.Match[str]) -> str:
@@ -242,7 +246,11 @@ def readable(text: str, table: SummaryTable) -> str:
             return m.group(0)
         return f"“{entry.title}”"
 
-    return _LABEL.sub(swap, text)
+    out = _LABEL.sub(swap, text)
+    for entry in sorted(known.values(), key=lambda e: len(e.title), reverse=True):
+        repeated = re.compile(rf"(“{re.escape(entry.title)}”)\s+{re.escape(entry.title)}\b", re.I)
+        out = repeated.sub(r"\1", out)
+    return out
 
 
 def named_items(text: str, table: SummaryTable) -> list[str]:

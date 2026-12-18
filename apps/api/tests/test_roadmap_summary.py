@@ -155,6 +155,13 @@ def test_readable_swaps_labels_for_real_titles() -> None:
     ]
 
 
+def test_readable_drops_a_title_repeated_after_its_label() -> None:
+    # Como na rodada paga: o modelo pos o rotulo e repetiu o titulo.
+    raw = "Now, [I1] SSO for enterprise is in progress; [I2] audit log export waits."
+    text = rs.readable(raw, table())
+    assert text == "Now, “SSO for enterprise” is in progress; “Audit log export” waits."
+
+
 def test_gherkin_summary_names_only_existing_items() -> None:
     """Feature: Executive view (US-073)
     Scenario: Summary only cites existing items"""
