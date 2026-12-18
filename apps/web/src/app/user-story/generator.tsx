@@ -74,9 +74,10 @@ import {
   actionsFor,
   applyRefinement,
   editsAtRisk,
-  parseRefinement,
   REFINE_ACTIONS,
-  refinePayload,
+  REFINE_KEPT_NOTE,
+  refineFailureMessage,
+  requestRefinement,
   type RefineAction,
   type Refinement,
 } from "./refine";
@@ -472,39 +473,42 @@ export function Generator({ children }: { children?: ReactNode }) {
       setRefineState({
         kind: "done",
         tone: "error",
-        message: "The demo server did not wake up in time. Try again shortly.",
+        message: `The demo server did not wake up in time. Try again shortly. ${REFINE_KEPT_NOTE}`,
       });
       return;
     }
     const timer = setTimeout(() => controller.abort(), REFINE_TIMEOUT_MS);
+    // F8-S3 (US-086): a falha nunca toca a story salva; so um "refined" e aplicado.
     try {
-      const response = await fetch(`${API_URL}/api/user-story/refine`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...byokHeaders(byok) },
-        body: JSON.stringify(refinePayload(result.story, action, section)),
-        signal: controller.signal,
-      });
+      const outcome = await requestRefinement(
+        fetch,
+        `${API_URL}/api/user-story/refine`,
+        byokHeaders(byok),
+        result.story,
+        action,
+        section,
+        controller.signal,
+      );
       markAwake();
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        const demoBlocked = !ownKey && (response.status === 429 || response.status === 503);
+      if (outcome.kind === "failed") {
+        const demoBlocked = !ownKey && (outcome.status === 429 || outcome.status === 503);
         setRefineState({
           kind: "done",
           tone: "error",
-          message: errorMessage(response.status, body),
+          message: refineFailureMessage(outcome.status, outcome.body),
           offerKey: demoBlocked,
         });
         return;
       }
-      const refinement = parseRefinement(body, action, section);
-      if (!refinement) {
+      if (outcome.kind === "unexpected") {
         setRefineState({
           kind: "done",
           tone: "error",
-          message: "The API returned an unexpected answer. Try again.",
+          message: `The API returned an unexpected answer. Try again. ${REFINE_KEPT_NOTE}`,
         });
         return;
       }
+      const { refinement } = outcome;
       // Secao editada pelo usuario: pergunta antes de trocar (US-056).
       const atRisk = editsAtRisk(result, refinement);
       if (atRisk.length > 0) {
@@ -517,8 +521,8 @@ export function Generator({ children }: { children?: ReactNode }) {
         kind: "done",
         tone: "error",
         message: controller.signal.aborted
-          ? "The refinement took too long and was cancelled. Try again."
-          : "Could not reach the API. Try again.",
+          ? `The refinement took too long and was cancelled. Try again. ${REFINE_KEPT_NOTE}`
+          : refineFailureMessage(null, null),
       });
     } finally {
       clearTimeout(timer);
@@ -735,9 +739,9 @@ export function Generator({ children }: { children?: ReactNode }) {
   }
 
   // Passo 2 so com a story concluida na tela; gerando, ainda e o passo 1.
-  const showingResult =
-    result !== null &&
-    (state.kind === "idle" || (state.kind === "error" && !(state.story && hasText(state.story))));
+  // F8-S3 (US-086): uma geracao que falha no meio mostra o parcial E a story
+  // anterior, com as edicoes e versoes: o erro nunca esconde trabalho salvo.
+  const showingResult = result !== null && (state.kind === "idle" || state.kind === "error");
 
   return (
     <>
@@ -941,6 +945,11 @@ export function Generator({ children }: { children?: ReactNode }) {
           {/* A story salva fica na tela fora de uma geracao em andamento — e
               tambem junto de um erro que nao trouxe parcial (um 429, por
               exemplo): o trabalho anterior nao some por causa dele. */}
+          {showingResult && state.kind === "error" && state.story && hasText(state.story) && (
+            <p className="mt-8 text-sm font-medium text-black/70 dark:text-white/70">
+              Your previous story, unchanged — with its versions and your edits:
+            </p>
+          )}
           {showingResult && (
             <ResultView
               key={result.generationId}

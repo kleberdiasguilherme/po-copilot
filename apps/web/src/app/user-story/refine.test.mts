@@ -11,8 +11,12 @@ import {
   editsAtRisk,
   parseRefinement,
   refinePayload,
+  REFINE_KEPT_NOTE,
+  refineFailureMessage,
+  requestRefinement,
   type Refinement,
 } from "./refine.ts";
+import { saveEdit } from "./edits.ts";
 import type { SavedGeneration } from "./saved.ts";
 import type { UserStory } from "./types";
 import { versionsOf, withVersion } from "./versions.ts";
@@ -187,4 +191,127 @@ test("split only touches the size warning, never an edited section", () => {
   assert.equal(outcome.saved.story.size_warning.too_big, true);
   assert.equal(outcome.saved.story.title, STORY.title);
   assert.deepEqual(outcome.saved.edited, ["story"]);
+});
+
+// --- F8-S3 (US-086): an AI error never erases work ---------------------------
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    for (const inner of Object.values(value)) deepFreeze(inner);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** A story with a user edit on the criteria: v1 (AI) and v2 (you). */
+function editedStory(): SavedGeneration {
+  const edited = saveEdit(
+    SAVED,
+    "acceptance_criteria",
+    { ...STORY, acceptance_criteria: NEW_CRITERIA },
+    NOW,
+  );
+  return deepFreeze(withVersion(edited, "user", "edit", "acceptance_criteria", NOW));
+}
+
+function fakeFetch(respond: () => Response): { fetch: typeof fetch; calls: RequestInit[] } {
+  const calls: RequestInit[] = [];
+  const impl = (async (_url: string | URL | Request, init?: RequestInit) => {
+    calls.push(init ?? {});
+    return respond();
+  }) as typeof fetch;
+  return { fetch: impl, calls };
+}
+
+/** What the generator does with a request (refineSection), without React. */
+async function refineLikeTheScreen(
+  saved: SavedGeneration,
+  fetchImpl: typeof fetch,
+): Promise<{ saved: SavedGeneration; message: string | null }> {
+  try {
+    const outcome = await requestRefinement(
+      fetchImpl,
+      "https://api.test/api/user-story/refine",
+      {},
+      saved.story,
+      "shorten",
+      "definition_of_done",
+    );
+    if (outcome.kind === "failed") {
+      return { saved, message: refineFailureMessage(outcome.status, outcome.body) };
+    }
+    if (outcome.kind === "unexpected") return { saved, message: "unexpected" };
+    return { saved: applyRefinement(saved, outcome.refinement, [], NOW).saved, message: null };
+  } catch {
+    return { saved, message: refineFailureMessage(null, null) };
+  }
+}
+
+test("a 502 in the middle of a refinement keeps the story, its versions and the user edits", async () => {
+  const saved = editedStory();
+  const before = JSON.stringify(saved);
+  const { fetch: failing, calls } = fakeFetch(
+    () =>
+      new Response(JSON.stringify({ detail: "The AI service failed. Try again." }), {
+        status: 502,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+
+  const after = await refineLikeTheScreen(saved, failing);
+
+  assert.equal(calls.length, 1);
+  assert.equal(JSON.stringify(after.saved), before);
+  assert.deepEqual(after.saved.edited, ["acceptance_criteria"]);
+  assert.deepEqual(after.saved.story.acceptance_criteria, NEW_CRITERIA);
+  assert.equal(versionsOf(after.saved).length, 2);
+  assert.equal(after.saved.input, SAVED.input);
+  assert.equal(after.message, `The AI service failed. Try again. ${REFINE_KEPT_NOTE}`);
+});
+
+test("a 502 without a JSON body, a dropped connection and a malformed answer keep the work too", async () => {
+  const saved = editedStory();
+  const before = JSON.stringify(saved);
+
+  const gateway = await refineLikeTheScreen(
+    saved,
+    fakeFetch(() => new Response("<html>Bad gateway</html>", { status: 502 })).fetch,
+  );
+  const dropped = await refineLikeTheScreen(saved, (async () => {
+    throw new TypeError("network");
+  }) as typeof fetch);
+  const malformed = await refineLikeTheScreen(
+    saved,
+    fakeFetch(() => Response.json({ action: "shorten", section: "story", patch: {} })).fetch,
+  );
+
+  assert.equal(gateway.message, `The API returned an error (HTTP 502). Try again. ${REFINE_KEPT_NOTE}`);
+  assert.equal(dropped.message, `Could not reach the API. Try again. ${REFINE_KEPT_NOTE}`);
+  assert.equal(malformed.message, "unexpected");
+  for (const outcome of [gateway, dropped, malformed]) {
+    assert.equal(JSON.stringify(outcome.saved), before);
+  }
+});
+
+test("the same path applies a good answer as a new version (the test above is not vacuous)", async () => {
+  const saved = editedStory();
+  const { fetch: ok, calls } = fakeFetch(() =>
+    Response.json({
+      action: "shorten",
+      section: "definition_of_done",
+      patch: { definition_of_done: ["Tested"] },
+    }),
+  );
+
+  const after = await refineLikeTheScreen(saved, ok);
+
+  assert.equal(after.message, null);
+  assert.deepEqual(after.saved.story.definition_of_done, ["Tested"]);
+  assert.deepEqual(after.saved.story.acceptance_criteria, NEW_CRITERIA);
+  assert.equal(versionsOf(after.saved).length, 3);
+  assert.deepEqual(JSON.parse(String(calls[0].body)), {
+    action: "shorten",
+    section: "definition_of_done",
+    story: saved.story,
+  });
 });

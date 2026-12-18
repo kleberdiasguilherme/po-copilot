@@ -28,7 +28,7 @@ The panel shows the Claude Desktop config and the Claude Code command with your 
 **Copy …** copies them with the token.
 
 The token gives read access to the workspace: treat it like a password. To revoke it,
-**Delete workspace** (workspaces are also deleted after 7 days without use).
+**Delete this workspace now** (workspaces are also deleted after 7 days without use).
 
 ## 2a. Claude Desktop
 

@@ -308,7 +308,7 @@ def test_delete_workspace_takes_objectives_and_metrics(client: TestClient, pg: D
     objective = new_objective(client, workspace_id, token, title="X")
     new_metric(client, workspace_id, token, name="Y", objective_id=objective["objective_id"])
     add(client, workspace_id, token, title="A", objective_id=objective["objective_id"])
-    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 204
+    assert client.delete(f"/api/workspaces/{workspace_id}", headers=token).status_code == 200
     with pg.connect() as conn:
         for table in ("objectives", "metrics"):
             row = conn.execute(

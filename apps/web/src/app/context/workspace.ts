@@ -153,6 +153,44 @@ export function documentsUrl(workspaceId: string, confirmPersonalData: boolean):
   return confirmPersonalData ? `${base}?confirm_personal_data=true` : base;
 }
 
+// --- Controle de dados (F8-S3, US-086) --------------------------------------
+
+export function exportUrl(workspaceId: string): string {
+  return `/api/workspaces/${workspaceId}/export`;
+}
+
+/** The file name of the download, with the day: one file per export. */
+export function exportFileName(now: Date = new Date()): string {
+  return `po-copilot-workspace-${now.toISOString().slice(0, 10)}.json`;
+}
+
+export const DELETE_CONFIRM_TEXT =
+  "Delete this workspace now? Its documents, passages, questions, stories, feedback, backlog, roadmap, workflow runs and audit trail are deleted at once, for good. Download your data first if you want a copy.";
+
+function plural(count: number, label: string): string {
+  // "documents" -> "1 document"; "other records" -> "1 other record".
+  return count === 1 ? `1 ${label.replace(/s$/, "")}` : `${count} ${label}`;
+}
+
+/**
+ * The confirmation after DELETE /api/workspaces/{id}: what the server says it
+ * removed. A 404 (already gone) or an unexpected body gets a generic line.
+ */
+export function deletionMessage(status: number, body: unknown): string {
+  const browserNote =
+    " Stories kept in this browser stay until you delete them on the User Story page.";
+  if (status === 404) return `This workspace was already deleted.${browserNote}`;
+  const deleted = (body as { deleted?: unknown } | null)?.deleted;
+  if (typeof deleted !== "object" || deleted === null) {
+    return `Workspace deleted, with everything in it.${browserNote}`;
+  }
+  const parts = Object.entries(deleted as Record<string, unknown>)
+    .filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0)
+    .map(([label, count]) => plural(count, label));
+  const what = parts.length > 0 ? parts.join(", ") : "it was empty";
+  return `Workspace deleted now: ${what}. Nothing of it is left on the server.${browserNote}`;
+}
+
 export function parseAnswer(value: unknown): AskResponse | null {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Record<string, unknown>;
