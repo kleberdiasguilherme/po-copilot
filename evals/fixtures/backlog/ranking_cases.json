@@ -109,5 +109,87 @@
         { "item_id": "D2", "position": null, "score": null, "held_back": false, "waits_for": [], "missing": ["Effort"], "excluded": null, "explanation": "Not ranked: fill in Effort." }
       ]
     }
+  ],
+  "_about_decisions": "Human decisions on top of the computed order (F4-S4, US-068): apply_decisions in app/prioritization.py and applyDecisions in prioritization.ts. 'ranked' is the computed order; 'order' is the final order (position = index + 1).",
+  "decision_cases": [
+    {
+      "name": "no decisions keeps the computed order",
+      "ranked": ["A", "B", "C", "D", "E"],
+      "decisions": [],
+      "expected": { "order": ["A", "B", "C", "D", "E"], "rejected": [], "shifted": [] }
+    },
+    {
+      "name": "Gherkin: B placed at #5 is at #5",
+      "ranked": ["A", "B", "C", "D", "E", "F"],
+      "decisions": [{ "item_id": "B", "action": "change", "position": 5, "order": 1 }],
+      "expected": { "order": ["A", "C", "D", "E", "B", "F"], "rejected": [], "shifted": [] }
+    },
+    {
+      "name": "Gherkin: recalculated with B computed #1, B stays at #5",
+      "ranked": ["B", "A", "C", "D", "E", "F"],
+      "decisions": [{ "item_id": "B", "action": "change", "position": 5, "order": 1 }],
+      "expected": { "order": ["A", "C", "D", "E", "B", "F"], "rejected": [], "shifted": [] }
+    },
+    {
+      "name": "reject takes the item out of the order",
+      "ranked": ["A", "B", "C"],
+      "decisions": [{ "item_id": "B", "action": "reject", "position": null, "order": 1 }],
+      "expected": { "order": ["A", "C"], "rejected": ["B"], "shifted": [] }
+    },
+    {
+      "name": "approve keeps the position it was approved at, even after the computed order changes",
+      "ranked": ["C", "A", "B"],
+      "decisions": [{ "item_id": "A", "action": "approve", "position": 1, "order": 1 }],
+      "expected": { "order": ["A", "C", "B"], "rejected": [], "shifted": [] }
+    },
+    {
+      "name": "two decisions on the same position: the older one keeps it",
+      "ranked": ["A", "B", "C", "D", "E"],
+      "decisions": [
+        { "item_id": "D", "action": "change", "position": 2, "order": 1 },
+        { "item_id": "E", "action": "change", "position": 2, "order": 2 }
+      ],
+      "expected": { "order": ["A", "D", "E", "B", "C"], "rejected": [], "shifted": ["E"] }
+    },
+    {
+      "name": "an older decision keeps its slot even when a newer one asks for an earlier one",
+      "ranked": ["A", "B", "C", "D", "E"],
+      "decisions": [
+        { "item_id": "A", "action": "change", "position": 3, "order": 1 },
+        { "item_id": "B", "action": "change", "position": 2, "order": 2 },
+        { "item_id": "C", "action": "change", "position": 2, "order": 3 }
+      ],
+      "expected": { "order": ["D", "B", "A", "C", "E"], "rejected": [], "shifted": ["C"] }
+    },
+    {
+      "name": "a position past the end goes to the last place",
+      "ranked": ["A", "B", "C"],
+      "decisions": [{ "item_id": "A", "action": "change", "position": 10, "order": 1 }],
+      "expected": { "order": ["B", "C", "A"], "rejected": [], "shifted": [] }
+    },
+    {
+      "name": "no free slot below: the nearest free one above",
+      "ranked": ["A", "B", "C"],
+      "decisions": [
+        { "item_id": "A", "action": "change", "position": 3, "order": 1 },
+        { "item_id": "B", "action": "change", "position": 3, "order": 2 }
+      ],
+      "expected": { "order": ["C", "B", "A"], "rejected": [], "shifted": ["B"] }
+    },
+    {
+      "name": "a decision on an item that is not ranked does not apply",
+      "ranked": ["A", "B"],
+      "decisions": [{ "item_id": "X", "action": "change", "position": 1, "order": 1 }],
+      "expected": { "order": ["A", "B"], "rejected": [], "shifted": [] }
+    },
+    {
+      "name": "a rejection shortens the list and a later pin is clamped to it",
+      "ranked": ["A", "B", "C", "D"],
+      "decisions": [
+        { "item_id": "C", "action": "reject", "position": null, "order": 1 },
+        { "item_id": "D", "action": "change", "position": 4, "order": 2 }
+      ],
+      "expected": { "order": ["A", "B", "D"], "rejected": ["C"], "shifted": [] }
+    }
   ]
 }

@@ -2752,6 +2752,8 @@ class BacklogItemOut(BaseModel):
     provenance: dict[str, str]
     # F4-S2: {"reach": {"value", "reason", "applied", "kept"?, "confirmed"?}, ...}
     suggestions: dict[str, Any]
+    # F4-S4 (US-069): objetivo ou metrica, texto livre provisorio ate a F5.
+    objective: str | None = None
     story: dict[str, Any] | None
     story_linked: bool
     opportunity: dict[str, Any] | None
@@ -2799,6 +2801,7 @@ def _backlog_out(item: backlog_store.StoredItem) -> BacklogItemOut:
         status=item.status,
         provenance=item.provenance,
         suggestions=item.suggestions,
+        objective=item.objective,
         story=item.story,
         story_linked=item.story_linked,
         opportunity=item.opportunity,
@@ -3140,6 +3143,33 @@ class RankedRowOut(BaseModel):
     explanation: str
     # A da ultima justificativa gerada, se este item estava nela.
     rationale: RationaleOut | None = None
+    # F4-S4 (US-068): a posicao depois das decisoes humanas (`position` e a
+    # calculada). None para quem nao foi ranqueado ou foi rejeitado.
+    final_position: int | None = None
+    # A decisao em vigor do item, se houver.
+    decision: "DecisionOut | None" = None
+    # Fixado, mas outra decisao mais antiga ficou com a posicao pedida.
+    decision_shifted: bool = False
+
+
+class DecisionOut(BaseModel):
+    decision_id: uuid.UUID
+    # None se o item foi apagado depois (o registro fica, com o titulo).
+    item_id: uuid.UUID | None
+    item_title: str
+    action: Literal["approve", "change", "reject", "clear"]
+    position: int | None
+    reason: str
+    decided_by: str
+    config: dict[str, Any]
+    # {"computed_position", "position", "decision": {"action", "position"} | None}
+    before: dict[str, Any]
+    # {"position"}: a posicao final depois da decisao.
+    after: dict[str, Any]
+    created_at: datetime
+
+
+RankedRowOut.model_rebuild()
 
 
 class RationaleMetaOut(BaseModel):
@@ -3219,16 +3249,57 @@ def _evidence_notes(
     return notes
 
 
+def _decision_out(d: backlog_store.StoredDecision) -> DecisionOut:
+    return DecisionOut(
+        decision_id=d.id,
+        item_id=d.item_id,
+        item_title=d.item_title,
+        action=d.action,  # type: ignore[arg-type]
+        position=d.position,
+        reason=d.reason,
+        decided_by=d.decided_by,
+        config=d.config,
+        before=d.before,
+        after=d.after,
+        created_at=d.created_at,
+    )
+
+
+def _pure_decisions(
+    decisions: list[backlog_store.StoredDecision],
+) -> list[prioritization.Decision]:
+    return [
+        prioritization.Decision(
+            item_id=str(d.item_id),
+            action=d.action,  # type: ignore[arg-type]
+            position=d.position,
+            order=d.seq,
+        )
+        for d in decisions
+        if d.item_id is not None and d.action != "clear"
+    ]
+
+
+def _decided(
+    ranking: prioritization.Ranking, decisions: list[prioritization.Decision]
+) -> prioritization.DecidedOrder:
+    return prioritization.apply_decisions([r.item_id for r in ranking.ranked], decisions)
+
+
 def _ranking_response(
     ranking: prioritization.Ranking,
     items: list[backlog_store.StoredItem],
     saved: backlog_store.StoredRanking | None,
+    decisions: list[backlog_store.StoredDecision] | None = None,
 ) -> RankingResponse:
     titles = {str(i.id): i.title for i in items}
     saved_rows = {r["item_id"]: r for r in saved.rows} if saved else {}
+    current = {str(d.item_id): d for d in decisions or [] if d.item_id is not None}
+    decided = _decided(ranking, _pure_decisions(decisions or []))
     rows: list[RankedRowOut] = []
     for row in ranking.rows:
         stored = saved_rows.get(row.item_id)
+        decision = current.get(row.item_id)
         rows.append(
             RankedRowOut(
                 item_id=uuid.UUID(row.item_id),
@@ -3252,6 +3323,9 @@ def _ranking_response(
                     if stored
                     else None
                 ),
+                final_position=decided.position(row.item_id),
+                decision=_decision_out(decision) if decision else None,
+                decision_shifted=row.item_id in decided.shifted,
             )
         )
     meta = None
@@ -3286,8 +3360,9 @@ def backlog_ranking_endpoint(
         _authenticated(conn, workspace_id, x_workspace_token)
         items = backlog_store.list_items(conn, workspace_id)
         saved = backlog_store.get_ranking(conn, workspace_id)
+        decisions = backlog_store.current_decisions(conn, workspace_id)
     ranking = prioritization.rank([_inputs(i) for i in items], config)
-    return _ranking_response(ranking, items, saved)
+    return _ranking_response(ranking, items, saved, decisions)
 
 
 @app.post(
@@ -3376,6 +3451,7 @@ def backlog_rationale_endpoint(
             retried=result.retried,
         )
         saved = backlog_store.get_ranking(conn, workspace_id)
+        decisions = backlog_store.current_decisions(conn, workspace_id)
     # So contagens e ids no log: titulos e paragrafos sao do visitante.
     logger.info(
         "backlog rationale workspace=%s model_kind=%s items=%d verified=%d discarded=%d"
@@ -3395,7 +3471,7 @@ def backlog_rationale_endpoint(
         f"{cost:.6f}" if cost is not None else "unknown",
         latency_ms,
     )
-    return _ranking_response(ranking, items, saved)
+    return _ranking_response(ranking, items, saved, decisions)
 
 
 @app.post(
@@ -3539,6 +3615,187 @@ def backlog_confirm_endpoint(
         ",".join(body.fields),
     )
     return BacklogItemResponse(item=_backlog_out(item), created=False)
+
+
+# --- Decisao humana (F4-S4, US-068) ------------------------------------------
+# Aprovar, alterar ou rejeitar a posicao calculada, sempre com motivo. A
+# decisao fixa o item: o recalculo (no codigo, sem modelo) nunca a sobrescreve,
+# so mostra a posicao calculada ao lado. Nao chama modelo nenhum. O motivo e o
+# nome sao do visitante: nunca vao para o log.
+
+MAX_DECISION_REASON_CHARS = 500
+MAX_DECIDED_BY_CHARS = 80
+DEFAULT_DECIDED_BY = "Anonymous (this workspace)"
+DECISION_REASON_REQUIRED_DETAIL = "A reason is required for every decision. Nothing was saved."
+DECISION_NOT_RANKED_DETAIL = (
+    "This item is not in the computed ranking (an input is missing, or it is done or dropped)."
+    " Fill in its inputs or reopen it first; a decision needs a ranked item."
+)
+DECISION_POSITION_DETAIL = "Pick a position from 1 to {n}."
+DECISION_NOTHING_TO_CLEAR_DETAIL = "This item has no decision to clear."
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # approve: fica na posicao calculada agora; change: vai para `position`;
+    # reject: sai da ordem; clear: retira a decisao em vigor.
+    action: Literal["approve", "change", "reject", "clear"]
+    position: int | None = Field(default=None, ge=1, le=backlog.MAX_ITEMS_PER_WORKSPACE)
+    # O tamanho e conferido a mao, para a mensagem de motivo vazio ser clara.
+    reason: str = Field(default="", max_length=MAX_DECISION_REASON_CHARS * 2)
+    decided_by: str | None = Field(default=None, max_length=MAX_DECIDED_BY_CHARS)
+    # As opcoes do ranking que o usuario esta vendo: a posicao calculada vem delas.
+    config: prioritization.PriorityConfig = Field(default_factory=prioritization.PriorityConfig)
+
+
+class DecisionResponse(BaseModel):
+    decision: DecisionOut
+
+
+class DecisionLogResponse(BaseModel):
+    # As decisoes em vigor, da mais antiga para a mais nova.
+    current: list[DecisionOut]
+    # O registro inteiro (ate 100), da mais nova para a mais antiga.
+    log: list[DecisionOut]
+
+
+def _reason(text: str) -> str:
+    reason = " ".join(text.split())
+    if not reason:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=DECISION_REASON_REQUIRED_DETAIL,
+        )
+    if len(reason) > MAX_DECISION_REASON_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Keep the reason under {MAX_DECISION_REASON_CHARS} characters.",
+        )
+    return reason
+
+
+@app.get("/api/workspaces/{workspace_id}/backlog/decisions", response_model=DecisionLogResponse)
+def backlog_decisions_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> DecisionLogResponse:
+    """As decisoes em vigor e o registro de todas (quem, quando, antes/depois, motivo)."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        current = backlog_store.current_decisions(conn, workspace_id)
+        log = backlog_store.decision_log(conn, workspace_id)
+    return DecisionLogResponse(
+        current=[_decision_out(d) for d in current], log=[_decision_out(d) for d in log]
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/backlog/{item_id}/decision",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DecisionResponse,
+)
+def backlog_decision_endpoint(
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    body: DecisionRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> DecisionResponse:
+    """Grava uma decisao sobre a posicao de um item. O motivo e obrigatorio:
+    sem ele, nada e gravado (422). A posicao calculada e a final, antes e
+    depois, sao calculadas aqui, com as opcoes que o usuario esta vendo."""
+    if not x_workspace_token:
+        raise _not_found()
+    reason = _reason(body.reason)
+    decided_by = " ".join((body.decided_by or "").split()) or DEFAULT_DECIDED_BY
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        backlog_store.lock_workspace(conn, workspace_id)
+        items = backlog_store.list_items(conn, workspace_id)
+        item = next((i for i in items if i.id == item_id), None)
+        if item is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+            )
+        current = backlog_store.current_decisions(conn, workspace_id)
+        ranking = prioritization.rank([_inputs(i) for i in items], body.config)
+        computed = {r.item_id: r.position for r in ranking.ranked}
+        key = str(item_id)
+        previous = next((d for d in current if d.item_id == item_id), None)
+        others = [d for d in _pure_decisions(current) if d.item_id != key]
+        before_order = _decided(ranking, _pure_decisions(current))
+
+        position: int | None = None
+        if body.action == "clear":
+            if previous is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=DECISION_NOTHING_TO_CLEAR_DETAIL,
+                )
+            after_decisions = others
+        else:
+            if key not in computed:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=DECISION_NOT_RANKED_DETAIL,
+                )
+            if body.action == "approve":
+                position = computed[key]
+            elif body.action == "change":
+                # Vagas na ordem: os ranqueados menos os rejeitados (sem contar
+                # este item, se ele mesmo estava rejeitado).
+                size = len([i for i in computed if i == key or i not in before_order.rejected])
+                if body.position is None or body.position > size:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=DECISION_POSITION_DETAIL.format(n=size),
+                    )
+                position = body.position
+            new = prioritization.Decision(
+                item_id=key,
+                action=body.action,
+                position=position,
+                order=max((d.seq for d in current), default=0) + 1,
+            )
+            after_decisions = [*others, new]
+        after_order = _decided(ranking, after_decisions)
+        decision = backlog_store.record_decision(
+            conn,
+            workspace_id,
+            item_id=item_id,
+            item_title=item.title,
+            action=body.action,
+            position=position,
+            reason=reason,
+            decided_by=decided_by,
+            config=body.config.model_dump(),
+            before={
+                "computed_position": computed.get(key),
+                "position": before_order.position(key),
+                "decision": (
+                    {"action": previous.action, "position": previous.position} if previous else None
+                ),
+            },
+            after={"position": after_order.position(key)},
+        )
+    # Sem motivo nem nome no log: sao texto do visitante.
+    logger.info(
+        "backlog decision workspace=%s item=%s action=%s computed=%s before=%s after=%s",
+        workspace_id,
+        item_id,
+        body.action,
+        computed.get(key),
+        before_order.position(key),
+        after_order.position(key),
+    )
+    return DecisionResponse(decision=_decision_out(decision))
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:

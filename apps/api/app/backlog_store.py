@@ -65,6 +65,8 @@ class StoredItem:
     updated_at: datetime
     # {campo: {"value", "reason", "applied"}}: o que a IA sugeriu e por que.
     suggestions: dict[str, Any]
+    # F4-S4 (US-069): objetivo ou metrica, texto livre provisorio.
+    objective: str | None = None
 
     def value(self, name: str) -> Any:
         return getattr(self, name)
@@ -74,7 +76,7 @@ _COLUMNS = (
     "id, external_id, title, description, reach, impact, confidence, effort, risk,"
     " dependencies, estimated_cost, evidence, status, provenance, story,"
     " story_generation_id, opportunity, opportunity_id, created_at, updated_at,"
-    " business_value, time_criticality, risk_reduction, suggestions"
+    " business_value, time_criticality, risk_reduction, suggestions, objective"
 )
 
 
@@ -104,6 +106,7 @@ def _item(r: tuple[Any, ...]) -> StoredItem:
         created_at=r[18],
         updated_at=r[19],
         suggestions=dict(r[23] or {}),
+        objective=r[24],
     )
 
 
@@ -161,9 +164,9 @@ def _insert(
         "INSERT INTO backlog_items (id, workspace_id, external_id, title, description, reach,"
         " impact, confidence, effort, risk, dependencies, estimated_cost, evidence, status,"
         " provenance, story_generation_id, story, opportunity_id, opportunity,"
-        " business_value, time_criticality, risk_reduction)"
+        " business_value, time_criticality, risk_reduction, objective)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
-        " %s, %s, %s)"
+        " %s, %s, %s, %s)"
         f" RETURNING {_COLUMNS}",
         (
             item_id,
@@ -188,6 +191,7 @@ def _insert(
             values.get("business_value"),
             values.get("time_criticality"),
             values.get("risk_reduction"),
+            values.get("objective"),
         ),
     ).fetchone()
     assert row is not None
@@ -506,3 +510,113 @@ def story_for_backlog(
     if row is None:
         return None
     return row[0], row[1], row[2], row[3] is not None
+
+
+# --- Decisoes humanas (F4-S4, US-068) -----------------------------------------
+
+
+@dataclass(frozen=True)
+class StoredDecision:
+    id: uuid.UUID
+    seq: int
+    item_id: uuid.UUID | None
+    item_title: str
+    action: str
+    position: int | None
+    reason: str
+    decided_by: str
+    config: dict[str, Any]
+    before: dict[str, Any]
+    after: dict[str, Any]
+    created_at: datetime
+
+
+_DECISION_COLUMNS = (
+    "id, seq, item_id, item_title, action, position, reason, decided_by, config, before,"
+    " after, created_at"
+)
+
+
+def _decision(r: tuple[Any, ...]) -> StoredDecision:
+    return StoredDecision(
+        id=r[0],
+        seq=r[1],
+        item_id=r[2],
+        item_title=r[3],
+        action=r[4],
+        position=r[5],
+        reason=r[6],
+        decided_by=r[7],
+        config=dict(r[8] or {}),
+        before=dict(r[9] or {}),
+        after=dict(r[10] or {}),
+        created_at=r[11],
+    )
+
+
+def lock_workspace(conn: psycopg.Connection, workspace_id: uuid.UUID) -> None:
+    """Uma decisao por vez no workspace: o "antes" e o "depois" gravados sao
+    os de uma tabela que ninguem mudou no meio."""
+    conn.execute("SELECT 1 FROM workspaces WHERE id = %s FOR UPDATE", (workspace_id,))
+
+
+def current_decisions(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[StoredDecision]:
+    """A decisao em vigor de cada item (a ultima; "clear" retira), da mais
+    antiga para a mais nova. Item apagado fica de fora (o registro fica)."""
+    rows = conn.execute(
+        f"SELECT DISTINCT ON (item_id) {_DECISION_COLUMNS} FROM backlog_decisions"
+        " WHERE workspace_id = %s AND item_id IS NOT NULL ORDER BY item_id, seq DESC",
+        (workspace_id,),
+    ).fetchall()
+    found = [_decision(r) for r in rows]
+    return sorted((d for d in found if d.action != "clear"), key=lambda d: d.seq)
+
+
+def decision_log(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, limit: int = 100
+) -> list[StoredDecision]:
+    """O registro de decisoes, da mais nova para a mais antiga."""
+    rows = conn.execute(
+        f"SELECT {_DECISION_COLUMNS} FROM backlog_decisions WHERE workspace_id = %s"
+        " ORDER BY seq DESC LIMIT %s",
+        (workspace_id, limit),
+    ).fetchall()
+    return [_decision(r) for r in rows]
+
+
+def record_decision(
+    conn: psycopg.Connection,
+    workspace_id: uuid.UUID,
+    *,
+    item_id: uuid.UUID,
+    item_title: str,
+    action: str,
+    position: int | None,
+    reason: str,
+    decided_by: str,
+    config: dict[str, Any],
+    before: dict[str, Any],
+    after: dict[str, Any],
+) -> StoredDecision:
+    """Acrescenta uma decisao ao registro (nunca muda uma linha antiga)."""
+    row = conn.execute(
+        "INSERT INTO backlog_decisions (id, workspace_id, item_id, item_title, action, position,"
+        " reason, decided_by, config, before, after)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        f" RETURNING {_DECISION_COLUMNS}",
+        (
+            uuid.uuid4(),
+            workspace_id,
+            item_id,
+            item_title,
+            action,
+            position,
+            reason,
+            decided_by,
+            Jsonb(config),
+            Jsonb(before),
+            Jsonb(after),
+        ),
+    ).fetchone()
+    assert row is not None
+    return _decision(row)

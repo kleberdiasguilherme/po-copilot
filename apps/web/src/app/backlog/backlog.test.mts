@@ -53,6 +53,7 @@ const ITEM: BacklogItem = {
   status: "new",
   provenance: { title: "imported", reach: "imported", impact: "imported", effort: "human", evidence: "imported" },
   suggestions: {},
+  objective: null,
   story: null,
   story_linked: false,
   opportunity: null,
@@ -186,4 +187,16 @@ test("import errors list the rows", () => {
     importNote({ imported: 2, ignored_columns: ["owner"], skipped_empty: 1 }),
     "Imported 2 items. Ignored columns: owner. 1 empty row skipped.",
   );
+});
+
+test("US-069: the objective is sent only when it changes, trimmed, and blank clears it", () => {
+  const typed = formToFields({ ...formFromItem(ITEM), objective: "  Churn below 3%  " });
+  assert.ok(typeof typed !== "string");
+  assert.deepEqual(patchBody(ITEM, typed), { objective: "Churn below 3%" });
+  const withObjective = { ...ITEM, objective: "Churn below 3%" };
+  assert.equal(formFromItem(withObjective).objective, "Churn below 3%");
+  const cleared = formToFields({ ...formFromItem(withObjective), objective: "   " });
+  assert.ok(typeof cleared !== "string");
+  assert.deepEqual(patchBody(withObjective, cleared), { objective: null });
+  assert.match(String(formToFields({ ...EMPTY_FORM, title: "x", objective: "x".repeat(201) })), /under 200/);
 });

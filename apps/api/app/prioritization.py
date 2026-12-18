@@ -321,3 +321,75 @@ def explain(row: RankedRow, config: PriorityConfig, titles: dict[str, str]) -> s
 
 def _quoted(titles: dict[str, str], item_id: str) -> str:
     return f"“{titles.get(item_id, 'another item')}”"
+
+
+# --- Decisao humana (F4-S4, US-068) -------------------------------------------
+
+DecisionAction = Literal["approve", "change", "reject"]
+
+
+@dataclass(frozen=True)
+class Decision:
+    """A decisao em vigor de um item. `position` e a posicao fixada (approve e
+    change); `order` e a ordem em que as decisoes foram tomadas (a mais antiga
+    fica com a vaga num conflito)."""
+
+    item_id: str
+    action: DecisionAction
+    position: int | None
+    order: int
+
+
+@dataclass(frozen=True)
+class DecidedOrder:
+    # A ordem final dos itens ranqueados (posicao = indice + 1), sem os rejeitados.
+    order: list[str]
+    # Rejeitados pelo usuario, na ordem calculada.
+    rejected: list[str]
+    # Fixados que nao couberam na posicao pedida (outra decisao mais antiga
+    # ficou com ela).
+    shifted: list[str]
+
+    def position(self, item_id: str) -> int | None:
+        return self.order.index(item_id) + 1 if item_id in self.order else None
+
+
+def apply_decisions(ranked_ids: Sequence[str], decisions: Sequence[Decision]) -> DecidedOrder:
+    """A ordem calculada (`ranked_ids`) com as decisoes humanas por cima. O
+    calculo nunca sobrescreve uma decisao: o item fixado fica na posicao que o
+    usuario escolheu, e os outros preenchem as vagas na ordem calculada.
+
+    - reject: o item sai da ordem (vai para `rejected`);
+    - approve / change: o item fica na `position` (limitada ao tamanho da
+      lista). Se duas decisoes pedem a mesma vaga, a mais antiga fica com
+      ela; a outra vai para a proxima vaga livre abaixo (ou, se nao houver,
+      a mais proxima acima) e entra em `shifted`.
+
+    Decisao de item que nao esta na ordem calculada (falta entrada, fechado)
+    nao se aplica: volta a valer quando ele for ranqueado de novo."""
+    ranked = list(ranked_ids)
+    present = set(ranked)
+    active = {
+        d.item_id: d for d in sorted(decisions, key=lambda d: d.order) if d.item_id in present
+    }
+    rejected = [i for i in ranked if i in active and active[i].action == "reject"]
+    pool = [i for i in ranked if i not in rejected]
+    size = len(pool)
+    slots: list[str | None] = [None] * size
+    shifted: list[str] = []
+    # A mais antiga primeiro: ela fica com a vaga que pediu.
+    pins = sorted(
+        (d for d in active.values() if d.action != "reject" and d.position is not None),
+        key=lambda d: d.order,
+    )
+    for pin in pins:
+        target = min(max(pin.position or 1, 1), size) - 1
+        free_below = [n for n in range(target, size) if slots[n] is None]
+        slot = free_below[0] if free_below else max(n for n in range(size) if slots[n] is None)
+        slots[slot] = pin.item_id
+        if slot != target:
+            shifted.append(pin.item_id)
+    pinned = {p.item_id for p in pins}
+    rest = iter(i for i in pool if i not in pinned)
+    order = [s if s is not None else next(rest) for s in slots]
+    return DecidedOrder(order=order, rejected=rejected, shifted=shifted)

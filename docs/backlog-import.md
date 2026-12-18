@@ -26,6 +26,7 @@
 | `estimated_cost` | `cost` | no | Number ≥ 0, any currency |
 | `status` | | no | `new` (default), `ready`, `in progress`, `done`, `dropped` |
 | `evidence` | | no | URLs starting with `http://` or `https://`, separated by spaces or `\|` |
+| `objective` | `metric`, `objective metric` | no | The objective or metric the item serves, free text up to 200 characters (provisional until objectives get their own page in F5) |
 
 **Numbers:** a dot is the decimal separator. A decimal comma (`1,5`) is accepted only when the file is separated by semicolons or tabs; in a comma-separated file `"1,200"` is rejected as ambiguous. No thousands separators.
 
