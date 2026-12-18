@@ -97,6 +97,7 @@ export const NEVER_STORED: string[] = [
   "Your Linear key: used for the call you confirmed, then dropped.",
   "The workspace token: the server keeps only its SHA-256 hash, so not even the database can reveal it.",
   "Your IP address: used in memory for the rate limits, never written to the database.",
+  "Nothing goes to analytics, error-tracking or advertising services: the site loads no tracking script and sets no tracking cookie. Usage is counted only in the project's own database, as numbers (ADR-002).",
 ];
 
 export type HowToStep = { title: string; text: string };
