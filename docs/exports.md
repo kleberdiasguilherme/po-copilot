@@ -1,6 +1,6 @@
 # Exporting a story (US-059)
 
-Under a generated story, **What to do next → Export to Jira / Azure DevOps / Linear** has one row per format, each with **Download** (a file) and **Copy** (the same text, to paste). Nothing is sent to any tool by API: that is phase F7, with human approval.
+Under a generated story, **What to do next → Export to Jira / Azure DevOps / Linear** has one row per format, each with **Download** (a file) and **Copy** (the same text, to paste). Nothing is sent to any tool by API from here. To create the issue directly in Linear, run the story through the [refinement package](../README.md) (`/workflow`): a finished package has **Send to Linear**, which shows exactly what will be created and only sends it after **Create in Linear** (F7, US-081).
 
 Every format keeps:
 

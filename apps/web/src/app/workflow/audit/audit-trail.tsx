@@ -8,6 +8,8 @@ import { readWorkspace, workspaceHeaders, type WorkspaceCredentials } from "../.
 import { storyHref } from "../../user-story/opportunity";
 import { browserStorage } from "../../user-story/saved";
 import { markAwake, wakeApi } from "../../wake";
+import { safeLinearUrl } from "../linear";
+import { LinearExport } from "../linear-export";
 import {
   AUDIT_STEP_LABEL,
   STAGE_LABEL,
@@ -36,6 +38,7 @@ const ACTION_BADGE: Record<string, string> = {
   edited: "bg-sky-500/15 text-sky-900 dark:text-sky-300",
   discarded: "bg-black/10 text-black/70 dark:bg-white/15 dark:text-white/70",
   saved: "bg-emerald-500/15 text-emerald-900 dark:text-emerald-300",
+  exported: "bg-violet-500/15 text-violet-900 dark:text-violet-300",
 };
 const NEUTRAL_BADGE = "bg-black/5 text-black/70 dark:bg-white/10 dark:text-white/70";
 
@@ -59,6 +62,8 @@ export function AuditTrail() {
   const [trail, setTrail] = useState<Trail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Sobe depois de uma exportacao: a trilha e lida de novo, com o link.
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- le o localStorage,
@@ -111,7 +116,7 @@ export function AuditTrail() {
     return () => {
       cancelled = true;
     };
-  }, [restored, credentials, runId]);
+  }, [restored, credentials, runId, reload]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -154,6 +159,14 @@ export function AuditTrail() {
 
       {runs && <RunList runs={runs} />}
       {trail && <TrailView trail={trail} />}
+      {trail && credentials && trail.run.stage === "done" && (
+        <LinearExport
+          credentials={credentials}
+          runId={trail.run.run_id}
+          approver=""
+          onExported={() => setReload((n) => n + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -231,6 +244,7 @@ function TrailView({ trail }: { trail: Trail }) {
 function EntryView({ entry: e, changes }: { entry: AuditEntry; changes: StoryChange[] }) {
   const removed = (e.edits.removed_passage_ids as unknown[] | undefined)?.length ?? 0;
   const fields = fieldEditLines(e);
+  const issueUrl = typeof e.outputs.url === "string" ? safeLinearUrl(e.outputs.url) : null;
   return (
     <li className={`${CARD} flex flex-col gap-2 text-sm`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -241,6 +255,13 @@ function EntryView({ entry: e, changes }: { entry: AuditEntry; changes: StoryCha
         <span className="ml-auto text-xs text-black/60 dark:text-white/60">{when(e.created_at)}</span>
       </div>
       <p>{eventSummary(e)}</p>
+      {e.step === "export" && e.action === "exported" && issueUrl && (
+        <p>
+          <a className={LINK} href={issueUrl} target="_blank" rel="noopener noreferrer">
+            Open {String(e.outputs.identifier ?? "the issue")} in Linear
+          </a>
+        </p>
+      )}
 
       {e.model ? (
         <p className="text-xs text-black/60 dark:text-white/60">

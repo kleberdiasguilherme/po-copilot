@@ -22,8 +22,10 @@ from psycopg.types.json import Jsonb
 
 from app.stories import SECTION_FIELDS
 
-Step = Literal["context", "story", "priority", "horizon", "package"]
-Action = Literal["found", "generated", "suggested", "approved", "edited", "discarded", "saved"]
+Step = Literal["context", "story", "priority", "horizon", "package", "export"]
+Action = Literal[
+    "found", "generated", "suggested", "approved", "edited", "discarded", "saved", "exported"
+]
 APPROVAL_ACTIONS: tuple[str, ...] = ("approved", "edited", "discarded")
 
 # Quem aprovou, quando o usuario nao deu nome: o mesmo texto do registro de

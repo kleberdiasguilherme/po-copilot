@@ -140,3 +140,21 @@ test("the approver name goes with the approval only when given, normalized and c
   assert.deepEqual(withApprover({ horizon: "now" }, "  Ana   Lima "), { horizon: "now", approved_by: "Ana Lima" });
   assert.equal(withApprover({}, "x".repeat(200)).approved_by?.length, 80);
 });
+
+test("the Linear export shows who confirmed and the issue created (US-081)", () => {
+  const approved = entry({
+    step: "export",
+    action: "approved",
+    outputs: { team_key: "ENG", labels: ["po-copilot", "user-story"] },
+    approver: "Kleber",
+    approved_at: "2026-12-18T10:05:00Z",
+  });
+  assert.ok(isApproval(approved));
+  assert.equal(
+    eventSummary(approved),
+    "Export to Linear confirmed after reviewing the issue: team ENG, labels po-copilot, user-story.",
+  );
+  const exported = entry({ step: "export", action: "exported", outputs: { identifier: "ENG-42" } });
+  assert.ok(!isApproval(exported));
+  assert.equal(eventSummary(exported), "Issue ENG-42 created in Linear.");
+});
