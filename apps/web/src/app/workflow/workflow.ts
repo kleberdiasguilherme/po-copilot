@@ -295,8 +295,16 @@ export function withApprover<T extends object>(body: T, name: string): T & { app
   return clean ? { ...body, approved_by: clean } : body;
 }
 
-export type AuditStep = "context" | "story" | "priority" | "horizon" | "package";
-export type AuditAction = "found" | "generated" | "suggested" | "approved" | "edited" | "discarded" | "saved";
+export type AuditStep = "context" | "story" | "priority" | "horizon" | "package" | "export";
+export type AuditAction =
+  | "found"
+  | "generated"
+  | "suggested"
+  | "approved"
+  | "edited"
+  | "discarded"
+  | "saved"
+  | "exported";
 
 export type AuditSource = {
   chunk_id: string;
@@ -360,6 +368,7 @@ export const AUDIT_STEP_LABEL: Record<AuditStep, string> = {
   priority: "Suggested priority",
   horizon: "Suggested horizon",
   package: "Package",
+  export: "Export to Linear",
 };
 
 export const STAGE_LABEL: Record<string, string> = {
@@ -442,6 +451,12 @@ export function eventSummary(e: AuditEntry): string {
       return `Horizon discarded (suggested ${horizonText(e.edits.from)}): the item stays off the roadmap.`;
     case "package:saved":
       return "Package saved: the approved story and its backlog item are in your workspace.";
+    case "export:approved": {
+      const labels = Array.isArray(e.outputs.labels) ? e.outputs.labels.join(", ") : "—";
+      return `Export to Linear confirmed after reviewing the issue: team ${String(e.outputs.team_key || "—")}, labels ${labels}.`;
+    }
+    case "export:exported":
+      return `Issue ${String(e.outputs.identifier || "—")} created in Linear.`;
     default:
       return `${e.step} ${e.action}`;
   }

@@ -1,4 +1,4 @@
-"""Mascara chaves da Anthropic em todo registro de log (US-045).
+"""Mascara chaves da Anthropic e do Linear em todo registro de log (US-045, US-081).
 
 Com o "Traga sua IA", a chave do visitante passa pelo servidor a cada geracao.
 Ela nao pode parar em log nenhum — nem numa mensagem nossa, nem numa excecao do
@@ -15,11 +15,20 @@ import traceback
 # sk-ant-api03-..., sk-ant-admin01-..., e o formato dos testes (sk-ant-test-123).
 KEY_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_-]+")
 MASK = "sk-ant-***"
+# A API key pessoal do Linear (F7-S3, US-081): o mesmo tratamento da chave da
+# Anthropic. Passa pelo servidor so no cabecalho da exportacao.
+LINEAR_KEY_PATTERN = re.compile(r"lin_api_[A-Za-z0-9_-]+")
+LINEAR_MASK = "lin_api_***"
 
 
 def redact(text: str) -> str:
-    """O texto com toda chave da Anthropic trocada por `sk-ant-***`."""
-    return KEY_PATTERN.sub(MASK, text)
+    """O texto com toda chave da Anthropic trocada por `sk-ant-***` e toda
+    chave do Linear por `lin_api_***`."""
+    return LINEAR_KEY_PATTERN.sub(LINEAR_MASK, KEY_PATTERN.sub(MASK, text))
+
+
+def _has_key(text: str) -> bool:
+    return bool(KEY_PATTERN.search(text) or LINEAR_KEY_PATTERN.search(text))
 
 
 def _redact_value(value: object) -> object:
@@ -30,7 +39,7 @@ def _redact_value(value: object) -> object:
     if value is None or isinstance(value, int | float):
         return value
     text = str(value)
-    return redact(text) if KEY_PATTERN.search(text) else value
+    return redact(text) if _has_key(text) else value
 
 
 def _redact_record(record: logging.LogRecord) -> None:

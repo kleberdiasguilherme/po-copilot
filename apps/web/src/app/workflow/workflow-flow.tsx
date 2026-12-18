@@ -16,6 +16,7 @@ import { browserSessionStorage, byokHeaders, readByok, usingOwnKey } from "../us
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
+import { LinearExport } from "./linear-export";
 import {
   HORIZON_LABEL,
   IMPACT_LABEL,
@@ -846,6 +847,9 @@ export function WorkflowFlow() {
                 </div>
               )}
             </section>
+          )}
+          {finished && start && credentials && (
+            <LinearExport credentials={credentials} runId={start.run_id} approver={approver} />
           )}
         </>
       )}

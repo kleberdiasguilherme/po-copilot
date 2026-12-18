@@ -44,6 +44,7 @@ from app import (
     feedback_theme_store,
     feedback_themes,
     ingestion,
+    linear,
     prioritization,
     rag,
     rag_queries,
@@ -5659,4 +5660,303 @@ def workflow_audit_endpoint(
             for e in entries
         ],
         story_changes=[StoryChangeOut(**c) for c in changes],
+    )
+
+
+# --- Exportar para o Linear com aprovacao (F7-S3, US-081) ----------------------------
+#
+# A API key pessoal do Linear segue as regras do "Traga sua IA": vem no
+# cabecalho X-Linear-Api-Key de cada requisicao, nao e gravada, nao vai para o
+# log (log_redaction mascara lin_api_...) e nao volta em mensagem de erro.
+#
+# Tres rotas, nesta ordem:
+#   1. POST /api/linear/teams — conecta: confere a chave e lista os times.
+#   2. POST .../workflows/{run_id}/linear/preview — monta o que sera criado
+#      (time, titulo, descricao, labels) e o hash disso. Nao fala com o Linear.
+#   3. POST .../workflows/{run_id}/linear — so com confirmed=true e o hash da
+#      confirmacao: cria a issue e grava no audit_log quem confirmou e o link.
+
+LINEAR_KEY_REQUIRED_DETAIL = "Connect Linear first: paste a personal API key."
+LINEAR_KEY_FORMAT_DETAIL = (
+    "That does not look like a Linear personal API key (it starts with lin_api_)."
+)
+LINEAR_NOT_FINISHED_DETAIL = (
+    "Finish the workflow first: only an approved, saved package can be sent to Linear."
+)
+LINEAR_CHANGED_DETAIL = (
+    "What would be created changed since you reviewed it. Review the confirmation again."
+)
+LINEAR_RATE_LIMIT_DETAIL = "Too many Linear requests from you. Wait a few minutes and try again."
+LINEAR_RATE_LIMIT_REQUESTS = 20
+LINEAR_RATE_LIMIT_WINDOW_SECONDS = 3600
+
+linear_rate_limit = RateLimiter(
+    limit=LINEAR_RATE_LIMIT_REQUESTS, window_seconds=LINEAR_RATE_LIMIT_WINDOW_SECONDS
+)
+
+
+def get_linear_rate_limit() -> RateLimiter:
+    return linear_rate_limit
+
+
+def get_linear_client_factory() -> linear.LinearClientFactory:
+    """O cliente do Linear. Os testes trocam por um com transporte simulado."""
+    return linear.default_factory
+
+
+def _linear_key(value: str | None) -> str:
+    key = (value or "").strip()
+    if not key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=LINEAR_KEY_REQUIRED_DETAIL
+        )
+    # Mensagem fixa: o valor recebido nunca volta na resposta.
+    if not linear.is_key_format(key):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=LINEAR_KEY_FORMAT_DETAIL
+        )
+    return key
+
+
+def _linear_http_error(exc: linear.LinearError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.detail)
+
+
+class LinearTeamOut(BaseModel):
+    id: str
+    key: str
+    name: str
+
+
+class LinearTeamsResponse(BaseModel):
+    teams: list[LinearTeamOut]
+
+
+@app.post("/api/linear/teams", response_model=LinearTeamsResponse)
+def linear_teams_endpoint(
+    ip: str = Depends(client_ip),  # noqa: B008
+    limit: RateLimiter = Depends(get_linear_rate_limit),  # noqa: B008
+    factory: linear.LinearClientFactory = Depends(get_linear_client_factory),  # noqa: B008
+    x_linear_api_key: str | None = Header(default=None),  # noqa: B008
+) -> LinearTeamsResponse:
+    """Conectar o Linear: confere a chave e lista os times que ela enxerga. So
+    leitura no Linear; a chave nao fica no servidor."""
+    key = _linear_key(x_linear_api_key)
+    limit.enforce(ip, LINEAR_RATE_LIMIT_DETAIL)
+    try:
+        teams = factory(key).teams()
+    except linear.LinearError as exc:
+        logger.warning("linear teams failed: kind=%s", exc.kind)
+        raise _linear_http_error(exc) from None
+    logger.info("linear teams listed: count=%d", len(teams))
+    return LinearTeamsResponse(
+        teams=[LinearTeamOut(id=t.id, key=t.key, name=t.name) for t in teams]
+    )
+
+
+class LinearTeamIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1, max_length=100)
+    key: str = Field(default="", max_length=20)
+    name: str = Field(default="", max_length=200)
+
+
+class LinearPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    team: LinearTeamIn
+
+
+class LinearExportOut(BaseModel):
+    identifier: str
+    url: str
+    team_key: str
+    created_at: datetime
+
+
+class LinearPreviewResponse(BaseModel):
+    team: LinearTeamOut
+    title: str
+    description: str
+    labels: list[str]
+    # O hash do que esta na tela: a criacao so acontece com ele.
+    draft_hash: str
+    # Issues ja criadas a partir deste run (cada envio precisa de confirmacao).
+    previous_exports: list[LinearExportOut]
+
+
+class LinearCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    team_id: str = Field(min_length=1, max_length=100)
+    draft_hash: str = Field(min_length=64, max_length=64)
+    # A confirmacao explicita, a cada envio: nao existe "aprovar sempre".
+    confirmed: Literal[True]
+    approved_by: workflow.ApprovedBy = None
+
+
+class LinearCreateResponse(BaseModel):
+    identifier: str
+    url: str
+    title: str
+    team: LinearTeamOut
+    labels: list[str]
+    created_labels: list[str]
+
+
+def _finished_run(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, run_id: uuid.UUID, token: str
+) -> workflow.Run:
+    _authenticated(conn, workspace_id, token)
+    run = workflow.get_run(conn, workspace_id, run_id)
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=WORKFLOW_NOT_FOUND_DETAIL)
+    if run.stage != "done":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=LINEAR_NOT_FINISHED_DETAIL)
+    return run
+
+
+def _run_draft(run: workflow.Run) -> linear.IssueDraft:
+    """A issue a partir da story APROVADA e dos trechos aprovados, na ordem S1..."""
+    kept_ids = set(run.approved["context"]["passage_ids"])
+    sources = [p for p in run.passages if str(p["chunk_id"]) in kept_ids]
+    return linear.issue_draft(run.approved["story"]["story"], sources)
+
+
+def _previous_exports(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, run_id: uuid.UUID
+) -> list[LinearExportOut]:
+    return [
+        LinearExportOut(
+            identifier=str(e.outputs.get("identifier", "")),
+            url=str(e.outputs.get("url", "")),
+            team_key=str(e.outputs.get("team_key", "")),
+            created_at=e.created_at,
+        )
+        for e in audit.list_entries(conn, workspace_id, run_id)
+        if e.step == "export" and e.action == "exported"
+    ]
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/linear/preview",
+    response_model=LinearPreviewResponse,
+)
+def linear_preview_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    body: LinearPreviewRequest,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> LinearPreviewResponse:
+    """A confirmacao: exatamente o que sera criado no Linear. Nenhuma
+    requisicao ao Linear acontece aqui."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        run = _finished_run(conn, workspace_id, run_id, x_workspace_token)
+        previous = _previous_exports(conn, workspace_id, run_id)
+    draft = _run_draft(run)
+    return LinearPreviewResponse(
+        team=LinearTeamOut(id=body.team.id, key=body.team.key, name=body.team.name),
+        title=draft.title,
+        description=draft.description,
+        labels=list(draft.labels),
+        draft_hash=linear.draft_hash(draft, body.team.id),
+        previous_exports=previous,
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/linear",
+    response_model=LinearCreateResponse,
+)
+def linear_create_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    body: LinearCreateRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    limit: RateLimiter = Depends(get_linear_rate_limit),  # noqa: B008
+    factory: linear.LinearClientFactory = Depends(get_linear_client_factory),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_linear_api_key: str | None = Header(default=None),  # noqa: B008
+) -> LinearCreateResponse:
+    """Cria a issue no Linear, depois da confirmacao: o hash precisa ser o da
+    tela de confirmacao. Grava no audit_log quem confirmou e o link criado."""
+    if not x_workspace_token:
+        raise _not_found()
+    key = _linear_key(x_linear_api_key)
+    with db.connect() as conn:
+        run = _finished_run(conn, workspace_id, run_id, x_workspace_token)
+    draft = _run_draft(run)
+    digest = linear.draft_hash(draft, body.team_id)
+    if digest != body.draft_hash:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=LINEAR_CHANGED_DETAIL)
+    limit.enforce(ip, LINEAR_RATE_LIMIT_DETAIL)
+    client = factory(key)
+    try:
+        # O time primeiro: um time que a chave nao enxerga da a mensagem certa.
+        team = client.team(body.team_id)
+        issue = client.create_issue(team.id, draft)
+    except linear.LinearError as exc:
+        logger.warning(
+            "linear export failed: run=%s workspace=%s kind=%s", run_id, workspace_id, exc.kind
+        )
+        raise _linear_http_error(exc) from None
+    generation_id = str(run.generated["story"]["generation_id"])
+    approver = audit.approver_name(body.approved_by)
+    try:
+        with db.connect() as conn:
+            audit.record(
+                conn,
+                workspace_id=workspace_id,
+                run_id=run_id,
+                step="export",
+                action="approved",
+                inputs={"story_generation_id": generation_id, "draft_hash": digest},
+                outputs={
+                    "target": "linear",
+                    "team_id": team.id,
+                    "team_key": team.key,
+                    "labels": list(draft.labels),
+                },
+                approver=approver,
+            )
+            audit.record(
+                conn,
+                workspace_id=workspace_id,
+                run_id=run_id,
+                step="export",
+                action="exported",
+                inputs={"draft_hash": digest},
+                outputs={
+                    "target": "linear",
+                    "identifier": issue.identifier,
+                    "url": issue.url,
+                    "issue_id": issue.id,
+                    "team_key": team.key,
+                    "created_labels": list(issue.created_labels),
+                },
+            )
+    except psycopg.Error:
+        # A issue ja existe no Linear: devolve o link mesmo sem a trilha, e o
+        # log diz qual issue ficou sem registro.
+        logger.exception("linear export not audited: run=%s issue=%s", run_id, issue.identifier)
+    logger.info(
+        "linear export: run=%s workspace=%s team=%s issue=%s created_labels=%d",
+        run_id,
+        workspace_id,
+        team.key,
+        issue.identifier,
+        len(issue.created_labels),
+    )
+    return LinearCreateResponse(
+        identifier=issue.identifier,
+        url=issue.url,
+        title=issue.title,
+        team=LinearTeamOut(id=team.id, key=team.key, name=team.name),
+        labels=list(issue.labels),
+        created_labels=list(issue.created_labels),
     )
