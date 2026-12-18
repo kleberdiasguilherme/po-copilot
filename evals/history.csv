@@ -1,0 +1,2 @@
+date,run,module,prompt,model,cases,errors,schema_failures,cost_usd,judge,main_criteria,scores,override
+2026-12-17,2026-12-17_story_user_story_v3_claude-haiku-5-5,story,user_story_v3,claude-haiku-5-5,22,1,1,0.026123,claude-code-subscription (claude-opus-5-5),assumptions_marked;testable_criteria;right_scope,assumptions_marked=4.76;testable_criteria=4.57;right_scope=4.76;evidence_grounded=4.62,
