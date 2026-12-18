@@ -44,6 +44,22 @@ import {
   type ItemForm,
 } from "./backlog";
 import {
+  applyOverrides,
+  configKey,
+  displayRows,
+  fieldValueText,
+  overrideNotes,
+  rankItems,
+  sensitivity,
+  sensitivitySummary,
+  serverMatches,
+  stepNote,
+  type Override,
+  type SensitivityLine,
+  type SensitivityStep,
+  type ServerRanking,
+} from "./prioritization";
+import {
   DEFAULT_CONFIG,
   formatScore,
   parseMultiplier,
@@ -52,7 +68,6 @@ import {
   rationaleStatus,
   rationaleSummary,
   type RankingConfig,
-  type RankingResult,
 } from "./ranking";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -74,7 +89,6 @@ type Busy =
   | "delete"
   | "import"
   | "link"
-  | "rank"
   | "rationale"
   | "suggest"
   | "confirm";
@@ -129,7 +143,12 @@ export function BacklogWorkspace() {
 
   const [config, setConfig] = useState<RankingConfig>(DEFAULT_CONFIG);
   const configRef = useRef<RankingConfig>(DEFAULT_CONFIG);
-  const [ranking, setRanking] = useState<RankingResult | null>(null);
+  // A resposta da API (justificativa guardada) e a config com que foi pedida.
+  // Posicao, score e conta da tela sao calculados aqui, na hora (F4-S3).
+  const [server, setServer] = useState<ServerRanking | null>(null);
+  const rankingRequest = useRef(0);
+  // Valores de "e se" ainda nao salvos, por item.
+  const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [suggesting, setSuggesting] = useState<string | null>(null);
 
   const [form, setForm] = useState<ItemForm>(EMPTY_FORM);
@@ -188,25 +207,62 @@ export function BacklogWorkspace() {
     const parsed = result.status === 200 ? parseBacklogList(result.body) : null;
     if (!parsed) return setError(detail(result, "Could not load the backlog. Try again."));
     setItems(parsed);
+    // Os valores de "e se" valiam para a lista antiga.
+    setOverrides({});
     await loadRanking(creds, configRef.current);
   }
 
-  // O ranking vem da API, calculado no codigo, sem modelo: carregar de novo
-  // a cada mudanca nao gasta nada.
+  // A tela recalcula o ranking sozinha (prioritization.ts, a mesma formula da
+  // API). A API so devolve a justificativa guardada e se ela esta
+  // desatualizada; sem modelo, nao gasta nada. A resposta de um pedido antigo
+  // e ignorada.
   async function loadRanking(creds: WorkspaceCredentials, cfg: RankingConfig) {
+    const request = ++rankingRequest.current;
     const result = await call(`/api/workspaces/${creds.id}/backlog/ranking${rankingQuery(cfg)}`, {
       headers: workspaceHeaders(creds),
     });
+    if (request !== rankingRequest.current) return;
     const parsed = result.status === 200 ? parseRanking(result.body) : null;
-    if (!parsed) return setError(detail(result, "Could not compute the ranking. Try again."));
-    setRanking(parsed);
+    if (!parsed) return setError(detail(result, "Could not load the saved rationale. Try again."));
+    setServer({ result: parsed, configKey: configKey(cfg) });
   }
 
+  // Trocar modelo ou pesos: o ranking muda na hora; a justificativa guardada
+  // vem depois, em segundo plano, sem travar a tela.
   function changeConfig(next: RankingConfig) {
     setConfig(next);
     configRef.current = next;
     if (!credentials) return;
-    void run("rank", () => loadRanking(credentials, next));
+    loadRanking(credentials, next).catch(() => undefined);
+  }
+
+  function tryValue(itemId: string, patch: Override) {
+    setNote(null);
+    setOverrides((current) => ({ ...current, [itemId]: { ...current[itemId], ...patch } }));
+  }
+
+  // Salvar os valores de "e se": viram valores seus (proveniencia "you").
+  function saveOverrides() {
+    if (!credentials || !items) return;
+    const pending = Object.entries(overrides);
+    if (pending.length === 0) return;
+    void run("save", async () => {
+      for (const [itemId, patch] of pending) {
+        const result = await call(`/api/workspaces/${credentials.id}/backlog/${itemId}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+          headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+        });
+        if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+        if (result.status !== 200) {
+          setError(detail(result, "Could not save the values. Try again."));
+          await loadItems(credentials);
+          return;
+        }
+      }
+      setNote(`Saved ${pending.length === 1 ? "the new value" : "the new values"} as yours.`);
+      await loadItems(credentials);
+    });
   }
 
   function aiHeaders(): Record<string, string> {
@@ -224,7 +280,8 @@ export function BacklogWorkspace() {
       if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
       const parsed = result.status === 200 ? parseRanking(result.body) : null;
       if (!parsed) return setError(detail(result, "Could not write the rationale. Try again."));
-      setRanking(parsed);
+      rankingRequest.current++;
+      setServer({ result: parsed, configKey: configKey(configRef.current) });
       setNote(
         parsed.rationale && parsed.rationale.discarded
           ? "Rationale written. Paragraphs whose numbers did not match the table were discarded."
@@ -508,11 +565,16 @@ export function BacklogWorkspace() {
         <>
           <RankingSection
             config={config}
-            ranking={ranking}
+            items={items}
+            server={server}
+            overrides={overrides}
             titles={titles}
             busy={busy}
             onConfig={changeConfig}
             onExplain={explainRanking}
+            onTry={tryValue}
+            onSaveOverrides={saveOverrides}
+            onDiscardOverrides={() => setOverrides({})}
           />
 
           <section aria-labelledby="items-heading" className="mt-10">
@@ -775,18 +837,28 @@ function NumberInput({
 
 function RankingSection({
   config,
-  ranking,
+  items,
+  server,
+  overrides,
   titles,
   busy,
   onConfig,
   onExplain,
+  onTry,
+  onSaveOverrides,
+  onDiscardOverrides,
 }: {
   config: RankingConfig;
-  ranking: RankingResult | null;
+  items: BacklogItem[] | null;
+  server: ServerRanking | null;
+  overrides: Record<string, Override>;
   titles: Map<string, string>;
   busy: Busy;
   onConfig: (next: RankingConfig) => void;
   onExplain: () => void;
+  onTry: (itemId: string, patch: Override) => void;
+  onSaveOverrides: () => void;
+  onDiscardOverrides: () => void;
 }) {
   const [weights, setWeights] = useState({
     low: String(config.risk_multipliers.low),
@@ -803,9 +875,20 @@ function RankingSection({
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  const ranked = ranking?.rows.filter((r) => r.position !== null) ?? [];
-  const unranked = ranking?.rows.filter((r) => r.position === null) ?? [];
-  const meta = ranking?.rationale ?? null;
+  // Recalculado a cada render: mudar um valor, uma opcao ou um "e se" muda a
+  // tabela na hora, sem API e sem modelo.
+  const rows = items === null ? null : displayRows(items, config, overrides, server);
+  const ranked = rows?.filter((r) => r.position !== null) ?? [];
+  const unranked = rows?.filter((r) => r.position === null) ?? [];
+  const matches = serverMatches(config, overrides, server);
+  const meta = matches ? (server?.result.rationale ?? null) : null;
+  const pendingNotes = items ? overrideNotes(items, overrides) : [];
+  const whatIfItems = items === null ? [] : applyOverrides(items, overrides);
+  // As posicoes com os valores salvos, para mostrar "was #N" num "e se".
+  const savedPositions = new Map(
+    pendingNotes.length > 0 && items ? rankItems(items, config).map((r) => [r.item_id, r.position]) : [],
+  );
+  const [openPanel, setOpenPanel] = useState<string | null>(null);
 
   function applyWeights() {
     const low = parseMultiplier(weights.low);
@@ -826,7 +909,8 @@ function RankingSection({
       </h2>
       <p className="mt-1 text-sm text-black/60 dark:text-white/60">
         Computed in code from the inputs — no AI model involved. Change a value or an option and the
-        ranking is recomputed.
+        ranking is recomputed right here, in your browser. Open <strong>What changes its position?</strong> on
+        an item to see where one step up or down in each input would put it, and try a value before saving it.
       </p>
       <div className="mt-4 flex flex-wrap items-end gap-4 text-sm">
         <label className="block">
@@ -885,7 +969,29 @@ function RankingSection({
         </div>
       )}
 
-      {ranking === null ? (
+      {pendingNotes.length > 0 && (
+        <div role="status" className="mt-4 rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-sm">
+          <p className="font-medium">What if — not saved</p>
+          <ul className="mt-1 list-disc pl-5 text-xs text-black/80 dark:text-white/80">
+            {pendingNotes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-black/60 dark:text-white/60">
+            The ranking below uses these values. Saving makes them your values (provenance &ldquo;you&rdquo;).
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className={SECONDARY} disabled={!API_URL || busy !== null} onClick={onSaveOverrides}>
+              {busy === "save" ? "Saving…" : "Save as my values"}
+            </button>
+            <button type="button" className={SECONDARY} disabled={busy !== null} onClick={onDiscardOverrides}>
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {rows === null ? (
         <p className="mt-4 text-sm text-black/60 dark:text-white/60">{busy ? "Loading…" : "—"}</p>
       ) : ranked.length === 0 ? (
         <p className="mt-4 text-sm text-black/60 dark:text-white/60">
@@ -895,12 +1001,20 @@ function RankingSection({
         <ol className="mt-4 space-y-3">
           {ranked.map((row) => {
             const status = rationaleStatus(row, meta);
+            const saved = savedPositions.get(row.item_id) ?? null;
+            const moved = pendingNotes.length > 0 && saved !== row.position;
+            const open = openPanel === row.item_id;
             return (
               <li key={row.item_id} className="rounded-lg border border-black/10 p-3 dark:border-white/15">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-medium">
                     <span className="mr-2 font-mono text-sm text-black/60 dark:text-white/60">#{row.position}</span>
                     {row.title}
+                    {moved && (
+                      <span className="ml-2 rounded bg-sky-500/15 px-1 py-0.5 text-[10px] font-medium text-sky-800 dark:text-sky-300">
+                        {saved === null ? "newly ranked" : `was #${saved}`}
+                      </span>
+                    )}
                     {row.held_back && (
                       <span className="ml-2 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
                         after a dependency
@@ -921,6 +1035,25 @@ function RankingSection({
                       {status}
                     </p>
                   </div>
+                )}
+                <button
+                  type="button"
+                  className="mt-2 text-xs underline underline-offset-2"
+                  aria-expanded={open}
+                  aria-controls={`sensitivity-${row.item_id}`}
+                  onClick={() => setOpenPanel(open ? null : row.item_id)}
+                >
+                  {open ? "Hide what changes its position" : "What changes its position?"}
+                </button>
+                {open && (
+                  <SensitivityPanel
+                    id={`sensitivity-${row.item_id}`}
+                    items={whatIfItems}
+                    config={config}
+                    itemId={row.item_id}
+                    disabled={busy !== null}
+                    onTry={onTry}
+                  />
                 )}
               </li>
             );
@@ -944,11 +1077,21 @@ function RankingSection({
 
       {ranked.length > 0 && (
         <div className="mt-5 border-t border-black/10 pt-4 dark:border-white/15">
-          <button type="button" className={BUTTON} disabled={!API_URL || busy !== null} onClick={onExplain}>
+          <button
+            type="button"
+            className={BUTTON}
+            disabled={!API_URL || busy !== null || pendingNotes.length > 0}
+            onClick={onExplain}
+          >
             {busy === "rationale" ? "Writing the rationale…" : meta ? "Explain the ranking again (AI)" : "Explain the ranking (AI)"}
           </button>
+          {pendingNotes.length > 0 && (
+            <p className="mt-2 text-xs text-sky-800 dark:text-sky-300">
+              Save or discard the what-if values first: the AI rationale describes saved values only.
+            </p>
+          )}
           <p className="mt-2 text-xs text-black/60 dark:text-white/60">
-            One model call for the top {ranking?.max_rationale_items ?? 12} items. Each paragraph must quote the
+            One model call for the top {server?.result.max_rationale_items ?? 12} items. Each paragraph must quote the
             item&rsquo;s own inputs, and every number is checked against the table; a paragraph that does not match is
             discarded (after one retry).{" "}
             {ownKey ? `Uses your Anthropic key (${ownKey}).` : "Uses 1 of the free demo generations (Haiku 5.5)."}
@@ -957,6 +1100,86 @@ function RankingSection({
         </div>
       )}
     </section>
+  );
+}
+
+// "O que muda a posicao" (F4-S3, US-067): cada entrada um passo para baixo e
+// um para cima, com a posicao resultante. Calculado aqui, sem modelo. Clicar
+// num passo aplica o valor como "e se", e o ranking inteiro muda na hora.
+function SensitivityPanel({
+  id,
+  items,
+  config,
+  itemId,
+  disabled,
+  onTry,
+}: {
+  id: string;
+  items: BacklogItem[];
+  config: RankingConfig;
+  itemId: string;
+  disabled: boolean;
+  onTry: (itemId: string, patch: Override) => void;
+}) {
+  const s = sensitivity(items, config, itemId);
+  if (!s) return null;
+
+  function stepCell(line: SensitivityLine, step: SensitivityStep | null) {
+    if (!step) return <span className="text-black/40 dark:text-white/40">end of scale</span>;
+    const tone =
+      step.change > 0
+        ? "text-emerald-800 dark:text-emerald-300"
+        : step.change < 0
+          ? "text-red-700 dark:text-red-400"
+          : "text-black/60 dark:text-white/60";
+    return (
+      <button
+        type="button"
+        className={`rounded border border-black/15 px-1.5 py-0.5 text-left hover:bg-black/5 disabled:opacity-50 dark:border-white/20 dark:hover:bg-white/10 ${tone}`}
+        disabled={disabled}
+        title={`Try ${line.label} = ${fieldValueText(line.field, step.value)} (not saved)`}
+        onClick={() => onTry(itemId, { [line.field]: step.value } as Override)}
+      >
+        {fieldValueText(line.field, step.value)} → {stepNote(s!.position, step)}
+      </button>
+    );
+  }
+
+  return (
+    <div id={id} className="mt-2 rounded-lg bg-black/[0.03] p-3 text-xs dark:bg-white/[0.05]">
+      <p className="font-medium">{sensitivitySummary(s)}</p>
+      <table className="mt-2 w-full border-collapse text-left">
+        <thead>
+          <tr className="text-black/60 dark:text-white/60">
+            <th scope="col" className="py-1 pr-2 font-normal">Input</th>
+            <th scope="col" className="py-1 pr-2 font-normal">Now</th>
+            <th scope="col" className="py-1 pr-2 font-normal">One step down</th>
+            <th scope="col" className="py-1 font-normal">One step up</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.lines.map((line) => {
+            const most = s.most_sensitive.includes(line.field);
+            return (
+              <tr key={line.field} className={most ? "bg-amber-500/15" : ""}>
+                <th scope="row" className="py-1 pr-2 font-normal">
+                  {line.label}
+                  {most && <span className="ml-1 font-medium text-amber-800 dark:text-amber-300">most sensitive</span>}
+                </th>
+                <td className="py-1 pr-2 font-mono">{fieldValueText(line.field, line.current)}</td>
+                <td className="py-1 pr-2">{stepCell(line, line.down)}</td>
+                <td className="py-1">{stepCell(line, line.up)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 text-black/60 dark:text-white/60">
+        Steps: Impact on the RICE scale (0.25–3); Business value, Time criticality and Risk reduction on the
+        Fibonacci scale; Effort on 0.25, 0.5, 1, 2, 3, 5, 8, 13, 20; Confidence ±10 points; Reach ±25%. Only this item
+        changes; click a step to try it.
+      </p>
+    </div>
   );
 }
 
