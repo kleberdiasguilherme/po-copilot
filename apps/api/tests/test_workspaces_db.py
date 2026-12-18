@@ -114,6 +114,7 @@ def test_applying_migrations_twice_changes_nothing(pg: Database) -> None:
         ("012",),
         ("013",),
         ("014",),
+        ("015",),
     ]
 
 
@@ -344,5 +345,19 @@ def test_feedback_vote_is_stored_with_metadata_only(client: TestClient, pg: Data
             ["too_big", "vague_criteria"],
         )
     ]
-    # Nem IP nem texto: so estas colunas existem.
-    assert columns == {"id", "generation_id", "prompt_version", "vote", "reasons", "created_at"}
+    # Nem IP: so estas colunas existem. O texto (F6-S4, US-079) so com
+    # consentimento explicito; sem ele, a coluna fica vazia.
+    assert columns == {
+        "id",
+        "generation_id",
+        "prompt_version",
+        "vote",
+        "reasons",
+        "created_at",
+        "example_consent",
+        "example_text",
+    }
+    with pg.connect() as conn:
+        assert conn.execute("SELECT example_consent, example_text FROM feedback").fetchall() == [
+            (False, None)
+        ]
