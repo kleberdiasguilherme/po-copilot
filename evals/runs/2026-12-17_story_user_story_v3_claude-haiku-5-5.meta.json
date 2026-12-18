@@ -1,0 +1,24 @@
+{
+  "run": "2026-12-17_story_user_story_v3_claude-haiku-5-5",
+  "date": "2026-12-17",
+  "module": "story",
+  "prompt": "user_story_v3",
+  "model": "claude-haiku-5-5",
+  "estimate_usd": 0.023153,
+  "thinking": "disabled",
+  "rag_min_similarity": 0.35,
+  "top_k": 6,
+  "voyage_model": "voyage-4-lite",
+  "input_tokens": 113938,
+  "output_tokens": 29464,
+  "cost_usd": 0.026123,
+  "errors": 1,
+  "cases": 22,
+  "seconds": 146.0,
+  "voyage_tokens": 1025,
+  "retried": [
+    "e03-overdue-pt-output",
+    "e04-too-big",
+    "e05-injection"
+  ]
+}

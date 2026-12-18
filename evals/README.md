@@ -1,15 +1,24 @@
 # Evals
 
 How PO Copilot measures whether its AI got better or worse (phase F6). Everything
-here is **synthetic** and runs **without an API key**.
+here is **synthetic**. Only one command calls a paid API — `evals.generate` — and it
+shows the estimated cost and asks before any call; everything else runs **without an
+API key**, and the CI never calls a paid API.
 
 | Path | What it is |
 |---|---|
 | `cases/<module>.jsonl` | The dataset: one case per line, at least 20 per module (`story`, `rag`, `feedback`, `backlog`, `roadmap`). |
 | `checks/` | Deterministic checks: one pure function per criterion, standard library only. |
 | `check.py` | `python -m evals.check`: runs the checks on outputs that were already generated. |
+| `generate.py` | `python -m evals.generate`: produces a run's outputs with the product's own path (paid, asks first). |
+| `app_runners.py` | The app path `generate` calls (story, RAG). The only file here that imports the app and the SDK. |
+| `rubrics/<module>.md` | The judge's rubric: criteria scored 1–5, with anchors; `Main criterion: yes` marks the ones the regression gate watches. |
+| `JUDGE.md` | How Claude Code judges a run through the subscription (no API cost), and option B (Batch API). |
+| `judge.py` | `python -m evals.judge`: validates the judged file; option B submits and collects the batch. |
+| `report.py` | `python -m evals.report`: writes `docs/evals/<run>.md` (scores, checks, failures, cost, comparison). |
+| `runs/` | Every run: `<run>.jsonl`, `<run>.meta.json` and the judge's `<run>_judged.jsonl`. Committed. |
 | `fixtures/` | The synthetic documents, feedback dataset, backlog and roadmaps the cases point to. |
-| `tests/` | Tests of the checks and of the dataset (`python -m pytest evals/tests`). |
+| `tests/` | Tests of all of the above (`python -m pytest evals/tests`); no network. |
 
 The older seed files (`cases/user_story_seed.jsonl`, `cases/user_story_evidence.jsonl`,
 `cases/rag_seed.jsonl`) stay, because past reports and scripts point at them; every
@@ -27,7 +36,44 @@ python -m pytest evals/tests -q                                   # tests of the
 ```
 
 Exit code: `0` every applicable check passed, `1` something failed (or a case has no
-output), `2` bad input. No command here calls an API.
+output), `2` bad input. `evals.check` never calls an API.
+
+## A full eval round (generate → check → judge → report)
+
+```bash
+# 1. Outputs (paid). Prints the estimate; answer "y", or pass --yes.
+python -m evals.generate --module story --model claude-haiku-5-5 --prompt user_story_v3 --dry-run
+python -m evals.generate --module story --model claude-haiku-5-5 --prompt user_story_v3
+#    -> evals/runs/<date>_story_user_story_v3_claude-haiku-5-5.jsonl (+ .meta.json)
+#    Cases that failed before the model was called (e.g. Voyage HTTP 429) can be
+#    re-run in place; a paid output is never generated twice:
+python -m evals.generate --module story --retry-errors evals/runs/<run>.jsonl
+
+# 2. Deterministic checks (free).
+python -m evals.check --module story --outputs evals/runs/<run>.jsonl
+
+# 3. Judge: paste into Claude Code "Read evals/JUDGE.md and judge the run evals/runs/<run>.jsonl",
+#    then check the file it wrote:
+python -m evals.judge evals/runs/<run>.jsonl --validate
+
+# 4. Report (free): docs/evals/<run>.md, compared with the previous run of the module.
+python -m evals.report evals/runs/<run>.jsonl
+```
+
+- `generate` runs the same code as the app (prompt, schema, thinking setting, top-k and
+  similarity threshold), without the database: the fixture documents are chunked and
+  embedded in memory (Voyage free tier: two requests per run). Wired modules: `story`
+  and `rag`; `feedback`, `backlog` and `roadmap` still use their scripts in
+  `apps/api/scripts/` (the command says which), and their rubrics are ready.
+- Each run line holds the case id, the output, the prompt, the model, tokens, cost
+  (US$, from the app's price table), latency and time to first token. Story outputs are
+  recorded **as the model wrote them**, before the app marks assumptions or downgrades
+  quotes, with the app's verdict in `evidence_check`; RAG outputs are what the app
+  returns (citations verified), with `citations_removed`.
+- The report starts with a YAML block (module, prompt, model, cases, errors, schema
+  failures, cost, judge, mean score per criterion, main criteria, pass rate per check,
+  previous run): the summary the regression gate (session 3) will compare with
+  `evals/history.csv`.
 
 ## A case
 
@@ -98,6 +144,7 @@ case, against `app.prioritization` and `app.roadmap_impact`.
 
 ## Next (F6)
 
-- Session 2: `python -m evals.generate` (with a cost estimate and confirmation before
-  any call), rubrics per module, the judge (`JUDGE.md`) and the report.
-- Session 3: the regression gate in CI, which never calls a paid API.
+- Session 3: the regression gate in CI, which never calls a paid API: a PR that changes a
+  prompt or the model config needs a new `docs/evals/*.md`, and its YAML block must not
+  drop more than 0.3 on a main criterion against `evals/history.csv`.
+- Session 4: the `/evals` page and "not useful" votes proposed as cases (with consent).
