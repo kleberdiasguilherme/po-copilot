@@ -98,6 +98,9 @@ export type Passage = {
   position: number;
   text: string;
   similarity: number;
+  // F8-S2 (US-085): text that looks like an instruction to the AI. Flag only:
+  // the passage is shown whole. Older APIs do not send it (treated as false).
+  instruction_like?: boolean;
 };
 
 export type Citation = {
@@ -125,7 +128,30 @@ export type AskResponse = {
   mode: "demo" | "byok" | null;
   threshold: number;
   retrieval: string;
+  // F8-S2 (US-085): set when a passage sent to the model looks like an instruction.
+  instruction_warning?: string | null;
 };
+
+// --- Guardrails (F8-S2, US-085) -----------------------------------------------
+
+export const PERSONAL_DATA_CONFIRMATION_CODE = "personal_data_confirmation_required";
+
+export type PersonalDataQuestion = { detail: string; personal_data: Record<string, number> };
+
+/** The 409 "this looks like personal data — index anyway?" of the upload, or null. */
+export function personalDataQuestion(status: number, body: unknown): PersonalDataQuestion | null {
+  if (status !== 409 || typeof body !== "object" || body === null) return null;
+  const v = body as Record<string, unknown>;
+  if (v.code !== PERSONAL_DATA_CONFIRMATION_CODE || typeof v.detail !== "string") return null;
+  const found = typeof v.personal_data === "object" && v.personal_data !== null ? v.personal_data : {};
+  return { detail: v.detail, personal_data: found as Record<string, number> };
+}
+
+/** The upload URL, with the confirmation only after the user said "index anyway". */
+export function documentsUrl(workspaceId: string, confirmPersonalData: boolean): string {
+  const base = `/api/workspaces/${workspaceId}/documents`;
+  return confirmPersonalData ? `${base}?confirm_personal_data=true` : base;
+}
 
 export function parseAnswer(value: unknown): AskResponse | null {
   if (typeof value !== "object" || value === null) return null;

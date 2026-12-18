@@ -5,11 +5,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  documentsUrl,
   fileError,
   formatSize,
   highlightQuote,
   notFoundExplanation,
   parseAnswer,
+  personalDataQuestion,
   parseDocuments,
   passageFor,
   readWorkspace,
@@ -222,4 +224,40 @@ test("the question is offered as an example only with consent on a not-useful vo
 test("the vote is acknowledged in plain words", () => {
   assert.match(voteThanks("useful"), /useful/);
   assert.match(voteThanks("not_useful"), /not useful/);
+});
+
+// --- F8-S2 (US-085) ----------------------------------------------------------
+
+test("personal data: the 409 becomes the 'index anyway?' question, nothing else does", () => {
+  const body = {
+    detail: "This looks like personal data (1 e-mail address). Nothing was stored. Index it anyway?",
+    code: "personal_data_confirmation_required",
+    personal_data: { email: 1 },
+  };
+  assert.deepEqual(personalDataQuestion(409, body), {
+    detail: body.detail,
+    personal_data: { email: 1 },
+  });
+  // Another 409 (workspace full) is an ordinary error.
+  assert.equal(personalDataQuestion(409, { detail: "This workspace already has the maximum" }), null);
+  assert.equal(personalDataQuestion(201, body), null);
+  assert.equal(personalDataQuestion(409, null), null);
+});
+
+test("the upload confirms personal data only after the user said so", () => {
+  assert.equal(documentsUrl(ID, false), `/api/workspaces/${ID}/documents`);
+  assert.equal(documentsUrl(ID, true), `/api/workspaces/${ID}/documents?confirm_personal_data=true`);
+});
+
+test("an answer keeps the instruction-like flags and an older answer without them still parses", () => {
+  const flagged = {
+    ...response(),
+    instruction_warning: "1 passage used here contains text that looks like an instruction",
+    passages: response().passages.map((p) => ({ ...p, instruction_like: true })),
+  };
+  const parsed = parseAnswer(flagged);
+  assert.ok(parsed);
+  assert.equal(parsed.instruction_warning, flagged.instruction_warning);
+  assert.equal(parsed.passages[0].instruction_like, true);
+  assert.equal(parseAnswer(response())?.passages[0].instruction_like, undefined);
 });

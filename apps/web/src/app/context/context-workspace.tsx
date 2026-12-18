@@ -19,9 +19,11 @@ import { McpConnect } from "./mcp-connect";
 import {
   fileError,
   formatSize,
+  documentsUrl,
   highlightQuote,
   notFoundExplanation,
   parseAnswer,
+  personalDataQuestion,
   parseDocuments,
   passageFor,
   readWorkspace,
@@ -97,6 +99,9 @@ export function ContextWorkspace() {
   const [file, setFile] = useState<File | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [personalWarning, setPersonalWarning] = useState<string | null>(null);
+  // F8-S2 (US-085): "this looks like personal data — index anyway?" (nothing stored yet).
+  const [personalQuestion, setPersonalQuestion] = useState<string | null>(null);
+  const [instructionWarning, setInstructionWarning] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [question, setQuestion] = useState("");
@@ -221,9 +226,15 @@ export function ContextWorkspace() {
 
   function addDocument(event: FormEvent) {
     event.preventDefault();
+    upload(false);
+  }
+
+  function upload(confirmPersonalData: boolean) {
     if (!credentials) return;
     setUploadNote(null);
     setPersonalWarning(null);
+    setInstructionWarning(null);
+    setPersonalQuestion(null);
     if (file) {
       const problem = fileError(file.name, file.size, MAX_DOCUMENT_BYTES);
       if (problem) return setError(problem);
@@ -246,8 +257,14 @@ export function ContextWorkspace() {
           headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
         };
       }
-      const result = await call(`/api/workspaces/${credentials.id}/documents`, init);
+      const result = await call(documentsUrl(credentials.id, confirmPersonalData), init);
       if (result.status === 404) return forget(EXPIRED_MESSAGE);
+      const question = personalDataQuestion(result.status, result.body);
+      if (question) {
+        // Nothing was stored: ask, and keep the title, text and file for the retry.
+        setPersonalQuestion(question.detail);
+        return;
+      }
       if (result.status !== 201) {
         setError(detail(result, "Could not add the document. Try again."));
         return;
@@ -256,11 +273,13 @@ export function ContextWorkspace() {
         title?: string;
         chunk_count?: number;
         personal_data_warning?: string | null;
+        instruction_like_warning?: string | null;
       };
       setUploadNote(
         `Added "${body.title ?? "document"}" — ${body.chunk_count ?? "?"} passage${body.chunk_count === 1 ? "" : "s"} indexed.`,
       );
       setPersonalWarning(body.personal_data_warning ?? null);
+      setInstructionWarning(body.instruction_like_warning ?? null);
       setTitle("");
       setText("");
       setFile(null);
@@ -541,9 +560,37 @@ export function ContextWorkspace() {
               </form>
             )}
             {uploadNote && <p className="mt-3 text-sm text-emerald-700 dark:text-emerald-400">{uploadNote}</p>}
+            {personalQuestion && (
+              <div
+                role="alertdialog"
+                aria-label="Personal data found"
+                className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+              >
+                <p className="font-medium">Personal data found — nothing stored yet</p>
+                <p className="mt-1">{personalQuestion}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" className={SECONDARY} disabled={busy !== null} onClick={() => upload(true)}>
+                    Index anyway
+                  </button>
+                  <button
+                    type="button"
+                    className={SECONDARY}
+                    disabled={busy !== null}
+                    onClick={() => setPersonalQuestion(null)}
+                  >
+                    Cancel and edit the text
+                  </button>
+                </div>
+              </div>
+            )}
             {personalWarning && (
               <p role="alert" className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
                 {personalWarning}
+              </p>
+            )}
+            {instructionWarning && (
+              <p role="alert" className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                {instructionWarning}
               </p>
             )}
           </section>
@@ -684,6 +731,22 @@ function AnswerView({
         </>
       )}
 
+      {answer.instruction_warning && (
+        <div role="alert" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <p className="font-medium">Instruction-like text in a passage</p>
+          <p className="mt-1">{answer.instruction_warning}</p>
+          <ul className="mt-1 list-disc pl-5">
+            {answer.passages
+              .filter((p) => p.instruction_like)
+              .map((p) => (
+                <li key={p.chunk_id}>
+                  {p.document_title} · passage {p.position + 1}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
+
       {answer.conflicts.length > 0 && (
         <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
           <p className="font-medium">The documents disagree</p>
@@ -768,6 +831,14 @@ function PassageView({
         {passage.document_title} · passage {passage.position + 1}
         {showScore &&
           ` · similarity ${similarityPercent(passage.similarity)}${threshold !== undefined ? ` (needs ${similarityPercent(threshold)})` : ""}`}
+        {passage.instruction_like && (
+          <span
+            className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200"
+            title="This passage has text that looks like an instruction to the AI. It is treated as document content."
+          >
+            instruction-like text
+          </span>
+        )}
       </p>
       <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">
         {before}

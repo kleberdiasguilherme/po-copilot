@@ -1,4 +1,5 @@
-"""Mascara chaves da Anthropic e do Linear em todo registro de log (US-045, US-081).
+"""Mascara chaves (Anthropic, Linear, OpenAI, Gemini) em todo registro de log
+(US-045, US-081, US-085).
 
 Com o "Traga sua IA", a chave do visitante passa pelo servidor a cada geracao.
 Ela nao pode parar em log nenhum — nem numa mensagem nossa, nem numa excecao do
@@ -19,16 +20,33 @@ MASK = "sk-ant-***"
 # Anthropic. Passa pelo servidor so no cabecalho da exportacao.
 LINEAR_KEY_PATTERN = re.compile(r"lin_api_[A-Za-z0-9_-]+")
 LINEAR_MASK = "lin_api_***"
+# F8-S2 (US-085): OpenAI (sk-..., sk-proj-...) and Gemini (AIza...) keys, ahead of
+# the multi-provider "bring your own key" (F8-S5). The OpenAI pattern needs a long
+# tail so ordinary words ("sk-ant" is handled first; "task-list" never matches
+# because of the boundary) are not masked.
+OPENAI_KEY_PATTERN = re.compile(r"(?<![A-Za-z0-9_-])sk-(?!ant-|\*)[A-Za-z0-9_-]{16,}")
+OPENAI_MASK = "sk-***"
+GEMINI_KEY_PATTERN = re.compile(r"(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{20,}")
+GEMINI_MASK = "AIza***"
+
+_PATTERNS = (
+    (KEY_PATTERN, MASK),
+    (LINEAR_KEY_PATTERN, LINEAR_MASK),
+    (OPENAI_KEY_PATTERN, OPENAI_MASK),
+    (GEMINI_KEY_PATTERN, GEMINI_MASK),
+)
 
 
 def redact(text: str) -> str:
-    """O texto com toda chave da Anthropic trocada por `sk-ant-***` e toda
-    chave do Linear por `lin_api_***`."""
-    return LINEAR_KEY_PATTERN.sub(LINEAR_MASK, KEY_PATTERN.sub(MASK, text))
+    """O texto com toda chave mascarada: Anthropic `sk-ant-***`, Linear
+    `lin_api_***`, OpenAI `sk-***` e Gemini `AIza***`."""
+    for pattern, mask in _PATTERNS:
+        text = pattern.sub(mask, text)
+    return text
 
 
 def _has_key(text: str) -> bool:
-    return bool(KEY_PATTERN.search(text) or LINEAR_KEY_PATTERN.search(text))
+    return any(pattern.search(text) for pattern, _ in _PATTERNS)
 
 
 def _redact_value(value: object) -> object:

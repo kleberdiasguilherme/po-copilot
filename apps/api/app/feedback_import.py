@@ -32,9 +32,11 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-MAX_ROWS_PER_IMPORT = 2000
+from app import limits
+
+MAX_ROWS_PER_IMPORT = limits.MAX_FEEDBACK_ROWS_PER_IMPORT
 # Soma do texto de todas as linhas de um workspace (ver feedback_store.py).
-MAX_CONTENT_BYTES = 1024 * 1024
+MAX_CONTENT_BYTES = limits.MAX_FEEDBACK_IMPORT_BYTES
 MAX_TEXT_CHARS = 2000
 MAX_ID_CHARS = 128
 MAX_LABEL_CHARS = 64

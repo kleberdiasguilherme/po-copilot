@@ -18,13 +18,14 @@ from datetime import datetime
 
 import psycopg
 
+from app import limits
 from app.chunking import Chunk, estimate_tokens, rebuild_text
 
 # ADR-011. Os mesmos numeros aparecem na resposta do POST /api/workspaces, para
 # a tela mostrar o que vale sem repeti-los.
 RETENTION_DAYS = 7
-MAX_DOCUMENTS = 10
-MAX_DOCUMENT_BYTES = 100 * 1024
+MAX_DOCUMENTS = limits.MAX_DOCUMENTS_PER_WORKSPACE
+MAX_DOCUMENT_BYTES = limits.MAX_DOCUMENT_BYTES
 DOCUMENT_FORMATS = ("paste", "txt", "md", "csv")
 
 # Mostrado em todo upload (F1-S3): a resposta da API leva o texto, e a tela da

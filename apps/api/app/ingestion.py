@@ -145,7 +145,7 @@ async def read_document(request: Request) -> DocumentInput:
     raise IngestionError(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, FORMAT_DETAIL)
 
 
-_KIND_NAMES = {
+KIND_NAMES = {
     "email": ("e-mail address", "e-mail addresses"),
     "cpf": ("CPF number", "CPF numbers"),
     "phone": ("phone number", "phone numbers"),
@@ -156,9 +156,7 @@ def personal_data_warning(found: dict[str, int], subject: str = "This document")
     """O aviso para a tela, com tipos e contagens, nunca os valores."""
     if not found:
         return None
-    parts = [
-        f"{count} {_KIND_NAMES[kind][0 if count == 1 else 1]}" for kind, count in found.items()
-    ]
+    parts = [f"{count} {KIND_NAMES[kind][0 if count == 1 else 1]}" for kind, count in found.items()]
     return (
         f"{subject} seems to contain personal data ({', '.join(parts)}). "
         "It was stored anyway; if this is real data, replace it with a synthetic version."

@@ -31,6 +31,8 @@ from pydantic import (
     model_validator,
 )
 
+from app import limits
+
 Provenance = Literal["human", "ai_suggested", "imported"]
 Risk = Literal["low", "medium", "high"]
 Status = Literal["new", "ready", "in_progress", "done", "dropped"]
@@ -90,9 +92,9 @@ MAX_COST = 1_000_000_000_000
 
 # Tetos por workspace e por importacao. 200 itens x ~4 KB (descricao e links no
 # teto) = ~0,8 MB por workspace, na mesma ordem das stories (app/stories.py).
-MAX_ITEMS_PER_WORKSPACE = 200
+MAX_ITEMS_PER_WORKSPACE = limits.MAX_BACKLOG_ITEMS_PER_WORKSPACE
 MAX_ROWS_PER_IMPORT = MAX_ITEMS_PER_WORKSPACE
-MAX_IMPORT_BYTES = 256 * 1024
+MAX_IMPORT_BYTES = limits.MAX_BACKLOG_IMPORT_BYTES
 # Erros de linha devolvidos de uma vez: o bastante para corrigir o arquivo sem
 # uma resposta enorme.
 MAX_REPORTED_ERRORS = 20
