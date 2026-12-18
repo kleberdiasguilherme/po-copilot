@@ -44,6 +44,8 @@ from app import (
     feedback_theme_store,
     feedback_themes,
     ingestion,
+    injection,
+    limits,
     linear,
     metrics,
     prioritization,
@@ -181,7 +183,7 @@ class UserStoryRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     # O teto limita tambem o custo de uma chamada: o texto vai inteiro ao modelo.
-    description: str = Field(min_length=10, max_length=4000)
+    description: str = Field(min_length=10, max_length=limits.MAX_DESCRIPTION_CHARS)
     # F2-S1 (US-054): os campos opcionais e as fontes. Ausentes ou vazios, o
     # modelo recebe so a descricao, como antes.
     context: StoryContext | None = None
@@ -203,6 +205,8 @@ class StorySource(BaseModel):
     text: str
     similarity: float
     kind: Literal["document", "feedback"] = "document"
+    # F8-S2 (US-085): text that looks like an instruction to the AI (flag only).
+    instruction_like: bool = False
 
 
 class StoryOpportunityOut(BaseModel):
@@ -753,15 +757,7 @@ def _story_input(
             request.context, retrieval, len(feedback) if opportunity is not None else None
         ),
         sources=[
-            StorySource(
-                chunk_id=p.id,
-                document_id=p.document_id,
-                document_title=p.document_title,
-                position=p.position,
-                text=p.text,
-                similarity=round(p.similarity, 4),
-                kind="feedback" if index < len(feedback) else "document",
-            )
+            StorySource(**_passage_out(p), kind="feedback" if index < len(feedback) else "document")
             for index, p in enumerate(passages)
         ],
         evidence=EvidenceBase(
@@ -1315,7 +1311,34 @@ class DocumentResponse(BaseModel):
     # Tipo -> quantas vezes. Nunca os valores achados.
     personal_data: dict[str, int]
     personal_data_warning: str | None
+    # F8-S2 (US-085): kinds of instruction-like text found, and the note for the
+    # screen. The document is stored either way; answers flag the passage.
+    instruction_like: list[str] = Field(default_factory=list)
+    instruction_like_warning: str | None = None
     limits: WorkspaceLimits = Field(default_factory=WorkspaceLimits)
+
+
+# F8-S2 (US-085): personal data asks before indexing. The 409 carries the kinds
+# and counts (never the values) and a fixed code the screen recognises.
+PERSONAL_DATA_CONFIRMATION_CODE = "personal_data_confirmation_required"
+
+
+def _personal_data_question(found: dict[str, int]) -> JSONResponse:
+    parts = [
+        f"{count} {ingestion.KIND_NAMES[kind][0 if count == 1 else 1]}"
+        for kind, count in found.items()
+    ]
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "detail": (
+                f"This looks like personal data ({', '.join(parts)}). Nothing was stored. "
+                "Index it anyway? If this is real data, replace it with a synthetic version."
+            ),
+            "code": PERSONAL_DATA_CONFIRMATION_CODE,
+            "personal_data": found,
+        },
+    )
 
 
 @app.post(
@@ -1331,7 +1354,8 @@ async def create_document_endpoint(
     embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
     rate_limit: RateLimiter = Depends(get_document_upload_rate_limit),  # noqa: B008
     x_workspace_token: str | None = Header(default=None),  # noqa: B008
-) -> DocumentResponse:
+    confirm_personal_data: bool = False,
+) -> DocumentResponse | JSONResponse:
     """Acrescenta um documento ao workspace: texto colado (JSON `title`,
     `text`) ou um arquivo .txt/.md/.csv (multipart `file`, `title` opcional).
 
@@ -1339,6 +1363,10 @@ async def create_document_endpoint(
     antes de chamar a Voyage. O documento e dividido em trechos de ~500-800
     tokens com ~80 de sobreposicao, e cada trecho ganha um embedding. Se a
     Voyage falhar depois dos retries, nada fica gravado.
+
+    F8-S2 (US-085): com cara de dado pessoal e sem `?confirm_personal_data=true`,
+    a resposta e 409 com a pergunta "index anyway?" — nada e gravado nem
+    embedado. Confirmado, o documento entra com o aviso de sempre.
 
     Assincrono so para ler o corpo com limite; o trabalho pesado (banco e
     Voyage, ambos sincronos) roda num pool de threads.
@@ -1354,6 +1382,16 @@ async def create_document_endpoint(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
         )
+    if not confirm_personal_data:
+        found = detect_personal_data(document.text)
+        if found:
+            # Before the rate limit, the database and the Voyage: asking costs nothing.
+            logger.info(
+                "document upload needs confirmation workspace=%s personal_data=%s",
+                workspace_id,
+                ingestion.personal_data_summary(found),
+            )
+            return _personal_data_question(found)
     rate_limit.enforce(ip, UPLOAD_RATE_LIMIT_DETAIL)
     return await run_in_threadpool(
         _ingest_document, db, embedder, workspace_id, x_workspace_token, document
@@ -1369,6 +1407,7 @@ def _ingest_document(
 ) -> DocumentResponse:
     started = time.perf_counter()
     found = detect_personal_data(document.text)
+    instruction_kinds = injection.instruction_like_kinds(document.text)
     chunks = chunk_text(document.text)
     # Uma conexao, duas transacoes: a limpeza e o "usado agora" ficam gravados
     # mesmo se a segunda falhar (workspace cheio, Voyage fora).
@@ -1413,7 +1452,7 @@ def _ingest_document(
     logger.info(
         "document ingested workspace=%s document=%s format=%s bytes=%d chunks=%d"
         " batches=%d retries=%d estimated_tokens=%d embedding_tokens=%d"
-        " estimated_cost_usd=%.6f personal_data=%s latency_ms=%d",
+        " estimated_cost_usd=%.6f personal_data=%s instruction_like=%s latency_ms=%d",
         workspace_id,
         document_id,
         document.source_format,
@@ -1425,6 +1464,7 @@ def _ingest_document(
         result.tokens,
         estimated_cost_usd(result.tokens),
         ingestion.personal_data_summary(found),
+        injection.summary(instruction_kinds),
         round((time.perf_counter() - started) * 1000),
     )
     return DocumentResponse(
@@ -1438,6 +1478,8 @@ def _ingest_document(
         document_count=found_workspace.document_count + 1,
         personal_data=found,
         personal_data_warning=ingestion.personal_data_warning(found),
+        instruction_like=instruction_kinds,
+        instruction_like_warning=injection.upload_warning(instruction_kinds),
     )
 
 
@@ -1520,7 +1562,7 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     # A pergunta vai inteira ao embedding e, acima do limiar, ao modelo.
-    question: str = Field(min_length=3, max_length=500)
+    question: str = Field(min_length=3, max_length=limits.MAX_QUESTION_CHARS)
 
 
 class Passage(BaseModel):
@@ -1532,6 +1574,21 @@ class Passage(BaseModel):
     position: int
     text: str
     similarity: float
+    # F8-S2 (US-085): the passage has text that looks like an instruction to the
+    # AI. Shown as is (nothing hidden); the model always reads it as data.
+    instruction_like: bool = False
+
+
+def _passage_out(chunk: rag.RetrievedChunk) -> dict[str, Any]:
+    return {
+        "chunk_id": chunk.id,
+        "document_id": chunk.document_id,
+        "document_title": chunk.document_title,
+        "position": chunk.position,
+        "text": chunk.text,
+        "similarity": round(chunk.similarity, 4),
+        "instruction_like": injection.is_instruction_like(chunk.text),
+    }
 
 
 class CitationOut(BaseModel):
@@ -1571,6 +1628,8 @@ class AskResponse(BaseModel):
     mode: GenerationMode | None
     threshold: float
     retrieval: Literal["semantic"] = "semantic"
+    # F8-S2 (US-085): set when a passage sent to the model looks like an instruction.
+    instruction_warning: str | None = None
 
 
 INVALID_ANSWER_DETAIL = (
@@ -1674,7 +1733,10 @@ def ask_endpoint(
         if completion
         else 0.0
     )
-    _log_rag(workspace_id, result, generation, retrieved, threshold, cost, latency_ms)
+    # Only what reached the model counts for the answer's warning; every passage
+    # shown still carries its own flag.
+    flagged = sum(injection.is_instruction_like(c.text) for c in sources) if completion else 0
+    _log_rag(workspace_id, result, generation, retrieved, threshold, cost, latency_ms, flagged)
     query_id = _record_query(
         db,
         rag_queries.QueryRecord(
@@ -1716,21 +1778,12 @@ def ask_endpoint(
         conflicts=[
             ConflictOut(description=c.description, chunk_ids=c.chunk_ids) for c in result.conflicts
         ],
-        passages=[
-            Passage(
-                chunk_id=p.id,
-                document_id=p.document_id,
-                document_title=p.document_title,
-                position=p.position,
-                text=p.text,
-                similarity=round(p.similarity, 4),
-            )
-            for p in result.passages
-        ],
+        passages=[Passage(**_passage_out(p)) for p in result.passages],
         citations_removed=result.citations_removed,
         model=completion.model if completion else None,
         mode=generation.mode if generation else None,
         threshold=threshold,
+        instruction_warning=injection.answer_warning(flagged),
     )
 
 
@@ -1742,6 +1795,7 @@ def _log_rag(
     threshold: float,
     cost: float | None,
     latency_ms: int,
+    instruction_like: int = 0,
 ) -> None:
     # Nem a pergunta nem os trechos: sao do visitante. A pergunta fica so na
     # tabela rag_queries, que some com o workspace.
@@ -1749,7 +1803,8 @@ def _log_rag(
     logger.info(
         "rag answered workspace=%s not_found=%s reason=%s top_similarity=%s threshold=%.2f"
         " passages=%d model_called=%s mode=%s model=%s input_tokens=%s output_tokens=%s"
-        " citations=%d citations_removed=%d estimated_cost_usd=%s latency_ms=%d",
+        " citations=%d citations_removed=%d estimated_cost_usd=%s latency_ms=%d"
+        " instruction_like=%d",
         workspace_id,
         result.not_found,
         result.not_found_reason,
@@ -1765,6 +1820,7 @@ def _log_rag(
         result.citations_removed,
         f"{cost:.6f}" if cost is not None else "unknown",
         latency_ms,
+        instruction_like,
     )
 
 
@@ -1790,7 +1846,7 @@ class ContextSearchRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     # Same bounds as a question: the query goes to the embedding, never to a model.
-    query: str = Field(min_length=3, max_length=500)
+    query: str = Field(min_length=3, max_length=limits.MAX_QUESTION_CHARS)
     limit: int = Field(default=rag.TOP_K, ge=1, le=10)
 
 
@@ -1863,15 +1919,7 @@ def context_search_endpoint(
     )
     return ContextSearchResponse(
         passages=[
-            ContextPassage(
-                chunk_id=p.id,
-                document_id=p.document_id,
-                document_title=p.document_title,
-                position=p.position,
-                text=p.text,
-                similarity=round(p.similarity, 4),
-                above_threshold=p.similarity >= threshold,
-            )
+            ContextPassage(**_passage_out(p), above_threshold=p.similarity >= threshold)
             for p in retrieved
         ],
         threshold=threshold,

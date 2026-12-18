@@ -150,7 +150,38 @@ def test_markdown_upload_with_an_explicit_title(client: TestClient) -> None:
     assert response.json()["source_format"] == "md"
 
 
-def test_personal_data_is_flagged_but_stored(
+def test_personal_data_asks_before_indexing_and_stores_nothing(
+    client: TestClient, pg: Database, voyage: FakeVoyage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """F8-S2 (US-085): "this looks like personal data — index anyway?"."""
+    workspace_id, token = create(client)
+    text = "Customer ana.souza@example.com, CPF 529.982.247-25, asked for a refund."
+
+    with caplog.at_level(logging.INFO):
+        response = client.post(
+            f"/api/workspaces/{workspace_id}/documents",
+            json={"title": "Ticket 42", "text": text},
+            headers=token,
+        )
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "personal_data_confirmation_required"
+    assert body["personal_data"] == {"email": 1, "cpf": 1}
+    assert "Index it anyway?" in body["detail"]
+    assert "Nothing was stored" in body["detail"]
+    assert "ana.souza" not in response.text
+    assert "529.982.247-25" not in response.text
+    # Nothing stored, nothing embedded.
+    assert count(pg, "documents") == 0
+    assert count(pg, "chunks") == 0
+    assert voyage.requests == []
+    logged = "\n".join(r.getMessage() for r in caplog.records)
+    assert "personal_data=email:1,cpf:1" in logged
+    assert "ana.souza" not in logged
+
+
+def test_personal_data_is_flagged_but_stored_when_confirmed(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     workspace_id, token = create(client)
@@ -158,7 +189,7 @@ def test_personal_data_is_flagged_but_stored(
 
     with caplog.at_level(logging.INFO):
         response = client.post(
-            f"/api/workspaces/{workspace_id}/documents",
+            f"/api/workspaces/{workspace_id}/documents?confirm_personal_data=true",
             json={"title": "Ticket 42", "text": text},
             headers=token,
         )

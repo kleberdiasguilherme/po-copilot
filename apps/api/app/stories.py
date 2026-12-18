@@ -23,6 +23,8 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import limits
+
 # Os tetos de armazenamento (F2-S4; os da S3 eram 50 stories e 64 KB de trechos,
 # e o pior caso passava de 1 GB com 200 workspaces).
 #
@@ -35,7 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # MB de documentos do ADR-011: o pior caso inteiro NAO cabe no 0,5 GB do Neon
 # free. O que segura e o uso real (ordens de grandeza abaixo) e o teto global;
 # se encher, o Neon recusa a escrita e a API responde 503.
-MAX_STORIES = 20
+MAX_STORIES = limits.MAX_STORIES_PER_WORKSPACE
 # A story editada, em JSON: ~5x uma story v3 gerada.
 MAX_STORY_JSON_BYTES = 32 * 1024
 # Os trechos que foram ao modelo, em JSON.
@@ -158,7 +160,7 @@ class StoryRecordIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt_version: str = Field(min_length=1, max_length=64)
-    input: str = Field(min_length=1, max_length=4000)
+    input: str = Field(min_length=1, max_length=limits.MAX_DESCRIPTION_CHARS)
     story: StoredStory
     sources: list[dict[str, Any]] | None = None
     edited_sections: list[EditableSection] = Field(default_factory=list)

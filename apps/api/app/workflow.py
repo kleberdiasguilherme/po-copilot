@@ -30,7 +30,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app import backlog, prioritization
+from app import backlog, limits, prioritization
 from app.audit import MAX_APPROVER_CHARS
 from app.backlog import Horizon
 from app.backlog_suggest import EvidenceRow, SuggestContext
@@ -40,10 +40,10 @@ from app.stories import MAX_STORY_JSON_BYTES, EditableSection, StoredStory
 
 # No demo: 1 geracao da cota por run, com este teto de chamadas ao modelo. Dois
 # passos chamam o modelo; o teto deixa gerar cada um de novo uma vez.
-MAX_MODEL_CALLS = 4
+MAX_MODEL_CALLS = limits.MAX_MODEL_CALLS_PER_WORKFLOW_RUN
 # Os runs mais novos de cada workspace ficam; os mais antigos saem quando entra
 # um novo. O workspace inteiro some em 7 dias sem uso (ADR-011).
-MAX_RUNS_PER_WORKSPACE = 20
+MAX_RUNS_PER_WORKSPACE = limits.MAX_WORKFLOW_RUNS_PER_WORKSPACE
 # O que vai ao modelo da prioridade, a partir da story aprovada.
 MAX_SUGGEST_DESCRIPTION_CHARS = 2000
 
@@ -63,7 +63,7 @@ class StartRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    description: str = Field(min_length=10, max_length=4000)
+    description: str = Field(min_length=10, max_length=limits.MAX_DESCRIPTION_CHARS)
     # False: o fluxo segue sem documentos (a story usa so a descricao).
     use_documents: bool = True
     # So estes documentos; null e o workspace inteiro.

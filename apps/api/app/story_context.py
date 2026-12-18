@@ -21,6 +21,7 @@ from xml.sax.saxutils import quoteattr
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import limits
 from app.rag import RetrievedChunk, source_label
 
 OutputLanguage = Literal["en", "pt-BR"]
@@ -73,7 +74,9 @@ class SourceSelection(BaseModel):
     # None: todos os documentos do workspace. Lista: so esses (no maximo o
     # limite de documentos de um workspace). Com `opportunity_id`, None quer
     # dizer nenhum documento: so as linhas de feedback.
-    document_ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=10)
+    document_ids: list[uuid.UUID] | None = Field(
+        default=None, min_length=1, max_length=limits.MAX_SOURCE_DOCUMENTS_PER_STORY
+    )
     # F3-S4 (US-064): a story sai de uma oportunidade de feedback, e as linhas
     # de amostra do tema dela vao como fontes (antes dos documentos).
     opportunity_id: uuid.UUID | None = None
