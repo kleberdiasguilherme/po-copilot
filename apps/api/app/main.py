@@ -48,6 +48,7 @@ from app import (
     rag_queries,
     refine,
     roadmap,
+    roadmap_impact,
     roadmap_store,
     stories,
     workspaces,
@@ -3177,14 +3178,18 @@ class DecisionOut(BaseModel):
     # None se o item foi apagado depois (o registro fica, com o titulo).
     item_id: uuid.UUID | None
     item_title: str
-    action: Literal["approve", "change", "reject", "clear"]
+    # F5-S2: "roadmap" = mudanca de horizonte/status/dependencias confirmada
+    # depois da previa de impacto (nao fixa posicao no ranking).
+    action: Literal["approve", "change", "reject", "clear", "roadmap"]
     position: int | None
     reason: str
     decided_by: str
     config: dict[str, Any]
     # {"computed_position", "position", "decision": {"action", "position"} | None}
+    # roadmap: {"horizon"?, "status"?, "dependencies"?} (so os que mudaram)
     before: dict[str, Any]
     # {"position"}: a posicao final depois da decisao.
+    # roadmap: os mesmos campos depois, mais "impact" (a previa confirmada).
     after: dict[str, Any]
     created_at: datetime
 
@@ -3922,6 +3927,7 @@ def roadmap_endpoint(
                 horizon=i.horizon,
                 objective_id=i.objective_id,
                 metric_id=i.metric_id,
+                dependencies=tuple(i.dependencies),
             )
             for i in items
         ],
@@ -3932,6 +3938,186 @@ def roadmap_endpoint(
         **view,
         objectives=[_objective_out(o) for o in objectives],
         metrics=[_metric_out(m) for m in metrics],
+    )
+
+
+# --- Impacto antes de confirmar (F5-S2, US-072) --------------------------------
+# Mudar o horizonte, o status (descartar = tirar do escopo) ou as dependencias
+# de um item passa por duas etapas: a previa (calculada no codigo, nada e
+# gravado) e a confirmacao com motivo, que grava a mudanca e uma linha
+# 'roadmap' no registro de decisoes da F4. A confirmacao manda a impressao
+# digital da previa que o usuario viu: se o backlog mudou no meio, a previa
+# fica outra, nada e gravado (409) e a tela mostra a nova.
+
+ROADMAP_PREVIEW_STALE_DETAIL = (
+    "The backlog changed since this preview, so the impact is different now. Nothing was"
+    " saved. Review the new preview and confirm again."
+)
+ROADMAP_NO_CHANGE_DETAIL = "This does not change anything. Nothing was saved."
+
+
+class RoadmapChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: uuid.UUID
+    change: roadmap_impact.RoadmapChange
+
+
+class RoadmapConfirmRequest(RoadmapChangeRequest):
+    # A impressao digital da previa que o usuario viu (devolvida por /preview).
+    digest: str = Field(min_length=1, max_length=64)
+    reason: str = Field(default="", max_length=MAX_DECISION_REASON_CHARS * 2)
+    decided_by: str | None = Field(default=None, max_length=MAX_DECIDED_BY_CHARS)
+
+
+class RoadmapImpactResponse(BaseModel):
+    impact: dict[str, Any]
+
+
+class RoadmapConfirmResponse(BaseModel):
+    impact: dict[str, Any]
+    item: BacklogItemOut
+    decision: DecisionOut
+
+
+def _graph(items: list[backlog_store.StoredItem]) -> list[roadmap_impact.GraphItem]:
+    return [
+        roadmap_impact.GraphItem(
+            id=i.id,
+            title=i.title,
+            status=i.status,
+            horizon=i.horizon,
+            dependencies=tuple(i.dependencies),
+            objective_id=i.objective_id,
+            metric_id=i.metric_id,
+        )
+        for i in items
+    ]
+
+
+def _impact(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, body: RoadmapChangeRequest
+) -> dict[str, Any]:
+    items = backlog_store.list_items(conn, workspace_id)
+    if not any(i.id == body.item_id for i in items):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+        )
+    try:
+        return roadmap_impact.preview(
+            _graph(items),
+            body.item_id,
+            body.change,
+            {o.id: o.title for o in roadmap_store.list_objectives(conn, workspace_id)},
+            {m.id: m.name for m in roadmap_store.list_metrics(conn, workspace_id)},
+        )
+    except (roadmap_impact.CycleError, roadmap_impact.ChangeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+
+
+@app.post("/api/workspaces/{workspace_id}/roadmap/preview", response_model=RoadmapImpactResponse)
+def roadmap_preview_endpoint(
+    workspace_id: uuid.UUID,
+    body: RoadmapChangeRequest,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> RoadmapImpactResponse:
+    """O impacto da mudanca, sem gravar nada: dependentes afetados, quem passa
+    a ficar bloqueado, objetivos sem item em Now e metricas sem iniciativa.
+    Um ciclo de dependencias e recusado (422) com os titulos."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        impact = _impact(conn, workspace_id, body)
+    logger.info(
+        "roadmap preview workspace=%s item=%s fields=%s blocked=%d",
+        workspace_id,
+        body.item_id,
+        ",".join(sorted(body.change.model_fields_set)),
+        len(impact["newly_blocked"]),
+    )
+    return RoadmapImpactResponse(impact=impact)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/roadmap/changes",
+    status_code=status.HTTP_201_CREATED,
+    response_model=RoadmapConfirmResponse,
+)
+def roadmap_confirm_endpoint(
+    workspace_id: uuid.UUID,
+    body: RoadmapConfirmRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> RoadmapConfirmResponse:
+    """Grava a mudanca que o usuario viu na previa e confirmou com motivo, e
+    registra a decisao. Sem motivo (422), com a previa desatualizada (409) ou
+    com ciclo (422), nada e gravado."""
+    if not x_workspace_token:
+        raise _not_found()
+    reason = _reason(body.reason)
+    decided_by = " ".join((body.decided_by or "").split()) or DEFAULT_DECIDED_BY
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        # Uma mudanca por vez no workspace: a previa recalculada aqui e a que
+        # vale ate o fim da transacao.
+        backlog_store.lock_workspace(conn, workspace_id)
+        impact = _impact(conn, workspace_id, body)
+        if impact["digest"] != body.digest:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=ROADMAP_PREVIEW_STALE_DETAIL
+            )
+        if impact["no_change"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=ROADMAP_NO_CHANGE_DETAIL
+            )
+        fields = {name: getattr(body.change, name) for name in body.change.model_fields_set}
+        try:
+            item = backlog_store.update_item(
+                conn, workspace_id, body.item_id, backlog.ItemPatch(**fields)
+            )
+        except backlog_store.DependencyError as exc:
+            raise _backlog_errors(exc) from exc
+        if item is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=BACKLOG_ITEM_NOT_FOUND_DETAIL
+            )
+        # Os ids (dependencias, itens do impacto) viram texto para o jsonb.
+        impact_json = json.loads(json.dumps(impact, default=str))
+        changed = impact_json["changes"]
+        decision = backlog_store.record_decision(
+            conn,
+            workspace_id,
+            item_id=item.id,
+            item_title=item.title,
+            action="roadmap",
+            position=None,
+            reason=reason,
+            decided_by=decided_by,
+            config={},
+            before={c["field"]: c["before"] for c in changed},
+            after={
+                **{c["field"]: c["after"] for c in changed},
+                "impact": impact_json,
+                "summary": roadmap_impact.summary_lines(impact),
+            },
+        )
+    # Sem motivo nem nome no log: sao texto do visitante.
+    logger.info(
+        "roadmap change confirmed workspace=%s item=%s fields=%s blocked=%d",
+        workspace_id,
+        body.item_id,
+        ",".join(c["field"] for c in changed),
+        len(impact["newly_blocked"]),
+    )
+    return RoadmapConfirmResponse(
+        impact=impact, item=_backlog_out(item), decision=_decision_out(decision)
     )
 
 

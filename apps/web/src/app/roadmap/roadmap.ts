@@ -2,9 +2,10 @@
 // backlog, objetivos e metricas. Logica pura, sem React: o node --test a testa
 // direto.
 //
-// Regra do plano F5: o roadmap NAO e uma tabela a parte. Mover um cartao e um
-// PATCH do `horizon` do item (rota do backlog); os alertas vem da API
-// (app/roadmap.py) e sao recalculados aqui so para a mudanca otimista.
+// Regra do plano F5: o roadmap NAO e uma tabela a parte. Os alertas vem da API
+// (app/roadmap.py) e sao recalculados aqui so para a mudanca otimista das
+// ligacoes. F5-S2: mover um cartao (ou mudar as dependencias) passa pela
+// previa de impacto (impact.ts) e so grava depois de confirmado com motivo.
 
 import type { Horizon, ItemStatus } from "../backlog/backlog";
 
@@ -33,6 +34,9 @@ export type Card = {
   objective: { objective_id: string; title: string } | null;
   metric: { metric_id: string; name: string } | null;
   alerts: string[];
+  // F5-S2: de quem depende e o que o bloqueia ("blocked by “A” (Later)").
+  depends_on: { item_id: string; title: string }[];
+  blocked_by: { item_id: string; title: string; text: string }[];
 };
 
 export type Column = { horizon: Horizon; label: string; cards: Card[] };
@@ -85,7 +89,24 @@ function parseCard(v: unknown): Card | null {
     objective,
     metric,
     alerts: Array.isArray(v.alerts) ? v.alerts.filter((a): a is string => typeof a === "string") : [],
+    depends_on: Array.isArray(v.depends_on)
+      ? v.depends_on.filter(isRecord).flatMap((d) =>
+          typeof d.item_id === "string" && typeof d.title === "string" ? [{ item_id: d.item_id, title: d.title }] : [],
+        )
+      : [],
+    blocked_by: Array.isArray(v.blocked_by)
+      ? v.blocked_by.filter(isRecord).flatMap((b) =>
+          typeof b.item_id === "string" && typeof b.title === "string" && typeof b.text === "string"
+            ? [{ item_id: b.item_id, title: b.title, text: b.text }]
+            : [],
+        )
+      : [],
   };
+}
+
+/** Todos os cartoes (colunas e "fora do roadmap"), na ordem da tela. */
+export function allCards(view: RoadmapView): Card[] {
+  return [...view.columns.flatMap((c) => c.cards), ...view.unplanned];
 }
 
 function parseCards(v: unknown): Card[] | null {
@@ -148,7 +169,7 @@ export function alertsFor(card: Pick<Card, "objective" | "metric">): string[] {
 }
 
 export function findCard(view: RoadmapView, itemId: string): Card | undefined {
-  return [...view.columns.flatMap((c) => c.cards), ...view.unplanned].find((c) => c.item_id === itemId);
+  return allCards(view).find((c) => c.item_id === itemId);
 }
 
 /**
@@ -213,6 +234,8 @@ export function alertSummary(view: RoadmapView): string[] {
     const items = (n: number) => `${n} ${col.label} item${n === 1 ? " is" : "s are"}`;
     if (noObjective) lines.push(`${items(noObjective)} ${ALERT_NO_OBJECTIVE}.`);
     if (noMetric) lines.push(`${items(noMetric)} without a metric.`);
+    const blocked = col.cards.filter((c) => c.blocked_by.length > 0).length;
+    if (blocked) lines.push(`${items(blocked)} blocked by a dependency planned later (or dropped).`);
   }
   return lines;
 }

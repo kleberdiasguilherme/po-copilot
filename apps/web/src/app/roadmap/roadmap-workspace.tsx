@@ -9,8 +9,11 @@ import { YOU_ARE_HERE } from "../status";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
+import { changeLine, confirmBody, parseImpact, type Impact, type RoadmapChange } from "./impact";
+import { ImpactPreview } from "./impact-preview";
 import {
   ALERT_NO_OBJECTIVE,
+  allCards,
   DRAG_TYPE,
   EMPTY_METRIC,
   EMPTY_OBJECTIVE,
@@ -30,7 +33,6 @@ import {
   metricFormOf,
   metricLabel,
   metricsFor,
-  moveCard,
   objectiveBody,
   objectiveFormOf,
   parseRoadmap,
@@ -84,6 +86,8 @@ export function RoadmapWorkspace() {
   const [view, setView] = useState<RoadmapView | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ itemId: string; change: RoadmapChange; impact: Impact } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- sincroniza com o
@@ -175,23 +179,71 @@ export function RoadmapWorkspace() {
     });
   }
 
-  // Mover: a tela muda na hora e volta se a API recusar.
-  function move(itemId: string, horizon: Horizon | null) {
-    if (!view || busy) return;
-    const card = findCard(view, itemId);
-    if (!card || card.horizon === horizon) return;
-    const before = view;
-    setView(moveCard(view, itemId, horizon));
+  // F5-S2: mover um cartao ou mudar as dependencias pede a previa de impacto
+  // (nada e gravado); so "Confirm the change", com motivo, grava.
+  async function requestPreview(itemId: string, change: RoadmapChange): Promise<string | null> {
+    if (!view || busy || !credentials) return null;
     setNote(null);
-    void run("move", async () => {
-      const result = await patchItem(itemId, { horizon });
-      if (result?.status === 200) {
-        setNote(`Moved "${card.title}" to ${horizon ? HORIZON_LABEL[horizon] : "Not on the roadmap"}.`);
+    setPending(null);
+    let problem: string | null = null;
+    await run("preview", async () => {
+      const result = await call(`/api/workspaces/${credentials.id}/roadmap/preview`, {
+        method: "POST",
+        body: JSON.stringify({ item_id: itemId, change }),
+        headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+      const impact = result.status === 200 ? parseImpact(result.body) : null;
+      if (!impact) {
+        problem = detail(result, "Could not compute the impact. Nothing changed.");
+        setError(problem);
         return;
       }
-      setView(before);
-      if (result?.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
-      setError(detail(result ?? { status: 0, body: null }, "Could not move the item. Nothing changed."));
+      setPending({ itemId, change, impact });
+      setConfirmError(null);
+    });
+    return problem;
+  }
+
+  function move(itemId: string, horizon: Horizon | null) {
+    if (!view) return;
+    const card = findCard(view, itemId);
+    if (!card || card.horizon === horizon) return;
+    void requestPreview(itemId, { horizon });
+  }
+
+  function confirmPending(reason: string, decidedBy: string) {
+    if (!pending || !credentials) return;
+    const { itemId, change, impact } = pending;
+    void run("confirm", async () => {
+      const result = await call(`/api/workspaces/${credentials.id}/roadmap/changes`, {
+        method: "POST",
+        body: JSON.stringify(confirmBody(itemId, change, impact, reason, decidedBy)),
+        headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+      if (result.status === 409) {
+        // O backlog mudou desde a previa: mostra a nova, nada foi gravado.
+        await load(credentials);
+        const fresh = await call(`/api/workspaces/${credentials.id}/roadmap/preview`, {
+          method: "POST",
+          body: JSON.stringify({ item_id: itemId, change }),
+          headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+        });
+        const again = fresh.status === 200 ? parseImpact(fresh.body) : null;
+        if (again) setPending({ itemId, change, impact: again });
+        else setPending(null);
+        setConfirmError(detail(result, "The backlog changed since this preview. Nothing was saved."));
+        if (!again) setError(detail(fresh, "Could not compute the impact. Nothing changed."));
+        return;
+      }
+      if (result.status !== 201) {
+        setConfirmError(detail(result, "Could not save the change. Nothing changed."));
+        return;
+      }
+      setPending(null);
+      setNote(`Saved: ${impact.changes.map(changeLine).join(" · ")} for "${impact.title}". It is in the Backlog decision log.`);
+      await load(credentials);
     });
   }
 
@@ -322,6 +374,21 @@ export function RoadmapWorkspace() {
             )}
           </section>
 
+          {pending && (
+            <ImpactPreview
+              key={`${pending.itemId}:${JSON.stringify(pending.change)}`}
+              impact={pending.impact}
+              busy={busy === "confirm"}
+              error={confirmError}
+              onConfirm={confirmPending}
+              onCancel={() => {
+                setPending(null);
+                setConfirmError(null);
+                setNote("Cancelled. Nothing changed.");
+              }}
+            />
+          )}
+
           <section aria-label="Now, Next, Later" className="grid gap-4 md:grid-cols-3">
             {view.columns.map((column) => (
               <div
@@ -350,6 +417,7 @@ export function RoadmapWorkspace() {
                     disabled={disabled}
                     onMove={(h) => move(card.item_id, h)}
                     onLink={(o, m) => relink(card, o, m)}
+                    onDependencies={(ids) => requestPreview(card.item_id, { dependencies: ids })}
                     onDragStart={() => setDragging(card.item_id)}
                     onDragEnd={() => {
                       setDragging(null);
@@ -389,6 +457,7 @@ export function RoadmapWorkspace() {
                   disabled={disabled}
                   onMove={(h) => move(card.item_id, h)}
                   onLink={(o, m) => relink(card, o, m)}
+                  onDependencies={(ids) => requestPreview(card.item_id, { dependencies: ids })}
                   onDragStart={() => setDragging(card.item_id)}
                   onDragEnd={() => {
                     setDragging(null);
@@ -412,6 +481,7 @@ function RoadmapCard({
   disabled,
   onMove,
   onLink,
+  onDependencies,
   onDragStart,
   onDragEnd,
 }: {
@@ -420,10 +490,30 @@ function RoadmapCard({
   disabled: boolean;
   onMove: (horizon: Horizon | null) => void;
   onLink: (objectiveId: string | null, metricId: string | null) => Promise<boolean>;
+  onDependencies: (itemIds: string[]) => Promise<string | null>;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
   const [linking, setLinking] = useState(false);
+  const [editingDeps, setEditingDeps] = useState(false);
+  const [deps, setDeps] = useState<string[]>([]);
+  const [depsError, setDepsError] = useState<string | null>(null);
+
+  function openDeps() {
+    setDeps(card.depends_on.map((d) => d.item_id));
+    setDepsError(null);
+    setEditingDeps(true);
+  }
+
+  async function submitDeps(event: FormEvent) {
+    event.preventDefault();
+    // Abre a previa (nada e gravado); um ciclo volta como erro aqui.
+    const problem = await onDependencies(deps);
+    setDepsError(problem);
+    if (!problem) setEditingDeps(false);
+  }
+
+  const others = allCards(view).filter((c) => c.item_id !== card.item_id);
   const [objectiveId, setObjectiveId] = useState(card.objective?.objective_id ?? "");
   const [metricId, setMetricId] = useState(card.metric?.metric_id ?? "");
 
@@ -466,7 +556,22 @@ function RoadmapCard({
           <dt className="inline text-black/50 dark:text-white/50">Metric: </dt>
           <dd className="inline">{card.metric ? card.metric.name : <span className={ALERT_BADGE}>no metric</span>}</dd>
         </div>
+        {card.depends_on.length > 0 && (
+          <div>
+            <dt className="inline text-black/50 dark:text-white/50">Depends on: </dt>
+            <dd className="inline">{card.depends_on.map((d) => d.title).join(" · ")}</dd>
+          </div>
+        )}
       </dl>
+      {card.blocked_by.length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs">
+          {card.blocked_by.map((b) => (
+            <li key={b.item_id}>
+              <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-900 dark:text-red-300">{b.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="text-xs">
           <span className="sr-only">Move “{card.title}” to</span>
@@ -489,7 +594,49 @@ function RoadmapCard({
             Link objective / metric
           </button>
         )}
+        {!editingDeps && (
+          <button type="button" className={`${SECONDARY} px-2 py-1 text-xs`} disabled={disabled} onClick={openDeps}>
+            Dependencies…
+          </button>
+        )}
       </div>
+      {editingDeps && (
+        <form onSubmit={submitDeps} className="mt-3 space-y-2 border-t border-black/10 pt-3 dark:border-white/15">
+          <p className="text-xs">“{card.title}” depends on:</p>
+          {others.length === 0 && <p className="text-xs">No other items in the backlog.</p>}
+          <div className="max-h-40 space-y-1 overflow-y-auto">
+            {others.map((o) => (
+              <label key={o.item_id} className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={deps.includes(o.item_id)}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    setDeps(e.target.checked ? [...deps, o.item_id] : deps.filter((d) => d !== o.item_id))
+                  }
+                />
+                {o.title}
+                <span className="text-black/50 dark:text-white/50">
+                  ({o.horizon ? HORIZON_LABEL[o.horizon] : "not on the roadmap"})
+                </span>
+              </label>
+            ))}
+          </div>
+          {depsError && (
+            <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+              {depsError}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button type="submit" className={`${BUTTON} px-3 py-1 text-xs`} disabled={disabled}>
+              Preview the impact
+            </button>
+            <button type="button" className={`${SECONDARY} px-2 py-1 text-xs`} onClick={() => setEditingDeps(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
       {linking && (
         <form onSubmit={submit} className="mt-3 space-y-2 border-t border-black/10 pt-3 dark:border-white/15">
           {view.objectives.length === 0 && view.metrics.length === 0 ? (

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { readWorkspace, workspaceHeaders, writeWorkspace, type WorkspaceCredentials } from "../context/workspace";
+import { changeLine, confirmBody, parseImpact, splitPatch, type Impact, type RoadmapChange } from "../roadmap/impact";
+import { ImpactPreview } from "../roadmap/impact-preview";
 import { YOU_ARE_HERE } from "../status";
 import { browserSessionStorage, byokHeaders, modelLabel, readByok, usingOwnKey } from "../user-story/byok";
 import { feedbackHref, storyHref } from "../user-story/opportunity";
@@ -111,7 +113,9 @@ type Busy =
   | "rationale"
   | "suggest"
   | "confirm"
-  | "decision";
+  | "decision"
+  | "preview"
+  | "roadmap";
 type ApiResult = { status: number; body: unknown };
 
 async function call(path: string, init: RequestInit = {}): Promise<ApiResult> {
@@ -177,6 +181,14 @@ export function BacklogWorkspace() {
   const [editing, setEditing] = useState<BacklogItem | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const formRef = useRef<HTMLElement>(null);
+  // F5-S2: a mudanca de horizonte/status/dependencias esperando confirmacao.
+  const [pendingChange, setPendingChange] = useState<{
+    item: BacklogItem;
+    change: RoadmapChange;
+    rest: Record<string, unknown>;
+    impact: Impact;
+  } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const [csv, setCsv] = useState("");
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
@@ -439,9 +451,11 @@ export function BacklogWorkspace() {
     setForm(EMPTY_FORM);
     setEditing(null);
     setFormError(null);
+    setPendingChange(null);
   }
 
   function startEdit(item: BacklogItem) {
+    setPendingChange(null);
     setEditing(item);
     setForm(formFromItem(item));
     setFormError(null);
@@ -462,6 +476,29 @@ export function BacklogWorkspace() {
       setNote("Nothing changed.");
       return;
     }
+    // F5-S2: horizonte, status e dependencias de um item que ja existe passam
+    // pela previa de impacto; o resto do formulario so e gravado junto, depois
+    // de confirmado.
+    const split = target ? splitPatch(body) : null;
+    if (target && split?.change) {
+      const change = split.change;
+      void run("preview", async () => {
+        const result = await call(`/api/workspaces/${credentials.id}/roadmap/preview`, {
+          method: "POST",
+          body: JSON.stringify({ item_id: target.item_id, change }),
+          headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+        });
+        if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+        const impact = result.status === 200 ? parseImpact(result.body) : null;
+        if (!impact) {
+          setFormError(detail(result, "Could not compute the impact. Nothing was saved."));
+          return;
+        }
+        setPendingChange({ item: target, change, rest: split.rest, impact });
+        setConfirmError(null);
+      });
+      return;
+    }
     void run("save", async () => {
       const result = await call(
         target ? `/api/workspaces/${credentials.id}/backlog/${target.item_id}` : `/api/workspaces/${credentials.id}/backlog`,
@@ -479,6 +516,53 @@ export function BacklogWorkspace() {
       }
       setNote(target ? `Saved "${parsed.item.title}".` : `Added "${parsed.item.title}".`);
       resetForm();
+      await loadItems(credentials);
+    });
+  }
+
+  function confirmPendingChange(reason: string, decidedBy: string) {
+    if (!credentials || !pendingChange) return;
+    const { item, change, rest, impact } = pendingChange;
+    void run("roadmap", async () => {
+      // A mudanca de roadmap primeiro (a previa confirmada vale para o item
+      // como estava); o resto do formulario vai depois, pelo PATCH.
+      const result = await call(`/api/workspaces/${credentials.id}/roadmap/changes`, {
+        method: "POST",
+        body: JSON.stringify(confirmBody(item.item_id, change, impact, reason, decidedBy)),
+        headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+      if (result.status !== 201) {
+        // 409: o backlog mudou desde a previa. A previa nova aparece no lugar.
+        const fresh = await call(`/api/workspaces/${credentials.id}/roadmap/preview`, {
+          method: "POST",
+          body: JSON.stringify({ item_id: item.item_id, change }),
+          headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+        });
+        const again = result.status === 409 && fresh.status === 200 ? parseImpact(fresh.body) : null;
+        if (again) setPendingChange({ item, change, rest, impact: again });
+        setConfirmError(detail(result, "Could not save the change. Nothing was saved."));
+        await loadItems(credentials);
+        return;
+      }
+      if (Object.keys(rest).length > 0) {
+        const saved = await call(`/api/workspaces/${credentials.id}/backlog/${item.item_id}`, {
+          method: "PATCH",
+          body: JSON.stringify(rest),
+          headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
+        });
+        if (saved.status !== 200) {
+          setPendingChange(null);
+          setFormError(
+            `The roadmap change was saved, but the other fields were not: ${detail(saved, "check the values and try again.")}`,
+          );
+          await loadItems(credentials);
+          return;
+        }
+      }
+      setPendingChange(null);
+      resetForm();
+      setNote(`Saved "${item.title}": ${impact.changes.map(changeLine).join(" · ")}. It is in the decision log.`);
       await loadItems(credentials);
     });
   }
@@ -837,6 +921,22 @@ export function BacklogWorkspace() {
                 )}
               </div>
             </form>
+            {pendingChange && (
+              <div className="mt-4">
+                <ImpactPreview
+                  key={`${pendingChange.item.item_id}:${JSON.stringify(pendingChange.change)}`}
+                  impact={pendingChange.impact}
+                  busy={busy === "roadmap"}
+                  error={confirmError}
+                  onConfirm={confirmPendingChange}
+                  onCancel={() => {
+                    setPendingChange(null);
+                    setConfirmError(null);
+                    setNote("Cancelled. Nothing was saved; your edits are still in the form.");
+                  }}
+                />
+              </div>
+            )}
           </section>
 
           <section aria-labelledby="import-heading" className="mt-10">

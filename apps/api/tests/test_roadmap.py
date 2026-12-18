@@ -57,7 +57,7 @@ def test_columns_keep_backlog_order_and_unplanned_and_dropped_are_apart() -> Non
     assert [c["label"] for c in view["columns"]] == ["Now", "Next", "Later"]
     assert [c["title"] for c in view["unplanned"]] == ["C"]
     assert view["dropped"] == 1
-    assert view["summary"]["now"] == {"items": 2, "no_objective": 0, "no_metric": 1}
+    assert view["summary"]["now"] == {"items": 2, "no_objective": 0, "no_metric": 1, "blocked": 0}
     b = view["columns"][0]["cards"][0]
     assert b["objective"] == {"objective_id": OBJ, "title": "Churn below 3%"}
     assert b["metric"] is None

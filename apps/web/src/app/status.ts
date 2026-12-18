@@ -226,8 +226,8 @@ export const YOU_ARE_HERE = {
     stage: "Roadmap — set objectives, then place and link the backlog",
     nextStep:
       "Add an objective and a metric, then drag backlog items into Now, Next or Later and link each card to the objective and the metric it serves.",
-    why: "A roadmap without outcomes is a list of features. The roadmap is a view of the backlog, so moving a card changes the item itself, and a card with no objective or metric is flagged instead of hidden.",
-    doneWhen: "No card in Now is flagged “not linked to an objective” or “no metric”.",
-    progress: { current: 1, total: 3, label: "Step 1 of 3: objectives and Now / Next / Later" },
+    why: "A roadmap without outcomes is a list of features. The roadmap is a view of the backlog, so moving a card changes the item itself — after a preview of what it breaks, confirmed with a reason — and a card with no objective, no metric or a blocking dependency is flagged instead of hidden.",
+    doneWhen: "No card in Now is flagged “not linked to an objective”, “no metric” or “blocked by”.",
+    progress: { current: 2, total: 3, label: "Step 2 of 3: dependencies and impact before confirming" },
   },
 } satisfies Record<string, YouAreHere>;

@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.backlog import HORIZONS
+from app.roadmap_impact import GraphItem, blocker_text, blockers
 
 MAX_OBJECTIVE_TITLE_CHARS = 200
 MAX_OBJECTIVE_DESCRIPTION_CHARS = 1000
@@ -112,6 +113,8 @@ class RoadmapItem:
     horizon: str | None
     objective_id: uuid.UUID | None
     metric_id: uuid.UUID | None
+    # F5-S2: para o "blocked by" (app/roadmap_impact.py).
+    dependencies: tuple[uuid.UUID, ...] = ()
 
 
 def alerts_for(item: RoadmapItem) -> list[str]:
@@ -131,7 +134,24 @@ def build_view(
 ) -> dict[str, Any]:
     """As tres colunas, na ordem do backlog, mais os itens ainda sem
     horizonte. Itens `dropped` ficam fora (so contados): nao sao direcao.
-    Cada cartao traz os alertas e, por coluna, quantos tem cada alerta."""
+    Cada cartao traz os alertas e, por coluna, quantos tem cada alerta.
+    F5-S2: cada cartao traz tambem `blocked_by` (depende de um item aberto que
+    vem depois dele, ou de um item descartado) e `depends_on` (os titulos)."""
+    blocked = blockers(
+        [
+            GraphItem(
+                id=i.id,
+                title=i.title,
+                status=i.status,
+                horizon=i.horizon,
+                dependencies=tuple(i.dependencies),
+                objective_id=i.objective_id,
+                metric_id=i.metric_id,
+            )
+            for i in items
+        ]
+    )
+    titles = {i.id: i.title for i in items}
     columns: dict[str, list[dict[str, Any]]] = {h: [] for h in HORIZONS}
     unplanned: list[dict[str, Any]] = []
     dropped = 0
@@ -155,6 +175,10 @@ def build_view(
                 else None
             ),
             "alerts": alerts_for(item),
+            "depends_on": [
+                {"item_id": d, "title": titles[d]} for d in item.dependencies if d in titles
+            ],
+            "blocked_by": [{**b, "text": blocker_text(b)} for b in blocked.get(item.id, [])],
         }
         if item.horizon in columns:
             columns[item.horizon].append(card)
@@ -165,6 +189,7 @@ def build_view(
             "items": len(cards),
             "no_objective": sum(ALERT_NO_OBJECTIVE in c["alerts"] for c in cards),
             "no_metric": sum(ALERT_NO_METRIC in c["alerts"] for c in cards),
+            "blocked": sum(bool(c["blocked_by"]) for c in cards),
         }
         for h, cards in columns.items()
     }
