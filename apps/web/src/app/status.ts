@@ -38,6 +38,7 @@ const BUILT_ROUTES = new Set([
   "/backlog",
   "/roadmap",
   "/evals",
+  "/workflow",
 ]);
 
 export const MODULES: Module[] = [
@@ -138,6 +139,22 @@ export const MODULES: Module[] = [
     doneWhen: [
       "A prompt or model change cannot merge without an eval report.",
       "A failure reported by a user becomes a new test case.",
+    ],
+  },
+  {
+    slug: "workflow",
+    label: "Workflow",
+    // Live desde a F7-S1 (US-080, ADR-014): o "Pacote de refinamento", passos
+    // fixos com aprovacao humana em cada um. A auditoria (S2) e a exportacao
+    // para o Linear (S3) ainda nao estao no ar.
+    href: "/workflow",
+    status: "live",
+    phase: "F7",
+    summary:
+      "A refinement package in fixed steps — context from your documents, a story with evidence, suggested priority values and a suggested roadmap horizon — that stops at every step for you to approve, edit or discard. The next step uses what you approved, and the model calls, tokens and cost are shown as it runs.",
+    doneWhen: [
+      "No step starts before you approve, edit or discard the previous one.",
+      "Every step that uses AI shows its calls and cost.",
     ],
   },
   {
@@ -245,5 +262,14 @@ export const YOU_ARE_HERE = {
     why: "A roadmap without outcomes is a list of features. The roadmap is a view of the backlog, so moving a card changes the item itself — after a preview of what it breaks, confirmed with a reason — and a card with no objective, no metric or a blocking dependency is flagged instead of hidden.",
     doneWhen: "No card in Now is flagged “not linked to an objective”, “no metric” or “blocked by”, and the executive view is shared.",
     progress: { current: 3, total: 3, label: "Step 3 of 3: risks, executive view and team view" },
+  },
+  workflow: {
+    stage: "Workflow — prepare a refinement package, one approved step at a time",
+    nextStep:
+      "Describe the problem and choose the sources. Then approve, edit or discard each step: the context, the story, the priority values and the horizon.",
+    why: "The AI prepares, you decide. It is a fixed sequence, not an agent that picks its own tools, and each step works only from what you approved. On the free demo the whole workflow counts as 1 generation; with your own Anthropic key it is billed to you.",
+    doneWhen:
+      "The approved story is saved and its backlog item has the values and the horizon you approved.",
+    progress: { current: 1, total: 4, label: "Step 1 of 4: Context" },
   },
 } satisfies Record<string, YouAreHere>;
