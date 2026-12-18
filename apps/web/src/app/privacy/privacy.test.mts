@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { WORKSPACE_KEY } from "../context/workspace.ts";
+import { PILOT_KEY } from "../pilot/pilot.ts";
 import { BYOK_KEY } from "../user-story/byok.ts";
 import { HANDOFF_KEY } from "../user-story/opportunity.ts";
 import { DRAFT_KEY, HISTORY_KEY, HISTORY_LIMIT } from "../user-story/saved.ts";
@@ -26,6 +27,7 @@ test("every key the app writes in the browser is on the privacy page", () => {
     HISTORY_KEY,
     OPTIONS_KEY,
     LINEAR_KEY,
+    PILOT_KEY,
   ]) {
     assert.ok(listed.includes(key), `${key} is not documented on /privacy`);
   }

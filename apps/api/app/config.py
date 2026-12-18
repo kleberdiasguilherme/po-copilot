@@ -116,6 +116,15 @@ class Settings(BaseSettings):
     theme_rate_limit_window_seconds: int = 3600
     daily_theme_quota: int = 5
 
+    # Piloto (F9-S1, US-090): os convites usam o modelo do demo, com cota
+    # propria por convite (tabela invites). O teto do piloto inteiro e o plano
+    # da F9 (~US$2 para 5 pilotos no Haiku 5.5). A margem para o convite PERTO
+    # do teto: maior que a pior requisicao (temas: ~US$0,007; story no Haiku:
+    # ~US$0,002), para nenhuma passar do teto. Os padroes de um convite novo
+    # ficam no script (scripts/pilot_invites.py).
+    pilot_total_cost_cap_usd: float = 2.0
+    pilot_cost_margin_usd: float = 0.02
+
     # Saldo do credito pre-pago da Anthropic, como o Kleber leu no Console, e a
     # data da leitura (F8-S1, US-084). O /metrics desconta o que o demo gastou
     # desde essa data e projeta quantos dias o resto dura. O padrao e US$4,90

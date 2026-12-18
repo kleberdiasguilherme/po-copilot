@@ -21,6 +21,13 @@ import {
   type WorkspaceCredentials,
 } from "../context/workspace";
 import { backlogFromStoryHref } from "../backlog/backlog";
+import {
+  parsePilotStatus,
+  pilotExhausted,
+  pilotHeaders,
+  pilotModeText,
+  type PilotStatus,
+} from "../pilot/pilot";
 import { YOU_ARE_HERE } from "../status";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
@@ -225,6 +232,8 @@ export function Generator({ children }: { children?: ReactNode }) {
   const [byok, setByok] = useState<ByokSettings>(EMPTY_BYOK);
   const [byokOpen, setByokOpen] = useState(false);
   const [quota, setQuota] = useState<Quota | null>(null);
+  // F9-S1 (US-090): com um codigo de convite, o modo e "Pilot".
+  const [pilot, setPilot] = useState<PilotStatus | null>(null);
   // Contexto e campos opcionais (US-054). Os campos ficam no localStorage; a
   // escolha de fontes vale so nesta visita.
   const [options, setOptions] = useState<StoryOptions>(EMPTY_OPTIONS);
@@ -333,7 +342,14 @@ export function Generator({ children }: { children?: ReactNode }) {
       const response = await fetch(`${API_URL}/api/quota`);
       const next = response.ok ? parseQuota(await response.json()) : null;
       setQuota(next);
-      if (demoExhausted(next)) setByokOpen(true);
+      const invite = pilotHeaders();
+      let pilotNow: PilotStatus | null = null;
+      if (Object.keys(invite).length > 0) {
+        const pilotResponse = await fetch(`${API_URL}/api/pilot`, { headers: invite });
+        pilotNow = pilotResponse.ok ? parsePilotStatus(await pilotResponse.json()) : null;
+      }
+      setPilot(pilotNow);
+      if (pilotNow ? pilotExhausted(pilotNow) : demoExhausted(next)) setByokOpen(true);
     } catch {
       // Servidor dormindo ou fora: o indicador diz so o modo, sem numero.
       setQuota(null);
@@ -759,7 +775,7 @@ export function Generator({ children }: { children?: ReactNode }) {
 
         {API_URL && (
           <div className="mb-8">
-            <ModeIndicator byok={byok} quota={quota} />
+            <ModeIndicator byok={byok} quota={quota} pilot={pilot} />
             <ByokPanel
               open={byokOpen}
               onToggle={setByokOpen}
@@ -986,8 +1002,34 @@ export function Generator({ children }: { children?: ReactNode }) {
 }
 
 /** Demo gratis ou a chave do visitante: sempre visivel (US-046). */
-function ModeIndicator({ byok, quota }: { byok: ByokSettings; quota: Quota | null }) {
+function ModeIndicator({
+  byok,
+  quota,
+  pilot,
+}: {
+  byok: ByokSettings;
+  quota: Quota | null;
+  pilot: PilotStatus | null;
+}) {
   const own = usingOwnKey(byok);
+  if (!own && pilot) {
+    const out = pilotExhausted(pilot);
+    return (
+      <p
+        role="status"
+        className="inline-flex items-center gap-2 rounded-full border border-black/10 px-3 py-1 text-sm font-medium text-black/70 dark:border-white/15 dark:text-white/70"
+      >
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${out ? "bg-red-500" : "bg-violet-500"}`}
+        />
+        {pilotModeText(pilot, modelLabel(pilot.model))}
+        <Link href="/pilot" className="underline">
+          Pilot page
+        </Link>
+      </p>
+    );
+  }
   const exhausted = !own && demoExhausted(quota);
   return (
     <p
@@ -2252,6 +2294,24 @@ const COPY_FORMATS: {
 const EXPORTS_GUIDE_URL =
   "https://github.com/kleberdiasguilherme/po-copilot/blob/main/docs/exports.md";
 
+// F9-S1 (US-091): copiar ou exportar a story inteira e o fim do fluxo do
+// gerador; para o piloto, conta como "story aprovada". Uma vez por story na
+// tela, sem texto: so o tipo do passo. Sem convite, nao manda nada.
+const approvedForPilot = new WeakSet<UserStory>();
+
+function notePilotApproval(story: UserStory) {
+  const invite = pilotHeaders();
+  if (!API_URL || Object.keys(invite).length === 0 || approvedForPilot.has(story)) return;
+  approvedForPilot.add(story);
+  void fetch(`${API_URL}/api/pilot/activity`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...invite },
+    body: JSON.stringify({ kind: "story_approved", module: "story" }),
+  }).catch(() => {
+    // Perder a contagem nao atrapalha quem copiou.
+  });
+}
+
 /** Baixa o texto como arquivo, sem servidor: um Blob e um link temporario. */
 function downloadFile(filename: string, mimeType: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: `${mimeType};charset=utf-8` }));
@@ -2290,9 +2350,10 @@ function ExportActions({
             </div>
             <button
               type="button"
-              onClick={() =>
-                downloadFile(exportFilename(story, format), mimeType, render(story, sources))
-              }
+              onClick={() => {
+                downloadFile(exportFilename(story, format), mimeType, render(story, sources));
+                notePilotApproval(story);
+              }}
               aria-label={`Download ${label}`}
               className={button}
             >
@@ -2300,7 +2361,10 @@ function ExportActions({
             </button>
             <button
               type="button"
-              onClick={() => copy(format, render(story, sources))}
+              onClick={() => {
+                void copy(format, render(story, sources));
+                notePilotApproval(story);
+              }}
               aria-label={copied === format ? `${label} copied` : `Copy ${label}`}
               className={button}
             >
@@ -2339,7 +2403,10 @@ function CopyActions({
             <button
               key={format}
               type="button"
-              onClick={() => copy(format, render(story, sources))}
+              onClick={() => {
+                void copy(format, render(story, sources));
+                notePilotApproval(story);
+              }}
               className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black dark:focus-visible:outline-white ${
                 done
                   ? "border-emerald-600/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"

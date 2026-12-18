@@ -48,6 +48,7 @@ from app import (
     limits,
     linear,
     metrics,
+    pilot,
     prioritization,
     rag,
     rag_queries,
@@ -329,6 +330,88 @@ class Generation:
 
     provider: Provider
     mode: GenerationMode
+    # F9-S1 (US-090): o modelo do demo, pago pela cota e pelo teto de um
+    # convite de piloto, e nao pela cota do demo. O modo continua "demo" (o
+    # credito e o mesmo); o /metrics separa pelo invite_id.
+    pilot: bool = False
+
+
+# --- Piloto (F9-S1, US-090) ---------------------------------------------------
+
+INVITE_INVALID_DETAIL = (
+    "This invite code is not valid or has expired. Remove it on the Pilot page to use "
+    "the free demo, or use your own Anthropic key."
+)
+PILOT_BUDGET_DETAIL = (
+    "The pilot budget is used up, so your invite code no longer gives free generations. "
+    "Thank you for testing! You can keep going with your own Anthropic key: it is not "
+    "limited by the pilot."
+)
+PILOT_DAILY_DETAIL = (
+    "Pilot quota reached: {limit} generations in the last 24 hours. Try again later, "
+    "or use your own Anthropic key: it is not limited by the pilot quota."
+)
+
+
+def _current_database() -> Database | None:
+    """O banco, resolvido como nas rotas (os testes trocam por um de teste).
+    Para quem roda fora de uma dependencia, como os middlewares."""
+    return app.dependency_overrides.get(get_optional_database, get_optional_database)()
+
+
+def _pilot_generation(
+    *, server_provider: AnthropicProvider | None, ip: str, byok_limit: RateLimiter
+) -> Generation | None:
+    """O piloto paga esta requisicao, ou None sem X-Invite-Code (demo normal).
+
+    Confere o convite, o teto do piloto inteiro, o teto do convite e a cota
+    dele ANTES de chamar o modelo: uma recusa nunca gasta nada. Com um codigo
+    invalido ou vencido, recusa (em vez de cair no demo calado): quem colou o
+    codigo precisa saber que ele nao vale.
+    """
+    code = pilot.current_code()
+    if code is None:
+        return None
+    if server_provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
+        )
+    db = get_database(_current_database())
+    with db.connect() as conn:
+        invite = pilot.find_invite(conn, code)
+        spend = pilot.spend_of(conn, invite.id) if invite else None
+    if invite is None or spend is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=INVITE_INVALID_DETAIL)
+    refused = pilot.refusal(
+        invite,
+        spend,
+        total_cap=settings.pilot_total_cost_cap_usd,
+        margin=settings.pilot_cost_margin_usd,
+    )
+    if refused is not None:
+        # Os numeros, nunca o codigo.
+        logger.info(
+            "pilot refused reason=%s requests_24h=%d invite_cost_usd=%.4f total_cost_usd=%.4f",
+            refused,
+            spend.requests_24h,
+            spend.invite_cost_usd,
+            spend.total_cost_usd,
+        )
+        detail = (
+            PILOT_DAILY_DETAIL.format(limit=invite.daily_quota)
+            if refused == "daily_quota"
+            else PILOT_BUDGET_DETAIL
+        )
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detail)
+    # O servidor gratuito continua protegido: o mesmo limite por IP do BYOK.
+    byok_limit.enforce(
+        ip,
+        RATE_LIMIT_DETAIL.format(
+            limit=byok_limit.limit, minutes=round(byok_limit.window_seconds / 60)
+        ),
+    )
+    usage.tag_invite(invite.id)
+    return Generation(server_provider, "demo", pilot=True)
 
 
 def _resolve_generation(
@@ -350,6 +433,9 @@ def _resolve_generation(
     """
     byok = _check_byok_headers(user_key, user_model)
     if byok is None:
+        piloted = _pilot_generation(server_provider=server_provider, ip=ip, byok_limit=byok_limit)
+        if piloted is not None:
+            return piloted
         if server_provider is None:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
@@ -490,6 +576,14 @@ def get_database(
 # rotas, para os testes trocarem por um de teste.
 app.add_middleware(
     UsageMiddleware,
+    get_database=lambda: app.dependency_overrides.get(
+        get_optional_database, get_optional_database
+    )(),
+)
+# O X-Invite-Code do piloto (F9-S1). Adicionado depois, fica por fora do
+# UsageMiddleware: o codigo ja esta no contexto quando a requisicao roda.
+app.add_middleware(
+    pilot.PilotMiddleware,
     get_database=lambda: app.dependency_overrides.get(
         get_optional_database, get_optional_database
     )(),
@@ -651,6 +745,138 @@ def get_quota(
             m for m in registry.NOT_EVALUATED_MODELS if m not in settings.byok_allowed_model_list
         ],
     )
+
+
+# --- Piloto: estado, formularios e atividade (F9-S1, US-090, US-091) --------
+
+# Nada aqui chama modelo; o limite impede um script de martelar o banco ou de
+# testar codigos em sequencia.
+pilot_rate_limit = RateLimiter(limit=60, window_seconds=3600)
+PILOT_RATE_LIMIT_DETAIL = "Too many pilot requests from this address. Try again later."
+PILOT_ENTRY_DONE_DETAIL = "The entry form was already sent for this invite."
+
+
+def get_pilot_rate_limit() -> RateLimiter:
+    return pilot_rate_limit
+
+
+class PilotStatusResponse(BaseModel):
+    """O que a tela mostra no modo Pilot. Nenhum dado de outro piloto."""
+
+    mode: Literal["pilot"] = "pilot"
+    label: str
+    model: str
+    daily_quota: int
+    remaining_today: int
+    # False: o teto do convite ou do piloto chegou; a tela oferece a chave.
+    budget_available: bool
+    expires_at: datetime
+    entry_form_done: bool
+    exit_form_done: bool
+
+
+class PilotActivityRequest(BaseModel):
+    """O que so o navegador ve: a story copiada ou exportada no /user-story
+    conta como aprovada (o fim do fluxo do gerador)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["story_approved"]
+    module: Literal["story"]
+
+
+def _pilot_request(conn: psycopg.Connection, code: str | None) -> tuple[pilot.Invite, pilot.Spend]:
+    invite = pilot.find_invite(conn, code)
+    if invite is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=INVITE_INVALID_DETAIL)
+    return invite, pilot.spend_of(conn, invite.id)
+
+
+@app.get("/api/pilot", response_model=PilotStatusResponse)
+def get_pilot_status(
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_pilot_rate_limit),  # noqa: B008
+    x_invite_code: str | None = Header(default=None),  # noqa: B008
+) -> PilotStatusResponse:
+    """O convite deste codigo: cota, teto e formularios. Nao consome cota."""
+    rate_limit.enforce(ip, PILOT_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        pilot.purge_expired(conn)
+        invite, spend = _pilot_request(conn, x_invite_code)
+        entry_done, exit_done = pilot.forms_done(conn, invite.id)
+    refused = pilot.refusal(
+        invite,
+        spend,
+        total_cap=settings.pilot_total_cost_cap_usd,
+        margin=settings.pilot_cost_margin_usd,
+    )
+    budget = refused not in ("total_cap", "invite_cap")
+    return PilotStatusResponse(
+        label=invite.label,
+        model=settings.demo_model,
+        daily_quota=invite.daily_quota,
+        remaining_today=max(0, invite.daily_quota - spend.requests_24h) if budget else 0,
+        budget_available=budget,
+        expires_at=invite.expires_at,
+        entry_form_done=entry_done,
+        exit_form_done=exit_done,
+    )
+
+
+@app.post("/api/pilot/entry", status_code=status.HTTP_201_CREATED)
+def pilot_entry_endpoint(
+    body: pilot.EntryForm,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_pilot_rate_limit),  # noqa: B008
+    x_invite_code: str | None = Header(default=None),  # noqa: B008
+) -> dict[str, bool]:
+    """O formulario de entrada, uma vez por convite (o "antes" nao muda)."""
+    rate_limit.enforce(ip, PILOT_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        invite, _ = _pilot_request(conn, x_invite_code)
+        saved = pilot.save_entry(conn, invite.id, body)
+    if not saved:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PILOT_ENTRY_DONE_DETAIL)
+    logger.info("pilot entry form saved role=%s team_size=%s", body.role, body.team_size)
+    return {"saved": True}
+
+
+@app.post("/api/pilot/exit", status_code=status.HTTP_204_NO_CONTENT)
+def pilot_exit_endpoint(
+    body: pilot.ExitForm,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_pilot_rate_limit),  # noqa: B008
+    x_invite_code: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """O formulario de saida. Mandar de novo troca o anterior. O texto livre
+    nunca vai para o log."""
+    rate_limit.enforce(ip, PILOT_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        invite, _ = _pilot_request(conn, x_invite_code)
+        pilot.save_exit(conn, invite.id, body)
+    logger.info(
+        "pilot exit form saved would_use_again=%s quote_permission=%s",
+        body.would_use_again,
+        body.quote_permission,
+    )
+
+
+@app.post("/api/pilot/activity", status_code=status.HTTP_204_NO_CONTENT)
+def pilot_activity_endpoint(
+    body: PilotActivityRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_pilot_rate_limit),  # noqa: B008
+    x_invite_code: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Um passo que so o navegador ve. Gravado pelo PilotMiddleware no fim."""
+    rate_limit.enforce(ip, PILOT_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _pilot_request(conn, x_invite_code)
+    pilot.note(body.kind, body.module)
 
 
 def _provider_error(exc: Exception, mode: GenerationMode) -> tuple[int, str]:
@@ -2190,6 +2416,14 @@ def save_story_endpoint(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail=STORY_LIMIT_DETAIL
             ) from exc
+    # Piloto (F9-S1): quantas secoes a pessoa editou, nunca o texto.
+    pilot.note(
+        "story_saved",
+        "story",
+        story_id=generation_id,
+        sections_edited=len(saved.edited_sections),
+        sections_total=len(stories.EDITABLE_SECTIONS),
+    )
     # Nem titulo nem texto no log: sao do visitante.
     version = body.version
     logger.info(
@@ -2871,6 +3105,9 @@ def _theme_generation(
     que tambem gastam); a cota do dia so quando o modelo vai ser chamado."""
     byok = _check_byok_headers(user_key, user_model)
     if byok is None:
+        piloted = _pilot_generation(server_provider=server_provider, ip=ip, byok_limit=byok_limit)
+        if piloted is not None:
+            return piloted
         if server_provider is None:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
@@ -2956,7 +3193,7 @@ def generate_themes_endpoint(
         ) from exc
     plan = feedback_themes.plan_themes(rows, np.asarray(embedded.vectors, dtype=np.float32))
     del embedded.vectors[:]
-    if plan.themes and generation.mode == "demo":
+    if plan.themes and generation.mode == "demo" and not generation.pilot:
         try:
             quota.enforce(DAILY_QUOTA_KEY, THEME_DAILY_QUOTA_DETAIL.format(limit=quota.limit))
         except HTTPException:
@@ -4121,6 +4358,8 @@ def backlog_decision_endpoint(
     reason = _reason(body.reason)
     decided_by = " ".join((body.decided_by or "").split()) or DEFAULT_DECIDED_BY
     rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    # Piloto (F9-S1): so conta se a decisao for gravada (resposta 2xx).
+    pilot.note("decision", "backlog")
     with db.connect() as conn:
         _authenticated(conn, workspace_id, x_workspace_token)
         backlog_store.lock_workspace(conn, workspace_id)
@@ -4520,6 +4759,7 @@ def roadmap_confirm_endpoint(
     reason = _reason(body.reason)
     decided_by = " ".join((body.decided_by or "").split()) or DEFAULT_DECIDED_BY
     rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    pilot.note("decision", "roadmap")
     with db.connect() as conn:
         _authenticated(conn, workspace_id, x_workspace_token)
         # Uma mudanca por vez no workspace: a previa recalculada aqui e a que
@@ -5144,6 +5384,11 @@ def _workflow_generation(
         return generation, False
     if byok is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=WORKFLOW_MODE_DEMO_DETAIL)
+    # Um run do piloto: cada chamada passa pela cota e pelo teto do convite, e
+    # nenhuma leva a geracao da cota do demo.
+    piloted = _pilot_generation(server_provider=server_provider, ip=ip, byok_limit=byok_limit)
+    if piloted is not None:
+        return piloted, False
     if server_provider is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVER_KEY_MISSING_DETAIL
@@ -5703,6 +5948,9 @@ def workflow_finish_endpoint(
     if not x_workspace_token:
         raise _not_found()
     write_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    # Piloto (F9-S1): o pacote aprovado e uma story aprovada e uma decisao.
+    pilot.note("story_approved", "workflow")
+    pilot.note("decision", "workflow")
     with db.connect() as conn:
         run = _workflow_run(conn, workspace_id, run_id, x_workspace_token, "finish")
         generated = run.generated["story"]

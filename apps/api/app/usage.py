@@ -89,6 +89,8 @@ class _Buffer:
     module: str
     request_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     events: list[UsageEvent] = field(default_factory=list)
+    # The pilot invite that pays for this request (F9-S1, US-090), or None.
+    invite_id: uuid.UUID | None = None
 
 
 # The buffer of the current request. A ContextVar holds the same list object
@@ -125,6 +127,14 @@ def error_kind(exc: BaseException) -> str:
     if isinstance(exc, anthropic.BadRequestError):
         return "bad_request"
     return "other"
+
+
+def tag_invite(invite_id: uuid.UUID) -> None:
+    """The calls of this request are paid by a pilot invite (F9-S1): the pilot
+    cap adds up the cost of the rows with its id."""
+    buffer = _current.get()
+    if buffer is not None:
+        buffer.invite_id = invite_id
 
 
 def record_completion(completion: Any, mode: Mode) -> None:
@@ -170,13 +180,17 @@ def mark_invalid_output() -> None:
 
 
 def insert_events(
-    conn: psycopg.Connection, module: str, request_id: str, events: list[UsageEvent]
+    conn: psycopg.Connection,
+    module: str,
+    request_id: str,
+    events: list[UsageEvent],
+    invite_id: uuid.UUID | None = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO usage_events (request_id, module, mode, model, input_tokens,"
             " output_tokens, estimated_cost_usd, latency_ms, first_token_ms, stop_reason,"
-            " error_kind) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            " error_kind, invite_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
                 (
                     request_id,
@@ -190,6 +204,7 @@ def insert_events(
                     e.first_token_ms,
                     e.stop_reason,
                     e.error_kind,
+                    invite_id,
                 )
                 for e in events
             ],
@@ -206,7 +221,7 @@ def purge_expired(conn: psycopg.Connection) -> int:
 
 def _flush(db: Database, buffer: _Buffer) -> None:
     with db.connect() as conn:
-        insert_events(conn, buffer.module, buffer.request_id, buffer.events)
+        insert_events(conn, buffer.module, buffer.request_id, buffer.events, buffer.invite_id)
 
 
 class UsageMiddleware:
