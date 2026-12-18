@@ -8,6 +8,8 @@
 export type Provenance = "human" | "ai_suggested" | "imported";
 export type Risk = "low" | "medium" | "high";
 export type ItemStatus = "new" | "ready" | "in_progress" | "done" | "dropped";
+// F5-S1: o roadmap e uma visao do backlog; Now/Next/Later e campo do item.
+export type Horizon = "now" | "next" | "later";
 
 export type EvidenceLink = {
   kind: "story" | "opportunity" | "feedback" | "url";
@@ -39,8 +41,13 @@ export type BacklogItem = {
   story_linked: boolean;
   opportunity: { opportunity_id: string; title: string; theme_name: string } | null;
   opportunity_linked: boolean;
-  // F4-S4 (US-069): objetivo ou metrica, texto livre provisorio ate a F5.
-  objective: string | null;
+  // F5-S1 (US-070, US-071): horizonte e ligacoes. O texto livre da F4 virou
+  // objetivo na migracao 012; titulo e nome vem prontos da API.
+  horizon: Horizon | null;
+  objective_id: string | null;
+  metric_id: string | null;
+  objective_title: string | null;
+  metric_name: string | null;
 };
 
 export type Suggestion = {
@@ -52,7 +59,11 @@ export type Suggestion = {
   confirmed?: boolean;
 };
 
-export const MAX_OBJECTIVE_CHARS = 200;
+export const HORIZONS: { value: Horizon; label: string }[] = [
+  { value: "now", label: "Now" },
+  { value: "next", label: "Next" },
+  { value: "later", label: "Later" },
+];
 
 export const IMPACT_STEPS = [0.25, 0.5, 1, 2, 3] as const;
 // WSJF: escala de Fibonacci modificada do SAFe; job size = Effort.
@@ -107,7 +118,9 @@ export type EditableField =
   | "estimated_cost"
   | "evidence"
   | "status"
-  | "objective";
+  | "horizon"
+  | "objective_id"
+  | "metric_id";
 
 /** O formulario: tudo texto, como nos campos da tela. */
 export type ItemForm = {
@@ -125,7 +138,8 @@ export type ItemForm = {
   status: ItemStatus;
   dependencies: string[];
   urls: string;
-  objective: string;
+  // "" = fora do roadmap.
+  horizon: Horizon | "";
 };
 
 export const EMPTY_FORM: ItemForm = {
@@ -143,7 +157,7 @@ export const EMPTY_FORM: ItemForm = {
   status: "new",
   dependencies: [],
   urls: "",
-  objective: "",
+  horizon: "",
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -180,7 +194,11 @@ function parseItem(v: unknown): BacklogItem | null {
     story_linked: v.story_linked === true,
     opportunity: isRecord(v.opportunity) ? (v.opportunity as BacklogItem["opportunity"]) : null,
     opportunity_linked: v.opportunity_linked === true,
-    objective: typeof v.objective === "string" ? v.objective : null,
+    horizon: v.horizon === "now" || v.horizon === "next" || v.horizon === "later" ? v.horizon : null,
+    objective_id: typeof v.objective_id === "string" ? v.objective_id : null,
+    metric_id: typeof v.metric_id === "string" ? v.metric_id : null,
+    objective_title: typeof v.objective_title === "string" ? v.objective_title : null,
+    metric_name: typeof v.metric_name === "string" ? v.metric_name : null,
   };
 }
 
@@ -260,11 +278,8 @@ export function formToFields(form: ItemForm): Record<string, unknown> | string {
     dependencies: form.dependencies,
     risk: form.risk || null,
     impact: form.impact ? Number(form.impact) : null,
-    objective: form.objective.trim() || null,
+    horizon: form.horizon || null,
   };
-  if (form.objective.trim().length > MAX_OBJECTIVE_CHARS) {
-    return `Keep the objective under ${MAX_OBJECTIVE_CHARS} characters.`;
-  }
   for (const { field } of WSJF_FIELDS) out[field] = form[field] ? Number(form[field]) : null;
   for (const { field, label } of NUMBER_FIELDS) {
     const value = parseNumber(form[field]);
@@ -347,7 +362,7 @@ export function formFromItem(item: BacklogItem): ItemForm {
       .filter((e) => e.kind === "url")
       .map((e) => e.ref)
       .join("\n"),
-    objective: item.objective ?? "",
+    horizon: item.horizon ?? "",
   };
 }
 
@@ -450,7 +465,7 @@ export function incomingNote(link: IncomingLink, item: BacklogItem, created: boo
 
 /** O CSV de exemplo, o mesmo modelo de docs/backlog-import.md. */
 export const CSV_EXAMPLE = [
-  "id,title,description,reach,impact,confidence,effort,business_value,time_criticality,risk_reduction,risk,depends_on,estimated_cost,status,evidence,objective",
-  "B-1,Faster dashboard,Cut dashboard load time below 2 s,800,2,80,2,8,5,3,low,,12000,ready,https://example.com/tickets/42,Weekly active teams +10% by Q2",
-  "B-2,SSO for teams,Sign in with the company identity provider,120,3,50,5,13,8,5,high,B-1,30000,new,,Enterprise churn below 3%",
+  "id,title,description,reach,impact,confidence,effort,business_value,time_criticality,risk_reduction,risk,depends_on,estimated_cost,status,evidence,objective,metric,horizon",
+  "B-1,Faster dashboard,Cut dashboard load time below 2 s,800,2,80,2,8,5,3,low,,12000,ready,https://example.com/tickets/42,Weekly active teams +10% by Q2,Weekly active teams,now",
+  "B-2,SSO for teams,Sign in with the company identity provider,120,3,50,5,13,8,5,high,B-1,30000,new,,Enterprise churn below 3%,Enterprise monthly churn,next",
 ].join("\n");

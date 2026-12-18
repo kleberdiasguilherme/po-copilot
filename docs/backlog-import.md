@@ -26,7 +26,9 @@
 | `estimated_cost` | `cost` | no | Number ≥ 0, any currency |
 | `status` | | no | `new` (default), `ready`, `in progress`, `done`, `dropped` |
 | `evidence` | | no | URLs starting with `http://` or `https://`, separated by spaces or `\|` |
-| `objective` | `metric`, `objective metric` | no | The objective or metric the item serves, free text up to 200 characters (provisional until objectives get their own page in F5) |
+| `objective` | `objective metric` | no | The title of the objective the item serves, up to 200 characters. Linked to the workspace objective with that title (ignoring case), created if missing. Edit it on `/roadmap` |
+| `metric` | | no | The name of the metric the item moves, up to 200 characters. Linked or created the same way; a new metric hangs from the objective of the same row |
+| `horizon` | `roadmap` | no | `now`, `next` or `later` — where the item sits on the roadmap. Empty = not on the roadmap |
 
 **Numbers:** a dot is the decimal separator. A decimal comma (`1,5`) is accepted only when the file is separated by semicolons or tabs; in a comma-separated file `"1,200"` is rejected as ambiguous. No thousands separators.
 

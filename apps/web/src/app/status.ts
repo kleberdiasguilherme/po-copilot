@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<ModuleStatus, string> = {
 };
 
 // Rotas com pagina propria; os demais modulos usam a rota dinamica /[module].
-const BUILT_ROUTES = new Set(["/", "/user-story", "/context", "/feedback", "/backlog"]);
+const BUILT_ROUTES = new Set(["/", "/user-story", "/context", "/feedback", "/backlog", "/roadmap"]);
 
 export const MODULES: Module[] = [
   {
@@ -103,11 +103,14 @@ export const MODULES: Module[] = [
   {
     slug: "roadmap",
     label: "Roadmap",
+    // Building desde a F5-S1: objetivos, metricas e Now/Next/Later como visao
+    // do backlog. Dependencias e previa de impacto (S2) e a visao executiva
+    // (S3) ainda nao estao no ar.
     href: "/roadmap",
-    status: "planned",
+    status: "building",
     phase: "F5",
     summary:
-      "Will connect each roadmap item to an objective and a metric, in a Now / Next / Later view.",
+      "A Now / Next / Later view of the backlog: each card links to an objective and a metric, and is flagged when it does not. Dependency checks and an impact preview before you confirm a change come next.",
     doneWhen: [
       "Every item points to an objective or a metric.",
       "The impact of a change is shown before you confirm it.",
@@ -218,5 +221,13 @@ export const YOU_ARE_HERE = {
     doneWhen:
       "Every position you rely on was approved, changed or rejected by you with a reason, and the decision log shows it.",
     progress: { current: 3, total: 3, label: "Step 3 of 3: rank, explain and decide" },
+  },
+  roadmap: {
+    stage: "Roadmap — set objectives, then place and link the backlog",
+    nextStep:
+      "Add an objective and a metric, then drag backlog items into Now, Next or Later and link each card to the objective and the metric it serves.",
+    why: "A roadmap without outcomes is a list of features. The roadmap is a view of the backlog, so moving a card changes the item itself, and a card with no objective or metric is flagged instead of hidden.",
+    doneWhen: "No card in Now is flagged “not linked to an objective” or “no metric”.",
+    progress: { current: 1, total: 3, label: "Step 1 of 3: objectives and Now / Next / Later" },
   },
 } satisfies Record<string, YouAreHere>;

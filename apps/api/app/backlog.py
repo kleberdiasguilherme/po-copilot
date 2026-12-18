@@ -34,10 +34,13 @@ from pydantic import (
 Provenance = Literal["human", "ai_suggested", "imported"]
 Risk = Literal["low", "medium", "high"]
 Status = Literal["new", "ready", "in_progress", "done", "dropped"]
+# F5-S1 (US-071): o roadmap e uma visao do backlog; Now/Next/Later e campo do item.
+Horizon = Literal["now", "next", "later"]
 EvidenceKind = Literal["story", "opportunity", "feedback", "url"]
 
 RISKS: tuple[str, ...] = get_args(Risk)
 STATUSES: tuple[str, ...] = get_args(Status)
+HORIZONS: tuple[str, ...] = get_args(Horizon)
 
 # Os campos que a tela edita e que tem proveniencia, na ordem da tela.
 FIELDS: tuple[str, ...] = (
@@ -55,7 +58,9 @@ FIELDS: tuple[str, ...] = (
     "estimated_cost",
     "evidence",
     "status",
-    "objective",
+    "horizon",
+    "objective_id",
+    "metric_id",
 )
 # As entradas do WSJF (F4-S2): escala de Fibonacci modificada do SAFe.
 WSJF_FIELDS: tuple[str, ...] = ("business_value", "time_criticality", "risk_reduction")
@@ -74,8 +79,8 @@ IMPACT_WORDS: dict[str, float] = {
 
 MAX_TITLE_CHARS = 160
 MAX_DESCRIPTION_CHARS = 2000
-# Objetivo ou metrica em texto livre (F4-S4, US-069): provisorio ate as
-# entidades de objetivo da F5.
+# Titulo de objetivo e nome de metrica (F5-S1): o CSV liga o item pelo texto.
+# O texto livre da F4 (US-069) virou objetivo na migracao 012.
 MAX_OBJECTIVE_CHARS = 200
 MAX_DEPENDENCIES = 50
 MAX_EVIDENCE_LINKS = 30
@@ -144,12 +149,10 @@ class ItemFields(BaseModel):
     estimated_cost: float | None = Field(default=None, ge=0, le=MAX_COST)
     evidence: list[EvidenceLink] | None = Field(default=None, max_length=MAX_EVIDENCE_LINKS)
     status: Status | None = None
-    objective: str | None = Field(default=None, max_length=MAX_OBJECTIVE_CHARS)
-
-    @field_validator("objective")
-    @classmethod
-    def _blank_objective(cls, value: str | None) -> str | None:
-        return value or None
+    # F5-S1: ligacoes (conferidas no banco: tem de ser deste workspace).
+    horizon: Horizon | None = None
+    objective_id: uuid.UUID | None = None
+    metric_id: uuid.UUID | None = None
 
     @field_validator("impact")
     @classmethod
@@ -259,9 +262,13 @@ COLUMN_ALIASES: dict[str, str] = {
     "status": "status",
     "evidence": "evidence",
     "objective": "objective",
-    "metric": "objective",
     "objective_metric": "objective",
+    "metric": "metric",
+    "horizon": "horizon",
+    "roadmap": "horizon",
 }
+
+HORIZON_WORDS: dict[str, str] = {"now": "now", "next": "next", "later": "later"}
 
 STATUS_WORDS: dict[str, str] = {
     "new": "new",
@@ -294,6 +301,9 @@ class ImportedRow:
     external_id: str | None
     fields: ItemCreate
     depends_on: list[str] = field(default_factory=list)
+    # F5-S1: o objetivo e a metrica pelo titulo (criados se ainda nao existem).
+    objective_title: str | None = None
+    metric_name: str | None = None
 
 
 @dataclass
@@ -338,11 +348,17 @@ def _parse_row(
         raise ValueError(f"description is longer than {MAX_DESCRIPTION_CHARS} characters")
     if description:
         data["description"] = description
-    objective = cells.get("objective", "").strip()
+    objective = " ".join(cells.get("objective", "").split())
     if len(objective) > MAX_OBJECTIVE_CHARS:
         raise ValueError(f"objective is longer than {MAX_OBJECTIVE_CHARS} characters")
-    if objective:
-        data["objective"] = objective
+    metric = " ".join(cells.get("metric", "").split())
+    if len(metric) > MAX_OBJECTIVE_CHARS:
+        raise ValueError(f"metric is longer than {MAX_OBJECTIVE_CHARS} characters")
+    raw_horizon = cells.get("horizon", "").strip().lower()
+    if raw_horizon:
+        if raw_horizon not in HORIZON_WORDS:
+            raise ValueError("horizon must be now, next or later")
+        data["horizon"] = HORIZON_WORDS[raw_horizon]
     for name in ("reach", "confidence", "effort", "estimated_cost", *WSJF_FIELDS):
         raw = cells.get(name, "").strip()
         if raw:
@@ -375,7 +391,14 @@ def _parse_row(
     if external_id and len(external_id) > 64:
         raise ValueError("id is longer than 64 characters")
     depends_on = [d for d in re.split(r"[\s|;,]+", cells.get("depends_on", "").strip()) if d]
-    return ImportedRow(row_number, external_id, fields, list(dict.fromkeys(depends_on)))
+    return ImportedRow(
+        row_number,
+        external_id,
+        fields,
+        list(dict.fromkeys(depends_on)),
+        objective_title=objective or None,
+        metric_name=metric or None,
+    )
 
 
 def parse_csv(content: str) -> ParsedBacklogImport:

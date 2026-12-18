@@ -27,6 +27,11 @@ from app.backlog import (
     provenance_for,
     values_of,
 )
+from app.roadmap_store import (
+    check_links,
+    find_or_create_metric,
+    find_or_create_objective,
+)
 
 
 class BacklogFullError(Exception):
@@ -65,8 +70,13 @@ class StoredItem:
     updated_at: datetime
     # {campo: {"value", "reason", "applied"}}: o que a IA sugeriu e por que.
     suggestions: dict[str, Any]
-    # F4-S4 (US-069): objetivo ou metrica, texto livre provisorio.
-    objective: str | None = None
+    # F5-S1 (US-070, US-071): horizonte e ligacoes, com o titulo e o nome
+    # lidos do objetivo e da metrica (o texto livre da F4 virou objetivo).
+    horizon: str | None = None
+    objective_id: uuid.UUID | None = None
+    metric_id: uuid.UUID | None = None
+    objective_title: str | None = None
+    metric_name: str | None = None
 
     def value(self, name: str) -> Any:
         return getattr(self, name)
@@ -76,7 +86,10 @@ _COLUMNS = (
     "id, external_id, title, description, reach, impact, confidence, effort, risk,"
     " dependencies, estimated_cost, evidence, status, provenance, story,"
     " story_generation_id, opportunity, opportunity_id, created_at, updated_at,"
-    " business_value, time_criticality, risk_reduction, suggestions, objective"
+    " business_value, time_criticality, risk_reduction, suggestions, horizon, objective_id,"
+    " metric_id,"
+    " (SELECT o.title FROM objectives o WHERE o.id = backlog_items.objective_id),"
+    " (SELECT m.name FROM metrics m WHERE m.id = backlog_items.metric_id)"
 )
 
 
@@ -106,7 +119,11 @@ def _item(r: tuple[Any, ...]) -> StoredItem:
         created_at=r[18],
         updated_at=r[19],
         suggestions=dict(r[23] or {}),
-        objective=r[24],
+        horizon=r[24],
+        objective_id=r[25],
+        metric_id=r[26],
+        objective_title=r[27],
+        metric_name=r[28],
     )
 
 
@@ -164,9 +181,9 @@ def _insert(
         "INSERT INTO backlog_items (id, workspace_id, external_id, title, description, reach,"
         " impact, confidence, effort, risk, dependencies, estimated_cost, evidence, status,"
         " provenance, story_generation_id, story, opportunity_id, opportunity,"
-        " business_value, time_criticality, risk_reduction, objective)"
+        " business_value, time_criticality, risk_reduction, horizon, objective_id, metric_id)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
-        " %s, %s, %s, %s)"
+        " %s, %s, %s, %s, %s, %s)"
         f" RETURNING {_COLUMNS}",
         (
             item_id,
@@ -191,7 +208,9 @@ def _insert(
             values.get("business_value"),
             values.get("time_criticality"),
             values.get("risk_reduction"),
-            values.get("objective"),
+            values.get("horizon"),
+            values.get("objective_id"),
+            values.get("metric_id"),
         ),
     ).fetchone()
     assert row is not None
@@ -212,6 +231,7 @@ def create_item(
     item_id = uuid.uuid4()
     if fields.dependencies:
         _check_dependencies(conn, workspace_id, item_id, fields.dependencies)
+    check_links(conn, workspace_id, objective_id=fields.objective_id, metric_id=fields.metric_id)
     return _insert(conn, workspace_id, item_id, fields, source, linked=linked)
 
 
@@ -224,18 +244,35 @@ def import_rows(
         raise BacklogFullError
     ids = [uuid.uuid4() for _ in rows]
     by_external = {r.external_id: i for r, i in zip(rows, ids, strict=True) if r.external_id}
-    return [
-        _insert(
-            conn,
-            workspace_id,
-            item_id,
-            row.fields,
-            "imported",
-            external_id=row.external_id,
-            dependencies=[by_external[d] for d in row.depends_on],
+    stored: list[StoredItem] = []
+    for row, item_id in zip(rows, ids, strict=True):
+        fields = row.fields
+        # F5-S1: a coluna objective (e a metric) liga o item pelo titulo; o
+        # que ainda nao existe e criado. O teto de objetivos vale aqui tambem.
+        links: dict[str, uuid.UUID] = {}
+        if row.objective_title:
+            links["objective_id"] = find_or_create_objective(
+                conn, workspace_id, row.objective_title
+            )
+        if row.metric_name:
+            links["metric_id"] = find_or_create_metric(
+                conn, workspace_id, row.metric_name, links.get("objective_id")
+            )
+        if links:
+            fields = fields.model_copy(update=links)
+            fields.model_fields_set.update(links)
+        stored.append(
+            _insert(
+                conn,
+                workspace_id,
+                item_id,
+                fields,
+                "imported",
+                external_id=row.external_id,
+                dependencies=[by_external[d] for d in row.depends_on],
+            )
         )
-        for row, item_id in zip(rows, ids, strict=True)
-    ]
+    return stored
 
 
 def list_items(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[StoredItem]:
@@ -277,6 +314,12 @@ def update_item(
         return current
     if "dependencies" in changed:
         _check_dependencies(conn, workspace_id, item_id, changed["dependencies"])
+    check_links(
+        conn,
+        workspace_id,
+        objective_id=changed.get("objective_id"),
+        metric_id=changed.get("metric_id"),
+    )
     provenance = dict(current.provenance)
     suggestions = dict(current.suggestions)
     for name, value in changed.items():
