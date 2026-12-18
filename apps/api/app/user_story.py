@@ -16,7 +16,7 @@ from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_core import from_json
 
-from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.providers.base import Completion, Provider
 from app.rag import RetrievedChunk, normalize, quote_in_chunk, source_label
 from app.story_context import neutralize
 
@@ -437,7 +437,7 @@ def parse_partial_user_story(text: str) -> dict[str, Any] | None:
 
 def generate_user_story(
     description: str,
-    provider: AnthropicProvider,
+    provider: Provider,
     prompt: Prompt | None = None,
     *,
     mode: GenerationMode = "demo",
@@ -468,7 +468,7 @@ def generate_user_story(
 
 def stream_user_story(
     description: str,
-    provider: AnthropicProvider,
+    provider: Provider,
     prompt: Prompt | None = None,
     *,
     interval: float = SNAPSHOT_INTERVAL_SECONDS,

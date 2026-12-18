@@ -33,7 +33,7 @@ import numpy as np
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.providers.base import Completion, Provider
 from app.rag import normalize, quote_in_chunk
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
@@ -519,7 +519,7 @@ def plan_themes(
 def name_theme(
     theme: Theme,
     rows_by_key: dict[str, ThemeRow],
-    provider: AnthropicProvider,
+    provider: Provider,
     prompt: str | None = None,
 ) -> Theme:
     """Uma chamada ao modelo para o tema. Resposta invalida nao derruba a

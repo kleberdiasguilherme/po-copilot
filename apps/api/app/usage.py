@@ -100,6 +100,11 @@ _current: ContextVar[_Buffer | None] = ContextVar("usage_buffer", default=None)
 
 def error_kind(exc: BaseException) -> str:
     """The kind of a provider error, for the error-rate breakdown."""
+    # OpenAI and Gemini (F8-S5) already say which kind they are.
+    from app.providers.base import ProviderError
+
+    if isinstance(exc, ProviderError):
+        return exc.kind
     if isinstance(exc, anthropic.APIStatusError):
         if exc.status_code == 402 or getattr(exc, "type", None) == "billing_error":
             return "credit"

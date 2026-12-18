@@ -67,12 +67,14 @@ from app.config import settings
 from app.db import Database
 from app.embeddings import EmbeddingError, VoyageEmbedder, estimated_cost_usd
 from app.feedback_store import insert_feedback, purge_expired_examples
-from app.log_redaction import KEY_PATTERN, install_key_redaction
+from app.log_redaction import install_key_redaction
 from app.migrations import ensure_migrated
 from app.personal_data import anonymize_personal_data, detect_personal_data
 from app.pricing import PRICES
+from app.providers import registry
 from app.providers.anthropic_provider import AnthropicProvider
 from app.providers.anthropic_provider import estimated_cost_usd as model_cost_usd
+from app.providers.base import PROVIDER_ERRORS, Provider, ProviderError
 from app.rate_limit import RateLimiter, client_ip
 from app.story_context import (
     Retrieval,
@@ -248,13 +250,14 @@ SERVER_KEY_MISSING_DETAIL = "ANTHROPIC_API_KEY is not configured on the server."
 
 # "Traga sua IA" (ADR-009): a chave do visitante cria um provider por
 # requisicao. Uma fabrica como dependencia, para os testes trocarem por uma
-# que fala com uma Anthropic falsa.
-ByokProviderFactory = Callable[[str, str], AnthropicProvider]
+# que fala com uma Anthropic falsa. Desde a F8-S5 (ADR-015) o modelo escolhe o
+# provedor: Anthropic, OpenAI ou Gemini.
+ByokProviderFactory = Callable[[str, str], Provider]
 
 
 def get_byok_provider_factory() -> ByokProviderFactory:
     """Como criar o provider com a chave do visitante."""
-    return AnthropicProvider.for_user_key
+    return registry.for_user_key
 
 
 # Limite proprio do modo BYOK, compartilhado pelos dois endpoints: protege o
@@ -304,16 +307,27 @@ BYOK_KEY_FORMAT_DETAIL = (
     "X-User-Api-Key does not look like an Anthropic API key (they start with sk-ant-)."
 )
 BYOK_MODEL_DETAIL = "X-User-Model must be one of: {models}."
+# A chave de um provedor com o modelo de outro (F8-S5): os nomes, nunca a chave.
+BYOK_KEY_PROVIDER_DETAIL = (
+    "X-User-Api-Key looks like a key from {key_provider}, but {model} is a model from "
+    "{model_provider}. Pick a {key_provider} model or paste a {model_provider} key."
+)
 BYOK_KEY_REJECTED_DETAIL = "Your API key was rejected by Anthropic."
 BYOK_NO_CREDIT_DETAIL = "Your Anthropic account has no credit left."
 BYOK_RATE_LIMITED_DETAIL = "Your Anthropic account hit its rate limit."
+# As mesmas frases para OpenAI e Gemini, com o nome do provedor.
+BYOK_PROVIDER_DETAILS = {
+    "auth": "Your API key was rejected by {provider}.",
+    "credit": "Your {provider} account has no credit left.",
+    "rate_limit": "Your {provider} account hit its rate limit.",
+}
 
 
 @dataclass(frozen=True)
 class Generation:
     """Quem gera esta requisicao, e quem paga por ela."""
 
-    provider: AnthropicProvider
+    provider: Provider
     mode: GenerationMode
 
 
@@ -364,7 +378,8 @@ def _check_byok_headers(user_key: str | None, user_model: str | None) -> tuple[s
     if not key:
         return None
     # 422 com mensagem fixa: o valor recebido nunca volta na resposta.
-    if not KEY_PATTERN.fullmatch(key):
+    key_provider = registry.provider_for_key(key)
+    if key_provider is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=BYOK_KEY_FORMAT_DETAIL
         )
@@ -375,11 +390,32 @@ def _check_byok_headers(user_key: str | None, user_model: str | None) -> tuple[s
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=BYOK_MODEL_DETAIL.format(models=", ".join(allowed)),
         )
+    # Um modelo sem prefixo conhecido e servido pela Anthropic (registry.for_user_key).
+    model_provider = registry.provider_for_model(model) or "anthropic"
+    if model_provider != key_provider:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=BYOK_KEY_PROVIDER_DETAIL.format(
+                key_provider=registry.PROVIDER_LABELS[key_provider],
+                model=model,
+                model_provider=registry.PROVIDER_LABELS[model_provider],
+            ),
+        )
     return key, model
 
 
-def _byok_error(exc: anthropic.APIError) -> tuple[int, str] | None:
-    """O erro da Anthropic que e da conta do visitante, com status e mensagem."""
+def _byok_error(exc: Exception) -> tuple[int, str] | None:
+    """O erro do provedor que e da conta do visitante, com status e mensagem."""
+    if isinstance(exc, ProviderError):
+        template = BYOK_PROVIDER_DETAILS.get(exc.kind)
+        if template is None:
+            return None
+        code = {
+            "auth": status.HTTP_401_UNAUTHORIZED,
+            "credit": status.HTTP_402_PAYMENT_REQUIRED,
+            "rate_limit": status.HTTP_429_TOO_MANY_REQUESTS,
+        }[exc.kind]
+        return code, template.format(provider=exc.provider)
     if not isinstance(exc, anthropic.APIStatusError):
         return None
     if exc.status_code == 401:
@@ -410,7 +446,7 @@ def _enforce_limits(rate_limit: RateLimiter, quota: RateLimiter, ip: str) -> Non
         raise
 
 
-def _is_credit_exhausted(exc: anthropic.APIError) -> bool:
+def _is_credit_exhausted(exc: Exception) -> bool:
     """Saldo da Anthropic zerado.
 
     A API responde 402 `billing_error`. Versoes anteriores respondiam 400 com
@@ -573,6 +609,8 @@ class QuotaResponse(BaseModel):
     # Para o painel "Use your own Anthropic key".
     byok_models: list[str]
     byok_default_model: str
+    # Supported by the code but not offered: no eval yet (F8-S5, ADR-015).
+    byok_not_evaluated_models: list[str]
 
 
 @app.get("/api/quota", response_model=QuotaResponse)
@@ -609,11 +647,14 @@ def get_quota(
         retry_after_seconds=retry_after,
         byok_models=settings.byok_allowed_model_list,
         byok_default_model=settings.byok_default_model,
+        byok_not_evaluated_models=[
+            m for m in registry.NOT_EVALUATED_MODELS if m not in settings.byok_allowed_model_list
+        ],
     )
 
 
-def _provider_error(exc: anthropic.APIError, mode: GenerationMode) -> tuple[int, str]:
-    """Status e mensagem de um erro da Anthropic, iguais nos dois endpoints.
+def _provider_error(exc: Exception, mode: GenerationMode) -> tuple[int, str]:
+    """Status e mensagem de um erro do provedor, iguais em todos os endpoints.
 
     No modo BYOK, os erros da conta do visitante tem mensagem propria; o saldo
     zerado dele nunca vira "o demo ficou sem credito". O log mascara a chave
@@ -847,7 +888,7 @@ def create_user_story(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_STORY_DETAIL
         ) from exc
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
 
@@ -958,7 +999,7 @@ def _user_story_events(
         usage.mark_invalid_output()
         logger.warning("user_story invalid response: %s", exc)
         yield _sse("error", {"detail": INVALID_STORY_DETAIL})
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         _, detail = _provider_error(exc, generation.mode)
         yield _sse("error", {"detail": detail})
     except Exception:
@@ -1027,7 +1068,7 @@ def refine_user_story(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_REFINEMENT_DETAIL
         ) from exc
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     return RefineResponse(
@@ -1776,7 +1817,7 @@ def ask_endpoint(
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_ANSWER_DETAIL
                 ) from exc
-            except anthropic.APIError as exc:
+            except PROVIDER_ERRORS as exc:
                 status_code, detail = _provider_error(exc, generation.mode)
                 raise HTTPException(status_code=status_code, detail=detail) from exc
 
@@ -2931,7 +2972,7 @@ def generate_themes_endpoint(
                     plan.themes,
                 )
             )
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     themes = feedback_themes.order_themes(plan.themes)
@@ -3778,7 +3819,7 @@ def backlog_rationale_endpoint(
     started = time.perf_counter()
     try:
         result = backlog_rationale.generate(ranking, titles, notes, generation.provider)
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     latency_ms = round((time.perf_counter() - started) * 1000)
@@ -3915,7 +3956,7 @@ def backlog_suggest_endpoint(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=BACKLOG_INVALID_SUGGESTION_DETAIL
         ) from exc
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     plan = backlog_suggest.plan(model, item.provenance)
@@ -4844,7 +4885,7 @@ def roadmap_summary_endpoint(
     started = time.perf_counter()
     try:
         result = roadmap_summary.generate(table, fallback, generation.provider)
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     latency_ms = round((time.perf_counter() - started) * 1000)
@@ -5329,7 +5370,7 @@ def workflow_story_endpoint(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_STORY_DETAIL
         ) from exc
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     _add_workflow_usage(db, run_id, result.completion)
@@ -5453,7 +5494,7 @@ def workflow_priority_endpoint(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=BACKLOG_INVALID_SUGGESTION_DETAIL
         ) from exc
-    except anthropic.APIError as exc:
+    except PROVIDER_ERRORS as exc:
         status_code, detail = _provider_error(exc, generation.mode)
         raise HTTPException(status_code=status_code, detail=detail) from exc
     _add_workflow_usage(db, run_id, completion)

@@ -26,7 +26,7 @@ import psycopg
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.providers.base import Completion, Provider
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PROMPT_NAME = "rag_answer_v1"
@@ -288,7 +288,7 @@ def answer_question(
     question: str,
     retrieved: list[RetrievedChunk],
     sources: list[RetrievedChunk],
-    provider: AnthropicProvider,
+    provider: Provider,
     prompt: str | None = None,
 ) -> RagResult:
     """Chama o modelo com os trechos que passaram do limiar e confere as

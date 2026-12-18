@@ -25,7 +25,7 @@ from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.backlog import IMPACT_WORDS, MAX_REACH
-from app.providers.anthropic_provider import AnthropicProvider, Completion
+from app.providers.base import Completion, Provider
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PROMPT_NAME = "backlog_suggest_v1"
@@ -148,7 +148,7 @@ def parse_suggestion(completion: Completion) -> ModelSuggestion:
 
 
 def suggest(
-    ctx: SuggestContext, provider: AnthropicProvider, prompt: str | None = None
+    ctx: SuggestContext, provider: Provider, prompt: str | None = None
 ) -> tuple[ModelSuggestion, Completion]:
     """Uma chamada ao modelo. Erro da API sobe; resposta invalida tambem
     (InvalidSuggestionError): quem chama decide a mensagem."""

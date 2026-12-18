@@ -30,9 +30,11 @@ import {
   demoExhausted,
   EMPTY_BYOK,
   isKeyFormat,
+  keyModelMismatch,
   modeText,
   modelCost,
   modelLabel,
+  notEvaluatedModels,
   parseQuota,
   readByok,
   usingOwnKey,
@@ -765,6 +767,7 @@ export function Generator({ children }: { children?: ReactNode }) {
               onChange={setByok}
               models={quota?.byok_models ?? []}
               defaultModel={quota?.byok_default_model ?? ""}
+              notEvaluated={notEvaluatedModels(quota)}
               disabled={busy}
               inputRef={keyInputRef}
             />
@@ -1293,6 +1296,7 @@ function ByokPanel({
   onChange,
   models,
   defaultModel,
+  notEvaluated,
   disabled,
   inputRef,
 }: {
@@ -1302,6 +1306,7 @@ function ByokPanel({
   onChange: (settings: ByokSettings) => void;
   models: string[];
   defaultModel: string;
+  notEvaluated: string[];
   disabled: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
@@ -1314,6 +1319,7 @@ function ByokPanel({
   // Sem a cota (servidor dormindo), os modelos que a tela conhece.
   const options = models.length > 0 ? models : ["claude-haiku-5-5", "claude-sonnet-5"];
   const selected = settings.model || defaultModel || options[0];
+  const mismatch = badFormat ? null : keyModelMismatch(typed, selected);
   const small =
     "rounded-md border border-black/15 px-2.5 py-1 text-xs transition-colors hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10";
   const link = "underline underline-offset-4 hover:text-black dark:hover:text-white";
@@ -1374,6 +1380,11 @@ function ByokPanel({
               &ldquo;sk-ant-&rdquo;. Until it does, the free demo is used.
             </p>
           )}
+          {mismatch && (
+            <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+              {mismatch} Pick a model from the same provider as your key.
+            </p>
+          )}
           <div id={hintId} className="mt-2 space-y-1 text-xs leading-relaxed text-black/55 dark:text-white/55">
             <p>
               Your key is sent only with each request, over HTTPS, and is never
@@ -1430,6 +1441,15 @@ function ByokPanel({
           <p className="mt-1 text-xs text-black/55 dark:text-white/55">
             Estimated from measured token usage; your Anthropic bill is the source of truth.
           </p>
+          {notEvaluated.length > 0 && (
+            <p className="mt-2 text-xs text-black/55 dark:text-white/55">
+              <span className="mr-1 rounded border border-amber-600/40 px-1 py-px text-[10px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                Not evaluated
+              </span>
+              {notEvaluated.map(modelLabel).join(", ")}: supported by the code, not offered
+              yet. Each turns on after its 10-case story eval passes.
+            </p>
+          )}
         </div>
       </div>
     </details>

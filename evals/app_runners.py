@@ -36,11 +36,13 @@ import anthropic  # noqa: E402
 from app import rag  # noqa: E402
 from app.chunking import chunk_text  # noqa: E402
 from app.config import settings  # noqa: E402
+from app.providers import registry  # noqa: E402
 from app.providers.anthropic_provider import (  # noqa: E402
     AnthropicProvider,
     Completion,
     estimated_cost_usd,
 )
+from app.providers.base import Provider  # noqa: E402
 from app.story_context import StoryContext, build_user_message, facts_text  # noqa: E402
 from app.user_story import (  # noqa: E402
     EvidenceBase,
@@ -257,7 +259,19 @@ def _voyage() -> Embedder:
     return VoyageEmbedder(key, settings.voyage_model)
 
 
-def _provider(model: str) -> AnthropicProvider:
+# The key each provider reads from apps/api/.env (F8-S5, ADR-015): the model
+# decides the provider, as in the API's "bring your own key".
+_PROVIDER_KEYS = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+
+
+def _provider(model: str) -> Provider:
+    name = registry.provider_for_model(model)
+    if name in _PROVIDER_KEYS:
+        variable = _PROVIDER_KEYS[name]
+        other_key = _env().get(variable)
+        if not other_key:
+            raise RuntimeError(f"{variable} missing in apps/api/.env")
+        return registry.for_user_key(other_key, model)
     key = _env().get("ANTHROPIC_API_KEY")
     if not key:
         raise RuntimeError("ANTHROPIC_API_KEY missing in apps/api/.env")
