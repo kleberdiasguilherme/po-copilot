@@ -6,9 +6,28 @@ import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { STATUSES, type Horizon } from "../backlog/backlog";
 import { readWorkspace, workspaceHeaders, writeWorkspace, type WorkspaceCredentials } from "../context/workspace";
 import { YOU_ARE_HERE } from "../status";
+import { browserSessionStorage, byokHeaders, readByok } from "../user-story/byok";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
+import {
+  EMPTY_RISK,
+  KIND_LABEL,
+  MAX_NOTE_CHARS,
+  MAX_OWNER_CHARS,
+  MAX_RISK_TITLE_CHARS,
+  evidenceLines,
+  executiveMarkdown,
+  openRisks,
+  parseSummary,
+  riskBody,
+  riskFormOf,
+  risksFor,
+  statusLabel,
+  unknownItems,
+  type RiskForm,
+  type Summary,
+} from "./executive";
 import { changeLine, confirmBody, parseImpact, type Impact, type RoadmapChange } from "./impact";
 import { ImpactPreview } from "./impact-preview";
 import {
@@ -41,8 +60,17 @@ import {
   type Card,
   type MetricForm,
   type ObjectiveForm,
+  type Risk,
+  type RiskKind,
   type RoadmapView,
 } from "./roadmap";
+
+type Mode = "board" | "team" | "executive";
+const MODES: { value: Mode; label: string; hint: string }[] = [
+  { value: "board", label: "Board", hint: "Plan: move cards, link objectives and metrics" },
+  { value: "team", label: "Team detail", hint: "Dependencies, evidence and risks open on every card" },
+  { value: "executive", label: "Executive", hint: "One page to share: Markdown or print to PDF" },
+];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 const NOTICE =
@@ -88,6 +116,8 @@ export function RoadmapWorkspace() {
   const [over, setOver] = useState<string | null>(null);
   const [pending, setPending] = useState<{ itemId: string; change: RoadmapChange; impact: Impact } | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("board");
+  const [summary, setSummary] = useState<Summary | null>(null);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- sincroniza com o
@@ -285,6 +315,55 @@ export function RoadmapWorkspace() {
     return problem;
   }
 
+  // F5-S3 (US-073): o resumo executivo. Usa o demo ou a chave do visitante,
+  // como o "Explain the ranking"; nada e gravado.
+  function generateSummary() {
+    if (!credentials) return;
+    void run("summary", async () => {
+      const result = await call(`/api/workspaces/${credentials.id}/roadmap/summary`, {
+        method: "POST",
+        headers: { ...workspaceHeaders(credentials), ...byokHeaders(readByok(browserSessionStorage(), browserStorage())) },
+      });
+      if (result.status === 404 && detail(result, "") === "Workspace not found.") return forget(EXPIRED_MESSAGE);
+      const parsed = result.status === 200 ? parseSummary(result.body) : null;
+      if (!parsed) return setError(detail(result, "Could not write the summary. Try again."));
+      // A API ja conferiu; a tela confere de novo contra o que esta na tela.
+      if (view && unknownItems(parsed, view).length > 0) {
+        return setError("The summary named an item that is not on the roadmap, so it was not shown. Try again.");
+      }
+      setSummary(parsed);
+      setNote(
+        parsed.source === "model"
+          ? `Summary written by AI; every item it names is on the roadmap${
+              parsed.discarded ? ` (${parsed.discarded} sentence${parsed.discarded === 1 ? "" : "s"} that did not pass the check left out)` : ""
+            }.`
+          : "No AI sentence passed the check, so the summary below is written from the data by code.",
+      );
+    });
+  }
+
+  function downloadMarkdown() {
+    if (!view) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([executiveMarkdown(view, summary, today)], { type: "text/markdown;charset=utf-8" });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = `roadmap-executive-${today}.md`;
+    link.click();
+    URL.revokeObjectURL(href);
+  }
+
+  async function copyMarkdown() {
+    if (!view) return;
+    try {
+      await navigator.clipboard.writeText(executiveMarkdown(view, summary, new Date().toISOString().slice(0, 10)));
+      setNote("Copied the executive view as Markdown.");
+    } catch {
+      setError("Could not copy. Use Download .md instead.");
+    }
+  }
+
   function onDrop(event: DragEvent, target: string) {
     event.preventDefault();
     setOver(null);
@@ -307,12 +386,12 @@ export function RoadmapWorkspace() {
     };
   }
 
-  const summary = view ? alertSummary(view) : [];
+  const alerts = view ? alertSummary(view) : [];
   const disabled = busy !== null;
 
   return (
     <div className="flex flex-col gap-8">
-      <header>
+      <header className="print:hidden">
         <h1 className="text-3xl font-semibold tracking-tight">Roadmap</h1>
         <p className="mt-2 text-black/70 dark:text-white/70">
           Now / Next / Later is a view of your{" "}
@@ -324,19 +403,19 @@ export function RoadmapWorkspace() {
         </p>
       </header>
 
-      <YouAreHere data={YOU_ARE_HERE.roadmap} />
+      <YouAreHere data={YOU_ARE_HERE.roadmap} refreshKey={view} />
 
-      <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200">
+      <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 print:hidden dark:text-amber-200">
         {NOTICE}
       </p>
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-800 dark:text-red-300">
+        <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-800 print:hidden dark:text-red-300">
           {error}
         </p>
       )}
       {note && (
-        <p role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-900 dark:text-emerald-200">
+        <p role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-900 print:hidden dark:text-emerald-200">
           {note}
         </p>
       )}
@@ -359,15 +438,45 @@ export function RoadmapWorkspace() {
       )}
 
       {view && (
+        <div role="tablist" aria-label="Roadmap views" className="flex flex-wrap items-center gap-2 print:hidden">
+          {MODES.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.value}
+              title={m.hint}
+              className={mode === m.value ? `${BUTTON} px-3 py-1.5` : SECONDARY}
+              onClick={() => setMode(m.value)}
+            >
+              {m.label}
+            </button>
+          ))}
+          <span className="text-xs text-black/50 dark:text-white/50">{MODES.find((m) => m.value === mode)?.hint}</span>
+        </div>
+      )}
+
+      {view && mode === "executive" && (
+        <ExecutiveView
+          view={view}
+          summary={summary}
+          busy={busy}
+          onGenerate={generateSummary}
+          onDownload={downloadMarkdown}
+          onCopy={() => void copyMarkdown()}
+        />
+      )}
+
+      {view && mode !== "executive" && (
         <>
           <section aria-label="Links to check" className="text-sm">
-            {summary.length === 0 ? (
+            {alerts.length === 0 ? (
               <p className="text-emerald-800 dark:text-emerald-300">
                 Every card on the roadmap points to an objective and a metric.
               </p>
             ) : (
               <ul className="list-inside list-disc text-amber-900 dark:text-amber-300">
-                {summary.map((line) => (
+                {alerts.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
@@ -414,6 +523,7 @@ export function RoadmapWorkspace() {
                     key={card.item_id}
                     card={card}
                     view={view}
+                    detail={mode === "team"}
                     disabled={disabled}
                     onMove={(h) => move(card.item_id, h)}
                     onLink={(o, m) => relink(card, o, m)}
@@ -454,6 +564,7 @@ export function RoadmapWorkspace() {
                   key={card.item_id}
                   card={card}
                   view={view}
+                  detail={mode === "team"}
                   disabled={disabled}
                   onMove={(h) => move(card.item_id, h)}
                   onLink={(o, m) => relink(card, o, m)}
@@ -468,6 +579,8 @@ export function RoadmapWorkspace() {
             </div>
           </section>
 
+          <RisksPanel view={view} disabled={disabled} save={save} />
+
           <ObjectivesPanel view={view} disabled={disabled} save={save} />
         </>
       )}
@@ -478,6 +591,7 @@ export function RoadmapWorkspace() {
 function RoadmapCard({
   card,
   view,
+  detail,
   disabled,
   onMove,
   onLink,
@@ -487,6 +601,8 @@ function RoadmapCard({
 }: {
   card: Card;
   view: RoadmapView;
+  /** Visao do time (F5-S3): dependencias, evidencia e riscos abertos. */
+  detail: boolean;
   disabled: boolean;
   onMove: (horizon: Horizon | null) => void;
   onLink: (objectiveId: string | null, metricId: string | null) => Promise<boolean>;
@@ -572,6 +688,7 @@ function RoadmapCard({
           ))}
         </ul>
       )}
+      {detail && <CardDetail card={card} risks={risksFor(card, view.risks)} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="text-xs">
           <span className="sr-only">Move “{card.title}” to</span>
@@ -675,6 +792,286 @@ function RoadmapCard({
         </form>
       )}
     </article>
+  );
+}
+
+function CardDetail({ card, risks }: { card: Card; risks: Risk[] }) {
+  const evidence = evidenceLines(card.evidence);
+  return (
+    <div className="mt-2 space-y-1 border-t border-black/10 pt-2 text-xs dark:border-white/15">
+      <p>
+        <span className="text-black/50 dark:text-white/50">Evidence: </span>
+        {evidence.length ? evidence.join(" · ") : <span className={ALERT_BADGE}>no evidence linked</span>}
+      </p>
+      <p>
+        <span className="text-black/50 dark:text-white/50">Dependencies: </span>
+        {card.depends_on.length ? card.depends_on.map((d) => d.title).join(" · ") : "none"}
+      </p>
+      {risks.length > 0 && (
+        <ul className="space-y-0.5">
+          {risks.map((r) => (
+            <li key={r.risk_id}>
+              <span className="rounded bg-red-500/10 px-1.5 py-0.5">
+                {KIND_LABEL[r.kind]}: {r.title} · {r.owner ? `owner ${r.owner}` : "no owner"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function RisksPanel({ view, disabled, save }: { view: RoadmapView; disabled: boolean; save: Save }) {
+  const [form, setForm] = useState<RiskForm>(EMPTY_RISK);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const items = allCards(view);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const body = riskBody(form);
+    if (typeof body === "string") return setProblem(body);
+    const failed = editing
+      ? await save(`/roadmap/risks/${editing}`, "PATCH", body, `Saved "${body.title}".`)
+      : await save("/roadmap/risks", "POST", body, `Added "${body.title}".`);
+    setProblem(failed);
+    if (!failed) {
+      setForm(EMPTY_RISK);
+      setEditing(null);
+    }
+  }
+
+  async function toggle(r: Risk) {
+    const status = r.status === "open" ? "closed" : "open";
+    setProblem(await save(`/roadmap/risks/${r.risk_id}`, "PATCH", { status }, `"${r.title}" is ${statusLabel(r.kind, status).toLowerCase()}.`));
+  }
+
+  async function remove(r: Risk) {
+    if (!window.confirm(`Delete "${r.title}"?`)) return;
+    setProblem(await save(`/roadmap/risks/${r.risk_id}`, "DELETE", null, `Deleted "${r.title}".`));
+  }
+
+  const open = openRisks(view.risks).length;
+
+  return (
+    <section aria-label="Risks, blockers and pending decisions" className="rounded-xl border border-black/10 p-4 dark:border-white/15">
+      <h2 className="font-semibold">
+        Risks, blockers and pending decisions ({open} open)
+      </h2>
+      <p className="text-xs text-black/50 dark:text-white/50">
+        Each one with an owner and, when it concerns one, the backlog item. They go to the executive view.
+      </p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {view.risks.map((r) => (
+          <li key={r.risk_id} className={`flex items-start justify-between gap-2 ${r.status === "closed" ? "opacity-60" : ""}`}>
+            <span>
+              <span className="mr-1 rounded bg-black/5 px-1.5 py-0.5 text-xs dark:bg-white/10">{KIND_LABEL[r.kind]}</span>
+              {r.title}
+              <span className="block text-xs text-black/50 dark:text-white/50">
+                {statusLabel(r.kind, r.status)} · {r.owner ? `owner: ${r.owner}` : <span className={ALERT_BADGE}>no owner</span>}
+                {r.item_title && ` · on “${r.item_title}”`}
+                {r.note && ` · ${r.note}`}
+              </span>
+            </span>
+            <span className="flex shrink-0 gap-1">
+              <button type="button" className={`${SECONDARY} px-2 py-0.5 text-xs`} disabled={disabled} onClick={() => void toggle(r)}>
+                {r.status === "open" ? (r.kind === "decision" ? "Mark decided" : "Close") : "Reopen"}
+              </button>
+              <button
+                type="button"
+                className={`${SECONDARY} px-2 py-0.5 text-xs`}
+                disabled={disabled}
+                onClick={() => {
+                  setEditing(r.risk_id);
+                  setForm(riskFormOf(r));
+                  setProblem(null);
+                }}
+              >
+                Edit
+              </button>
+              <button type="button" className={`${SECONDARY} px-2 py-0.5 text-xs`} disabled={disabled} onClick={() => void remove(r)}>
+                Delete
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={submit} className="mt-4 grid gap-2 md:grid-cols-2">
+        <label className="block text-sm">
+          Kind
+          <select className={`${FIELD} mt-1`} value={form.kind} disabled={disabled} onChange={(e) => setForm({ ...form, kind: e.target.value as RiskKind })}>
+            {(Object.keys(KIND_LABEL) as RiskKind[]).map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm">
+          {editing ? "Edit" : "New"} — what is it?
+          <input className={`${FIELD} mt-1`} value={form.title} maxLength={MAX_RISK_TITLE_CHARS} disabled={disabled} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Legal has not reviewed the audit log export" />
+        </label>
+        <label className="block text-sm">
+          Owner
+          <input className={`${FIELD} mt-1`} value={form.owner} maxLength={MAX_OWNER_CHARS} disabled={disabled} onChange={(e) => setForm({ ...form, owner: e.target.value })} placeholder="Ana (Legal)" />
+        </label>
+        <label className="block text-sm">
+          Backlog item (optional)
+          <select className={`${FIELD} mt-1`} value={form.item_id} disabled={disabled} onChange={(e) => setForm({ ...form, item_id: e.target.value })}>
+            <option value="">None</option>
+            {items.map((c) => (
+              <option key={c.item_id} value={c.item_id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm md:col-span-2">
+          Note (optional)
+          <input className={`${FIELD} mt-1`} value={form.note} maxLength={MAX_NOTE_CHARS} disabled={disabled} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+        </label>
+        {problem && <p role="alert" className="text-sm text-red-700 md:col-span-2 dark:text-red-400">{problem}</p>}
+        <div className="flex gap-2 md:col-span-2">
+          <button type="submit" className={BUTTON} disabled={disabled}>
+            {editing ? "Save" : "Add"}
+          </button>
+          {editing && (
+            <button type="button" className={SECONDARY} onClick={() => { setEditing(null); setForm(EMPTY_RISK); setProblem(null); }}>
+              Cancel
+            </button>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function ExecutiveView({
+  view,
+  summary,
+  busy,
+  onGenerate,
+  onDownload,
+  onCopy,
+}: {
+  view: RoadmapView;
+  summary: Summary | null;
+  busy: string | null;
+  onGenerate: () => void;
+  onDownload: () => void;
+  onCopy: () => void;
+}) {
+  const open = openRisks(view.risks);
+  const nothingPlanned = view.columns.every((c) => c.cards.length === 0);
+  return (
+    <section aria-label="Executive view" className="flex flex-col gap-6">
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <button type="button" className={BUTTON} disabled={busy !== null || nothingPlanned} onClick={onGenerate}>
+          {busy === "summary" ? "Writing the summary…" : summary ? "Write the summary again" : "Write the summary (AI)"}
+        </button>
+        <button type="button" className={SECONDARY} onClick={onDownload}>
+          Download .md
+        </button>
+        <button type="button" className={SECONDARY} onClick={onCopy}>
+          Copy Markdown
+        </button>
+        <button type="button" className={SECONDARY} onClick={() => window.print()}>
+          Print / save as PDF
+        </button>
+      </div>
+      {nothingPlanned && (
+        <p className="text-sm print:hidden">Nothing is on the roadmap yet: move backlog items to Now, Next or Later on the Board first.</p>
+      )}
+
+      <article className="rounded-xl border border-black/10 p-6 print:border-0 print:p-0 dark:border-white/15">
+        <h2 className="text-2xl font-semibold">Roadmap — executive view</h2>
+        <p className="text-xs text-black/50 dark:text-white/50">{new Date().toISOString().slice(0, 10)}</p>
+
+        {summary && summary.bullets.length > 0 && (
+          <div className="mt-4">
+            <h3 className="font-semibold">Summary</h3>
+            <ul className="mt-1 list-inside list-disc text-sm">
+              {summary.bullets.map((b) => (
+                <li key={b.text}>{b.text}</li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-black/50 dark:text-white/50">
+              {summary.source === "model"
+                ? `Written by AI (${summary.model ?? "model"}) from the roadmap data; every item it names was checked to exist.`
+                : "Written from the roadmap data by code (no AI sentence passed the check)."}
+            </p>
+          </div>
+        )}
+
+        <h3 className="mt-6 font-semibold">Objectives</h3>
+        {view.objectives.length === 0 && <p className="text-sm">No objectives yet.</p>}
+        <ul className="mt-1 space-y-1 text-sm">
+          {view.objectives.map((o) => (
+            <li key={o.objective_id}>
+              <span className="font-medium">{o.title}</span>
+              {o.period && <span className="text-black/50 dark:text-white/50"> · {o.period}</span>}
+              {view.metrics
+                .filter((m) => m.objective_id === o.objective_id)
+                .map((m) => (
+                  <span key={m.metric_id} className="block pl-4 text-xs">
+                    {metricLabel(m)}
+                  </span>
+                ))}
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-6 grid gap-4 md:grid-cols-3 print:grid-cols-3">
+          {view.columns.map((col) => (
+            <div key={col.horizon}>
+              <h3 className="font-semibold">
+                {col.label} ({col.cards.length})
+              </h3>
+              {col.cards.length === 0 && <p className="text-sm text-black/50 dark:text-white/50">Nothing planned.</p>}
+              <ul className="mt-1 space-y-2 text-sm">
+                {col.cards.map((c) => (
+                  <li key={c.item_id}>
+                    <span className="font-medium">{c.title}</span>
+                    <span className="block text-xs text-black/60 dark:text-white/60">
+                      {c.objective ? c.objective.title : ALERT_NO_OBJECTIVE} · {c.metric ? c.metric.name : "no metric"}
+                    </span>
+                    {c.blocked_by.map((b) => (
+                      <span key={b.item_id} className="block text-xs text-red-800 dark:text-red-300">
+                        {b.text}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <h3 className="mt-6 font-semibold">Risks, blockers and pending decisions ({open.length} open)</h3>
+        {open.length === 0 && <p className="text-sm">None open.</p>}
+        <ul className="mt-1 space-y-1 text-sm">
+          {open.map((r) => (
+            <li key={r.risk_id}>
+              {KIND_LABEL[r.kind]}: {r.title} · {r.owner ? `owner: ${r.owner}` : "no owner"}
+              {r.item_title && ` · on “${r.item_title}”`}
+            </li>
+          ))}
+        </ul>
+
+        <h3 className="mt-6 font-semibold">Recent decisions</h3>
+        {view.recent_decisions.length === 0 && <p className="text-sm">No decisions recorded yet.</p>}
+        <ul className="mt-1 space-y-1 text-sm">
+          {view.recent_decisions.slice(0, 5).map((d) => (
+            <li key={d.decision_id}>
+              <span className="text-black/50 dark:text-white/50">{d.created_at.slice(0, 10)}: </span>
+              <span className="font-medium">{d.item_title}</span> {d.text}
+              {d.reason && <span className="text-black/60 dark:text-white/60"> — “{d.reason}”</span>}
+            </li>
+          ))}
+        </ul>
+      </article>
+    </section>
   );
 }
 

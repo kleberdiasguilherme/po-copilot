@@ -16,10 +16,14 @@ import psycopg
 from app.roadmap import (
     MAX_METRICS_PER_WORKSPACE,
     MAX_OBJECTIVES_PER_WORKSPACE,
+    MAX_RISKS_PER_WORKSPACE,
+    PROGRESS_COUNTS,
     MetricCreate,
     MetricPatch,
     ObjectiveCreate,
     ObjectivePatch,
+    RiskCreate,
+    RiskPatch,
 )
 
 
@@ -290,3 +294,131 @@ def find_or_create_metric(
     if row:
         return row[0]
     return create_metric(conn, workspace_id, MetricCreate(name=name, objective_id=objective_id)).id
+
+
+# --- Riscos, bloqueios e decisoes pendentes (F5-S3, US-073) --------------------
+
+
+@dataclass(frozen=True)
+class StoredRisk:
+    id: uuid.UUID
+    kind: str
+    title: str
+    owner: str | None
+    status: str
+    item_id: uuid.UUID | None
+    note: str
+    created_at: datetime
+    updated_at: datetime
+    # O titulo do item ligado (None sem ligacao).
+    item_title: str | None = None
+
+
+_RISK = (
+    "id, kind, title, owner, status, item_id, note, created_at, updated_at,"
+    " (SELECT b.title FROM backlog_items b WHERE b.id = roadmap_risks.item_id)"
+)
+
+
+def _risk(r: tuple[Any, ...]) -> StoredRisk:
+    return StoredRisk(*r)
+
+
+def check_item(conn: psycopg.Connection, workspace_id: uuid.UUID, item_id: uuid.UUID) -> None:
+    """Recusa ligacao para item de outro workspace (ou apagado)."""
+    row = conn.execute(
+        "SELECT 1 FROM backlog_items WHERE id = %s AND workspace_id = %s",
+        (item_id, workspace_id),
+    ).fetchone()
+    if row is None:
+        raise LinkError("That backlog item is not in this workspace.")
+
+
+def list_risks(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[StoredRisk]:
+    """Abertos primeiro, depois os fechados; dentro de cada, na ordem de criacao."""
+    rows = conn.execute(
+        f"SELECT {_RISK} FROM roadmap_risks WHERE workspace_id = %s"
+        " ORDER BY status = 'closed', created_at, id",
+        (workspace_id,),
+    ).fetchall()
+    return [_risk(r) for r in rows]
+
+
+def create_risk(conn: psycopg.Connection, workspace_id: uuid.UUID, body: RiskCreate) -> StoredRisk:
+    _lock(conn, workspace_id)
+    if _count(conn, "roadmap_risks", workspace_id) >= MAX_RISKS_PER_WORKSPACE:
+        raise RoadmapFullError(
+            f"This workspace can hold up to {MAX_RISKS_PER_WORKSPACE} risks, blockers and"
+            " decisions."
+        )
+    if body.item_id is not None:
+        check_item(conn, workspace_id, body.item_id)
+    row = conn.execute(
+        "INSERT INTO roadmap_risks (id, workspace_id, kind, title, owner, status, item_id, note)"
+        f" VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_RISK}",
+        (
+            uuid.uuid4(),
+            workspace_id,
+            body.kind,
+            body.title,
+            body.owner,
+            body.status,
+            body.item_id,
+            body.note or "",
+        ),
+    ).fetchone()
+    assert row is not None
+    return _risk(row)
+
+
+def update_risk(
+    conn: psycopg.Connection, workspace_id: uuid.UUID, risk_id: uuid.UUID, patch: RiskPatch
+) -> StoredRisk | None:
+    values = {name: getattr(patch, name) for name in patch.model_fields_set}
+    if "note" in values and values["note"] is None:
+        values["note"] = ""
+    if values.get("item_id") is not None:
+        check_item(conn, workspace_id, values["item_id"])
+    if not values:
+        row = conn.execute(
+            f"SELECT {_RISK} FROM roadmap_risks WHERE id = %s AND workspace_id = %s",
+            (risk_id, workspace_id),
+        ).fetchone()
+        return _risk(row) if row else None
+    assignments = ", ".join(f"{name} = %s" for name in values)
+    row = conn.execute(
+        f"UPDATE roadmap_risks SET {assignments}, updated_at = now()"
+        f" WHERE id = %s AND workspace_id = %s RETURNING {_RISK}",
+        (*values.values(), risk_id, workspace_id),
+    ).fetchone()
+    return _risk(row) if row else None
+
+
+def delete_risk(conn: psycopg.Connection, workspace_id: uuid.UUID, risk_id: uuid.UUID) -> bool:
+    cur = conn.execute(
+        "DELETE FROM roadmap_risks WHERE id = %s AND workspace_id = %s", (risk_id, workspace_id)
+    )
+    return cur.rowcount > 0
+
+
+# --- Progresso do workspace (F5-S3, US-074) ------------------------------------
+
+_COUNT_SQL = {
+    "documents": "SELECT count(*) FROM documents WHERE workspace_id = %s",
+    "feedback_rows": "SELECT count(*) FROM feedback_items WHERE workspace_id = %s",
+    "stories": "SELECT count(*) FROM stories WHERE workspace_id = %s",
+    "backlog_items": "SELECT count(*) FROM backlog_items WHERE workspace_id = %s",
+    "decisions": "SELECT count(*) FROM backlog_decisions WHERE workspace_id = %s",
+    "objectives": "SELECT count(*) FROM objectives WHERE workspace_id = %s",
+    "metrics": "SELECT count(*) FROM metrics WHERE workspace_id = %s",
+}
+assert set(_COUNT_SQL) == set(PROGRESS_COUNTS)
+
+
+def workspace_counts(conn: psycopg.Connection, workspace_id: uuid.UUID) -> dict[str, int]:
+    """Quantos registros de cada modulo o workspace tem (so contagens)."""
+    counts: dict[str, int] = {}
+    for name, sql in _COUNT_SQL.items():
+        row = conn.execute(sql, (workspace_id,)).fetchone()
+        counts[name] = int(row[0]) if row else 0
+    return counts

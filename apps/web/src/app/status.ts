@@ -1,6 +1,7 @@
 // Fonte unica do estado do produto que a interface mostra: a navegacao, as
 // paginas "planned" e os blocos "You are here". Estatico de proposito (F0,
-// US-043); na F5 passa a vir dos dados do roadmap.
+// US-043). Desde a F5-S3 (US-074), com um workspace, o "You are here" e
+// calculado dos dados (progress.ts); o texto daqui e o que vale sem workspace.
 //
 // Regra (plano, secao 4): nada aqui anuncia como "live" o que nao esta no ar.
 // Mudou o estado de um modulo? Mude aqui, no mesmo PR que entrega.
@@ -103,14 +104,14 @@ export const MODULES: Module[] = [
   {
     slug: "roadmap",
     label: "Roadmap",
-    // Building desde a F5-S1: objetivos, metricas e Now/Next/Later como visao
-    // do backlog. Dependencias e previa de impacto (S2) e a visao executiva
-    // (S3) ainda nao estao no ar.
+    // Live desde a F5-S3: objetivos, metricas e Now/Next/Later (S1),
+    // dependencias e previa de impacto (S2), riscos, visao executiva com
+    // resumo conferido e visao do time (S3).
     href: "/roadmap",
-    status: "building",
+    status: "live",
     phase: "F5",
     summary:
-      "A Now / Next / Later view of the backlog: each card links to an objective and a metric, and is flagged when it does not. Dependency checks and an impact preview before you confirm a change come next.",
+      "A Now / Next / Later view of the backlog: each card links to an objective and a metric and is flagged when it does not, a change shows its impact before you confirm it, and risks have an owner. An executive view (with an AI summary that may only name items that exist) exports to Markdown or PDF.",
     doneWhen: [
       "Every item points to an objective or a metric.",
       "The impact of a change is shown before you confirm it.",
@@ -168,6 +169,11 @@ export type YouAreHere = {
   why: string;
   doneWhen: string;
   progress: { current: number; total: number; label: string };
+  // F5-S3 (US-074): com um workspace, o bloco e calculado dos dados
+  // (progress.ts): o proximo passo tem um link, e o texto fixo do modulo
+  // passa para "On this page".
+  nextHref?: string;
+  onThisPage?: string;
 };
 
 const liveCount = MODULES.filter((item) => item.status === "live").length;
@@ -223,11 +229,11 @@ export const YOU_ARE_HERE = {
     progress: { current: 3, total: 3, label: "Step 3 of 3: rank, explain and decide" },
   },
   roadmap: {
-    stage: "Roadmap — set objectives, then place and link the backlog",
+    stage: "Roadmap — set objectives, place and link the backlog, then share",
     nextStep:
-      "Add an objective and a metric, then drag backlog items into Now, Next or Later and link each card to the objective and the metric it serves.",
+      "Add an objective and a metric, drag backlog items into Now, Next or Later and link each card. List the risks with an owner, then open the Executive view to export it.",
     why: "A roadmap without outcomes is a list of features. The roadmap is a view of the backlog, so moving a card changes the item itself — after a preview of what it breaks, confirmed with a reason — and a card with no objective, no metric or a blocking dependency is flagged instead of hidden.",
-    doneWhen: "No card in Now is flagged “not linked to an objective”, “no metric” or “blocked by”.",
-    progress: { current: 2, total: 3, label: "Step 2 of 3: dependencies and impact before confirming" },
+    doneWhen: "No card in Now is flagged “not linked to an objective”, “no metric” or “blocked by”, and the executive view is shared.",
+    progress: { current: 3, total: 3, label: "Step 3 of 3: risks, executive view and team view" },
   },
 } satisfies Record<string, YouAreHere>;

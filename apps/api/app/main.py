@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -50,6 +50,7 @@ from app import (
     roadmap,
     roadmap_impact,
     roadmap_store,
+    roadmap_summary,
     stories,
     workspaces,
 )
@@ -3860,7 +3861,32 @@ class MetricOut(BaseModel):
 class RoadmapLimits(BaseModel):
     max_objectives: int = roadmap.MAX_OBJECTIVES_PER_WORKSPACE
     max_metrics: int = roadmap.MAX_METRICS_PER_WORKSPACE
+    max_risks: int = roadmap.MAX_RISKS_PER_WORKSPACE
     horizons: list[str] = list(backlog.HORIZONS)
+
+
+class RiskOut(BaseModel):
+    risk_id: uuid.UUID
+    kind: str
+    title: str
+    owner: str | None
+    status: str
+    item_id: uuid.UUID | None
+    item_title: str | None
+    note: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class RecentDecisionOut(BaseModel):
+    decision_id: uuid.UUID
+    item_id: uuid.UUID | None
+    item_title: str
+    action: str
+    text: str
+    reason: str
+    decided_by: str
+    created_at: datetime
 
 
 class RoadmapResponse(BaseModel):
@@ -3870,7 +3896,42 @@ class RoadmapResponse(BaseModel):
     summary: dict[str, dict[str, int]]
     objectives: list[ObjectiveOut]
     metrics: list[MetricOut]
+    # F5-S3 (US-073): riscos, bloqueios e decisoes pendentes, e as ultimas
+    # decisoes do registro da F4, para a visao executiva.
+    risks: list[RiskOut] = Field(default_factory=list)
+    recent_decisions: list[RecentDecisionOut] = Field(default_factory=list)
     limits: RoadmapLimits = Field(default_factory=RoadmapLimits)
+
+
+RECENT_DECISIONS = 10
+
+
+def _risk_out(r: roadmap_store.StoredRisk) -> RiskOut:
+    return RiskOut(
+        risk_id=r.id,
+        kind=r.kind,
+        title=r.title,
+        owner=r.owner,
+        status=r.status,
+        item_id=r.item_id,
+        item_title=r.item_title,
+        note=r.note,
+        created_at=r.created_at,
+        updated_at=r.updated_at,
+    )
+
+
+def _recent_out(d: backlog_store.StoredDecision) -> RecentDecisionOut:
+    return RecentDecisionOut(
+        decision_id=d.id,
+        item_id=d.item_id,
+        item_title=d.item_title,
+        action=d.action,
+        text=roadmap.decision_line(d.action, d.position, d.after),
+        reason=d.reason,
+        decided_by=d.decided_by,
+        created_at=d.created_at,
+    )
 
 
 def _objective_out(o: roadmap_store.StoredObjective) -> ObjectiveOut:
@@ -3915,10 +3976,15 @@ def roadmap_endpoint(
         raise _not_found()
     with db.connect() as conn:
         _authenticated(conn, workspace_id, x_workspace_token)
-        items = backlog_store.list_items(conn, workspace_id)
-        objectives = roadmap_store.list_objectives(conn, workspace_id)
-        metrics = roadmap_store.list_metrics(conn, workspace_id)
-    view = roadmap.build_view(
+        return _roadmap_response(conn, workspace_id)
+
+
+def _roadmap_view(
+    items: list[backlog_store.StoredItem],
+    objectives: list[roadmap_store.StoredObjective],
+    metrics: list[roadmap_store.StoredMetric],
+) -> dict[str, Any]:
+    return roadmap.build_view(
         [
             roadmap.RoadmapItem(
                 id=i.id,
@@ -3928,16 +3994,27 @@ def roadmap_endpoint(
                 objective_id=i.objective_id,
                 metric_id=i.metric_id,
                 dependencies=tuple(i.dependencies),
+                evidence=roadmap.evidence_of(i.story, i.opportunity, i.evidence),
             )
             for i in items
         ],
         {o.id: o.title for o in objectives},
         {m.id: m.name for m in metrics},
     )
+
+
+def _roadmap_response(conn: psycopg.Connection, workspace_id: uuid.UUID) -> RoadmapResponse:
+    items = backlog_store.list_items(conn, workspace_id)
+    objectives = roadmap_store.list_objectives(conn, workspace_id)
+    metrics = roadmap_store.list_metrics(conn, workspace_id)
+    risks = roadmap_store.list_risks(conn, workspace_id)
+    log = backlog_store.decision_log(conn, workspace_id, limit=RECENT_DECISIONS)
     return RoadmapResponse(
-        **view,
+        **_roadmap_view(items, objectives, metrics),
         objectives=[_objective_out(o) for o in objectives],
         metrics=[_metric_out(m) for m in metrics],
+        risks=[_risk_out(r) for r in risks],
+        recent_decisions=[_recent_out(d) for d in log],
     )
 
 
@@ -4263,3 +4340,247 @@ def delete_metric_endpoint(
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=METRIC_NOT_FOUND_DETAIL)
     logger.info("metric deleted workspace=%s metric=%s", workspace_id, metric_id)
+
+
+# --- Riscos, bloqueios e decisoes pendentes (F5-S3, US-073) --------------------
+
+RISK_NOT_FOUND_DETAIL = "Risk not found."
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/roadmap/risks",
+    status_code=status.HTTP_201_CREATED,
+    response_model=RiskOut,
+)
+def create_risk_endpoint(
+    workspace_id: uuid.UUID,
+    body: roadmap.RiskCreate,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> RiskOut:
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            risk = roadmap_store.create_risk(conn, workspace_id, body)
+        except (roadmap_store.RoadmapFullError, roadmap_store.LinkError) as exc:
+            raise _roadmap_errors(exc) from exc
+    logger.info("risk created workspace=%s risk=%s kind=%s", workspace_id, risk.id, risk.kind)
+    return _risk_out(risk)
+
+
+@app.patch("/api/workspaces/{workspace_id}/roadmap/risks/{risk_id}", response_model=RiskOut)
+def update_risk_endpoint(
+    workspace_id: uuid.UUID,
+    risk_id: uuid.UUID,
+    body: roadmap.RiskPatch,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> RiskOut:
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            risk = roadmap_store.update_risk(conn, workspace_id, risk_id, body)
+        except roadmap_store.LinkError as exc:
+            raise _roadmap_errors(exc) from exc
+    if risk is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=RISK_NOT_FOUND_DETAIL)
+    logger.info("risk updated workspace=%s risk=%s", workspace_id, risk_id)
+    return _risk_out(risk)
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/roadmap/risks/{risk_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_risk_endpoint(
+    workspace_id: uuid.UUID,
+    risk_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        deleted = roadmap_store.delete_risk(conn, workspace_id, risk_id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=RISK_NOT_FOUND_DETAIL)
+    logger.info("risk deleted workspace=%s risk=%s", workspace_id, risk_id)
+
+
+# --- Resumo executivo (F5-S3, US-073) -----------------------------------------
+# O modelo escreve o resumo a partir dos dados do roadmap; o codigo confere que
+# toda frase cita so itens que existem (app/roadmap_summary.py). Sem frase
+# conferida, fica o resumo escrito pelo codigo. Nada e gravado: a tela guarda
+# o resumo enquanto esta aberta.
+
+ROADMAP_NOTHING_TO_SUMMARIZE_DETAIL = (
+    "Nothing is on the roadmap yet. Move at least one backlog item to Now, Next or Later."
+)
+
+
+class SummaryBulletOut(BaseModel):
+    text: str
+    items: list[str]
+
+
+class RoadmapSummaryResponse(BaseModel):
+    bullets: list[SummaryBulletOut]
+    # "model": frases do modelo, conferidas; "code": o resumo do codigo.
+    source: Literal["model", "code"]
+    discarded: int
+    retried: bool
+    model: str | None
+    mode: str
+    prompt_version: str = roadmap_summary.PROMPT_NAME
+    generated_at: datetime
+
+
+def _summary_inputs(
+    response: RoadmapResponse,
+) -> tuple[roadmap_summary.SummaryTable, list[str]]:
+    view = {"columns": response.columns}
+    objectives = [o.model_dump() for o in response.objectives]
+    metrics = [m.model_dump() for m in response.metrics]
+    risks = [r.model_dump() for r in response.risks]
+    decisions = [
+        {
+            "item_id": d.item_id,
+            "text": f"{d.text}; reason: {' '.join(d.reason.split())[:200]}",
+        }
+        for d in response.recent_decisions
+    ]
+    table = roadmap_summary.build_table(view, objectives, metrics, risks, decisions)
+    return table, roadmap_summary.code_summary(view, objectives, risks)
+
+
+@app.post("/api/workspaces/{workspace_id}/roadmap/summary", response_model=RoadmapSummaryResponse)
+def roadmap_summary_endpoint(
+    workspace_id: uuid.UUID,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    provider: AnthropicProvider | None = Depends(get_provider),  # noqa: B008
+    byok_factory: ByokProviderFactory = Depends(get_byok_provider_factory),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_rate_limit),  # noqa: B008
+    quota: RateLimiter = Depends(get_daily_quota),  # noqa: B008
+    byok_limit: RateLimiter = Depends(get_byok_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+    x_user_api_key: str | None = Header(default=None),  # noqa: B008
+    x_user_model: str | None = Header(default=None),  # noqa: B008
+) -> RoadmapSummaryResponse:
+    """Escreve o resumo executivo (uma chamada; uma segunda so para repor as
+    frases que falharam na conferencia). Usa os limites do gerador de story."""
+    if not x_workspace_token:
+        raise _not_found()
+    _check_byok_headers(x_user_api_key, x_user_model)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        data = _roadmap_response(conn, workspace_id)
+    table, fallback = _summary_inputs(data)
+    if not table.items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=ROADMAP_NOTHING_TO_SUMMARIZE_DETAIL,
+        )
+    generation = _resolve_generation(
+        user_key=x_user_api_key,
+        user_model=x_user_model,
+        ip=ip,
+        server_provider=provider,
+        byok_factory=byok_factory,
+        rate_limit=rate_limit,
+        quota=quota,
+        byok_limit=byok_limit,
+    )
+    started = time.perf_counter()
+    try:
+        result = roadmap_summary.generate(table, fallback, generation.provider)
+    except anthropic.APIError as exc:
+        status_code, detail = _provider_error(exc, generation.mode)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    completions = result.completions
+    costs = [model_cost_usd(c.model, c.input_tokens, c.output_tokens) for c in completions]
+    cost = None if any(c is None for c in costs) else sum(c or 0.0 for c in costs)
+    # So contagens no log: titulos e frases sao do visitante.
+    logger.info(
+        "roadmap summary workspace=%s items=%d bullets=%d source=%s first_try=%d/%d"
+        " discarded=%d calls=%d mode=%s model=%s input_tokens=%d output_tokens=%d"
+        " estimated_cost_usd=%s latency_ms=%d",
+        workspace_id,
+        len(table.items),
+        len(result.bullets),
+        result.source,
+        result.first_try_verified,
+        result.first_try_total,
+        result.discarded,
+        len(completions),
+        generation.mode,
+        completions[0].model if completions else None,
+        sum(c.input_tokens for c in completions),
+        sum(c.output_tokens for c in completions),
+        f"{cost:.6f}" if cost is not None else "unknown",
+        latency_ms,
+    )
+    return RoadmapSummaryResponse(
+        bullets=[SummaryBulletOut(text=b.text, items=b.items) for b in result.bullets],
+        source=result.source,  # type: ignore[arg-type]
+        discarded=result.discarded,
+        retried=result.retried,
+        model=completions[0].model if completions else None,
+        mode=generation.mode,
+        generated_at=datetime.now(UTC),
+    )
+
+
+# --- Progresso do workspace para o "You are here" (F5-S3, US-074) -------------
+
+
+class ProgressResponse(BaseModel):
+    documents: int
+    feedback_rows: int
+    stories: int
+    backlog_items: int
+    decisions: int
+    objectives: int
+    metrics: int
+    on_roadmap: int
+    now_items: int
+    now_without_metric: list[str]
+    now_without_objective: list[str]
+    now_blocked: list[str]
+    open_risks: int
+    open_risks_without_owner: int
+
+
+@app.get("/api/workspaces/{workspace_id}/progress", response_model=ProgressResponse)
+def progress_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ProgressResponse:
+    """O que o workspace ja tem, para cada modulo dizer o proximo passo de
+    verdade. Calculado no codigo; nada chama modelo."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        counts = roadmap_store.workspace_counts(conn, workspace_id)
+        items = backlog_store.list_items(conn, workspace_id)
+        objectives = roadmap_store.list_objectives(conn, workspace_id)
+        metrics = roadmap_store.list_metrics(conn, workspace_id)
+        risks = roadmap_store.list_risks(conn, workspace_id)
+    view = _roadmap_view(items, objectives, metrics)
+    return ProgressResponse(
+        **roadmap.progress(view, counts, [{"status": r.status, "owner": r.owner} for r in risks])
+    )

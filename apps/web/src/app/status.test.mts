@@ -54,10 +54,10 @@ test("every module without its own page resolves to a planned page (no 404)", ()
   assert.equal(findPlannedModule("user-story"), undefined);
 });
 
-test("only the home, RAG context, the User Story Generator, Feedback and Backlog are live", () => {
+test("only the home, RAG context, the User Story Generator, Feedback, Backlog and Roadmap are live", () => {
   assert.deepEqual(
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
-    ["home", "rag-context", "user-stories", "feedback", "backlog"],
+    ["home", "rag-context", "user-stories", "feedback", "backlog", "roadmap"],
   );
 });
 
@@ -99,13 +99,14 @@ test("Backlog has its own page and is live since F4 Session 4", () => {
   assert.doesNotMatch(backlog?.summary ?? "", /^Will |\bnext\b|coming/);
 });
 
-test("Roadmap has its own page and is building since F5 Session 1", () => {
+test("Roadmap has its own page and is live since F5 Session 3", () => {
   const roadmap = MODULES.find((item) => item.slug === "roadmap");
   assert.equal(roadmap?.href, "/roadmap");
-  assert.equal(roadmap?.status, "building");
+  assert.equal(roadmap?.status, "live");
   assert.equal(findPlannedModule("roadmap"), undefined);
   assert.match(roadmap?.summary ?? "", /Now \/ Next \/ Later view of the backlog/);
-  assert.match(roadmap?.summary ?? "", /come next/);
+  assert.match(roadmap?.summary ?? "", /executive view/);
+  assert.doesNotMatch(roadmap?.summary ?? "", /^Will |\bnext\b|coming/);
 });
 
 test("the hero announces RAG only if RAG is live", () => {

@@ -37,6 +37,42 @@ export type Card = {
   // F5-S2: de quem depende e o que o bloqueia ("blocked by “A” (Later)").
   depends_on: { item_id: string; title: string }[];
   blocked_by: { item_id: string; title: string; text: string }[];
+  // F5-S3: a evidencia ligada, aberta na visao do time.
+  evidence: Evidence;
+};
+
+export type Evidence = {
+  story: string | null;
+  opportunity: { title: string | null; theme_name: string | null; row_count: number | null; strength: string | null } | null;
+  feedback_rows: number;
+  other_links: number;
+};
+
+export const NO_EVIDENCE: Evidence = { story: null, opportunity: null, feedback_rows: 0, other_links: 0 };
+
+// F5-S3 (US-073): riscos, bloqueios e decisoes pendentes.
+export type RiskKind = "risk" | "blocker" | "decision";
+export type RiskStatus = "open" | "closed";
+
+export type Risk = {
+  risk_id: string;
+  kind: RiskKind;
+  title: string;
+  owner: string | null;
+  status: RiskStatus;
+  item_id: string | null;
+  item_title: string | null;
+  note: string;
+};
+
+export type RecentDecision = {
+  decision_id: string;
+  item_title: string;
+  action: string;
+  text: string;
+  reason: string;
+  decided_by: string;
+  created_at: string;
 };
 
 export type Column = { horizon: Horizon; label: string; cards: Card[] };
@@ -63,13 +99,70 @@ export type RoadmapView = {
   dropped: number;
   objectives: Objective[];
   metrics: Metric[];
-  limits: { max_objectives: number; max_metrics: number };
+  risks: Risk[];
+  recent_decisions: RecentDecision[];
+  limits: { max_objectives: number; max_metrics: number; max_risks: number };
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const isHorizon = (v: unknown): v is Horizon => v === "now" || v === "next" || v === "later";
+const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+function parseEvidence(v: unknown): Evidence {
+  if (!isRecord(v)) return NO_EVIDENCE;
+  const o = isRecord(v.opportunity) ? v.opportunity : null;
+  return {
+    story: str(v.story),
+    opportunity: o
+      ? { title: str(o.title), theme_name: str(o.theme_name), row_count: num(o.row_count), strength: str(o.strength) }
+      : null,
+    feedback_rows: num(v.feedback_rows) ?? 0,
+    other_links: num(v.other_links) ?? 0,
+  };
+}
+
+const RISK_KINDS: RiskKind[] = ["risk", "blocker", "decision"];
+
+export function parseRisks(v: unknown): Risk[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter(isRecord).flatMap((r): Risk[] =>
+    typeof r.risk_id === "string" && typeof r.title === "string"
+      ? [
+          {
+            risk_id: r.risk_id,
+            kind: RISK_KINDS.includes(r.kind as RiskKind) ? (r.kind as RiskKind) : "risk",
+            title: r.title,
+            owner: str(r.owner),
+            status: r.status === "closed" ? "closed" : "open",
+            item_id: str(r.item_id),
+            item_title: str(r.item_title),
+            note: str(r.note) ?? "",
+          },
+        ]
+      : [],
+  );
+}
+
+function parseDecisions(v: unknown): RecentDecision[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter(isRecord).flatMap((d): RecentDecision[] =>
+    typeof d.decision_id === "string" && typeof d.item_title === "string" && typeof d.text === "string"
+      ? [
+          {
+            decision_id: d.decision_id,
+            item_title: d.item_title,
+            action: str(d.action) ?? "",
+            text: d.text,
+            reason: str(d.reason) ?? "",
+            decided_by: str(d.decided_by) ?? "",
+            created_at: str(d.created_at) ?? "",
+          },
+        ]
+      : [],
+  );
+}
 
 function parseCard(v: unknown): Card | null {
   if (!isRecord(v) || typeof v.item_id !== "string" || typeof v.title !== "string") return null;
@@ -101,6 +194,7 @@ function parseCard(v: unknown): Card | null {
             : [],
         )
       : [],
+    evidence: parseEvidence(v.evidence),
   };
 }
 
@@ -153,9 +247,12 @@ export function parseRoadmap(value: unknown): RoadmapView | null {
     dropped: typeof value.dropped === "number" ? value.dropped : 0,
     objectives,
     metrics,
+    risks: parseRisks(value.risks),
+    recent_decisions: parseDecisions(value.recent_decisions),
     limits: {
       max_objectives: typeof limits.max_objectives === "number" ? limits.max_objectives : 50,
       max_metrics: typeof limits.max_metrics === "number" ? limits.max_metrics : 100,
+      max_risks: typeof limits.max_risks === "number" ? limits.max_risks : 100,
     },
   };
 }
