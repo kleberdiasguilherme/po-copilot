@@ -8,8 +8,8 @@ visao so agrupa os itens e calcula os alertas, no codigo, sem modelo.
 """
 
 import uuid
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -103,6 +103,55 @@ class MetricPatch(MetricFields):
         return self
 
 
+# --- Riscos, bloqueios e decisoes pendentes (F5-S3, US-073) -------------------
+
+RISK_KINDS = ("risk", "blocker", "decision")
+RISK_STATUSES = ("open", "closed")
+MAX_RISK_TITLE_CHARS = 200
+MAX_OWNER_CHARS = 80
+MAX_RISK_NOTE_CHARS = 500
+MAX_RISKS_PER_WORKSPACE = 100
+
+RiskKind = Literal["risk", "blocker", "decision"]
+RiskStatus = Literal["open", "closed"]
+
+
+class RiskFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    kind: RiskKind | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_RISK_TITLE_CHARS)
+    owner: str | None = Field(default=None, max_length=MAX_OWNER_CHARS)
+    status: RiskStatus | None = None
+    item_id: uuid.UUID | None = None
+    note: str | None = Field(default=None, max_length=MAX_RISK_NOTE_CHARS)
+
+    @field_validator("owner")
+    @classmethod
+    def _owner(cls, value: str | None) -> str | None:
+        return _blank_to_none(value)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str | None) -> str | None:
+        return " ".join(value.split()) if value is not None else None
+
+
+class RiskCreate(RiskFields):
+    kind: RiskKind = "risk"  # type: ignore[assignment]
+    title: str = Field(min_length=1, max_length=MAX_RISK_TITLE_CHARS)  # type: ignore[assignment]
+    status: RiskStatus = "open"  # type: ignore[assignment]
+
+
+class RiskPatch(RiskFields):
+    @model_validator(mode="after")
+    def _not_null(self) -> "RiskPatch":
+        for name in ("kind", "title", "status"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"the {name} cannot be empty")
+        return self
+
+
 @dataclass(frozen=True)
 class RoadmapItem:
     """O que a visao precisa de um item do backlog."""
@@ -115,6 +164,33 @@ class RoadmapItem:
     metric_id: uuid.UUID | None
     # F5-S2: para o "blocked by" (app/roadmap_impact.py).
     dependencies: tuple[uuid.UUID, ...] = ()
+    # F5-S3: a evidencia ligada, para a visao do time (evidence_of).
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+
+def evidence_of(
+    story: dict[str, Any] | None,
+    opportunity: dict[str, Any] | None,
+    links: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """O resumo da evidencia de um item para o cartao: a story, a oportunidade
+    (com o tamanho do tema) e quantas linhas de feedback e outros links."""
+    opp = opportunity or {}
+    return {
+        "story": (story or {}).get("title") if story else None,
+        "opportunity": (
+            {
+                "title": opp.get("title"),
+                "theme_name": opp.get("theme_name"),
+                "row_count": opp.get("row_count"),
+                "strength": opp.get("strength"),
+            }
+            if opportunity
+            else None
+        ),
+        "feedback_rows": sum(1 for e in links if e.get("kind") == "feedback"),
+        "other_links": sum(1 for e in links if e.get("kind") != "feedback"),
+    }
 
 
 def alerts_for(item: RoadmapItem) -> list[str]:
@@ -179,6 +255,7 @@ def build_view(
                 {"item_id": d, "title": titles[d]} for d in item.dependencies if d in titles
             ],
             "blocked_by": [{**b, "text": blocker_text(b)} for b in blocked.get(item.id, [])],
+            "evidence": item.evidence or evidence_of(None, None, []),
         }
         if item.horizon in columns:
             columns[item.horizon].append(card)
@@ -202,3 +279,56 @@ def build_view(
         "dropped": dropped,
         "summary": summary,
     }
+
+
+def progress(
+    view: dict[str, Any],
+    counts: dict[str, int],
+    risks: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """O que o bloco "You are here" precisa saber do workspace (F5-S3,
+    US-074): contagens e, para os cartoes de Now, quais estao sem metrica,
+    sem objetivo ou bloqueados (com os titulos, para a tela nomear). A regra
+    de qual e o proximo passo fica na tela (apps/web/src/app/progress.ts)."""
+    now = next(c["cards"] for c in view["columns"] if c["horizon"] == "now")
+    open_now = [c for c in now if c["status"] != "done"]
+    open_risks = [r for r in risks if r["status"] == "open"]
+    return {
+        **{name: int(counts.get(name, 0)) for name in PROGRESS_COUNTS},
+        "on_roadmap": sum(len(c["cards"]) for c in view["columns"]),
+        "now_items": len(now),
+        "now_without_metric": [c["title"] for c in open_now if ALERT_NO_METRIC in c["alerts"]],
+        "now_without_objective": [
+            c["title"] for c in open_now if ALERT_NO_OBJECTIVE in c["alerts"]
+        ],
+        "now_blocked": [c["title"] for c in open_now if c["blocked_by"]],
+        "open_risks": len(open_risks),
+        "open_risks_without_owner": sum(1 for r in open_risks if not r.get("owner")),
+    }
+
+
+def decision_line(action: str, position: int | None, after: dict[str, Any]) -> str:
+    """Uma decisao do registro da F4 em poucas palavras, para a visao
+    executiva: "placed at #4", "rejected", "horizon: Now → Later"."""
+    if action == "approve":
+        return f"approved at #{position}" if position else "approved"
+    if action == "change":
+        return f"placed at #{position}" if position else "position changed"
+    if action == "reject":
+        return "rejected"
+    if action == "clear":
+        return "decision cleared"
+    summary = after.get("summary") or []
+    return str(summary[0]) if summary else "roadmap change"
+
+
+# As contagens que o banco devolve (roadmap_store.workspace_counts).
+PROGRESS_COUNTS = (
+    "documents",
+    "feedback_rows",
+    "stories",
+    "backlog_items",
+    "decisions",
+    "objectives",
+    "metrics",
+)

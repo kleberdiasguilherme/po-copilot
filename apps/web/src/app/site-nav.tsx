@@ -22,7 +22,7 @@ export function SiteNav() {
   return (
     <nav
       aria-label="Modules"
-      className="border-b border-black/10 dark:border-white/15"
+      className="border-b border-black/10 print:hidden dark:border-white/15"
     >
       {/* `relative` prende os `sr-only` (position: absolute) dentro do ul que
           rola; sem ele, eles alargavam a pagina inteira no celular. */}
