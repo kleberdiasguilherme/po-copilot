@@ -1693,6 +1693,101 @@ def _record_query(db: Database, record: rag_queries.QueryRecord) -> uuid.UUID | 
         return None
 
 
+# --- Context search, no model (F7-S4, US-083) --------------------------------
+
+
+class ContextSearchRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    # Same bounds as a question: the query goes to the embedding, never to a model.
+    query: str = Field(min_length=3, max_length=500)
+    limit: int = Field(default=rag.TOP_K, ge=1, le=10)
+
+
+class ContextPassage(Passage):
+    # Whether this passage would be sent to the model by /ask (similarity >= threshold).
+    above_threshold: bool
+
+
+class ContextSearchResponse(BaseModel):
+    passages: list[ContextPassage]
+    threshold: float
+    retrieval: Literal["semantic"] = "semantic"
+    # Always null: this endpoint never calls a model. Kept explicit for clients.
+    model: None = None
+
+
+@app.post("/api/workspaces/{workspace_id}/context/search", response_model=ContextSearchResponse)
+def context_search_endpoint(
+    workspace_id: uuid.UUID,
+    body: ContextSearchRequest,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    embedder: VoyageEmbedder | None = Depends(get_embedder),  # noqa: B008
+    ask_limit: RateLimiter = Depends(get_ask_rate_limit),  # noqa: B008
+    threshold: float = Depends(get_rag_min_similarity),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ContextSearchResponse:
+    """Os trechos do workspace mais proximos da consulta, sem chamar modelo.
+
+    E o que o servidor MCP somente leitura usa (F7-S4): o assistente do
+    proprio usuario le os trechos e responde. Gasta so o embedding da consulta
+    (Voyage), conta no mesmo limite por IP das perguntas, nao toca a cota do
+    demo e nao grava nada. Nem a consulta nem os trechos vao para o log.
+    """
+    if not x_workspace_token:
+        raise _not_found()
+    if embedder is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=EMBEDDINGS_NOT_CONFIGURED_DETAIL,
+        )
+    ask_limit.enforce(ip, ASK_RATE_LIMIT_DETAIL)
+    started = time.perf_counter()
+    retrieved: list[rag.RetrievedChunk] = []
+    with db.connect(autocommit=True) as conn:
+        with conn.transaction():
+            workspaces.purge_expired(conn)
+            found = workspaces.authenticate(conn, workspace_id, x_workspace_token)
+        if found is None:
+            raise _not_found()
+        if workspaces.count_chunks(conn, workspace_id) > 0:
+            try:
+                vector = embedder.embed([body.query], input_type="query").vectors[0]
+            except EmbeddingError as exc:
+                logger.warning("context search failed: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=EMBEDDINGS_UNAVAILABLE_DETAIL,
+                ) from exc
+            retrieved = rag.search_chunks(conn, workspace_id, vector, k=body.limit)
+    logger.info(
+        "context searched workspace=%s passages=%d above_threshold=%d top_similarity=%s"
+        " threshold=%.2f model_called=False latency_ms=%d",
+        workspace_id,
+        len(retrieved),
+        len(rag.passes_threshold(retrieved, threshold)),
+        f"{retrieved[0].similarity:.4f}" if retrieved else None,
+        threshold,
+        round((time.perf_counter() - started) * 1000),
+    )
+    return ContextSearchResponse(
+        passages=[
+            ContextPassage(
+                chunk_id=p.id,
+                document_id=p.document_id,
+                document_title=p.document_title,
+                position=p.position,
+                text=p.text,
+                similarity=round(p.similarity, 4),
+                above_threshold=p.similarity >= threshold,
+            )
+            for p in retrieved
+        ],
+        threshold=threshold,
+    )
+
+
 class QueryVoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
