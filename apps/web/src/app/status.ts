@@ -145,13 +145,13 @@ export const MODULES: Module[] = [
     slug: "workflow",
     label: "Workflow",
     // Live desde a F7-S1 (US-080, ADR-014): o "Pacote de refinamento", passos
-    // fixos com aprovacao humana em cada um. A auditoria (S2) e a exportacao
-    // para o Linear (S3) ainda nao estao no ar.
+    // fixos com aprovacao humana em cada um. A trilha de auditoria entrou na
+    // S2 (US-082); a exportacao para o Linear (S3) ainda nao esta no ar.
     href: "/workflow",
     status: "live",
     phase: "F7",
     summary:
-      "A refinement package in fixed steps — context from your documents, a story with evidence, suggested priority values and a suggested roadmap horizon — that stops at every step for you to approve, edit or discard. The next step uses what you approved, and the model calls, tokens and cost are shown as it runs.",
+      "A refinement package in fixed steps — context from your documents, a story with evidence, suggested priority values and a suggested roadmap horizon — that stops at every step for you to approve, edit or discard. The next step uses what you approved, and the model calls, tokens and cost are shown as it runs. Every run keeps an audit trail: sources, model, cost, who approved and what was edited before approving.",
     doneWhen: [
       "No step starts before you approve, edit or discard the previous one.",
       "Every step that uses AI shows its calls and cost.",

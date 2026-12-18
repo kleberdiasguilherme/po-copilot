@@ -24,13 +24,14 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app import backlog, prioritization
+from app.audit import MAX_APPROVER_CHARS
 from app.backlog import Horizon
 from app.backlog_suggest import EvidenceRow, SuggestContext
 from app.rag import RetrievedChunk
@@ -51,6 +52,10 @@ Mode = Literal["demo", "byok"]
 
 
 # --- Corpos das requisicoes ---------------------------------------------------
+
+# Quem aprova o passo, para o log de auditoria (F7-S2). Opcional: sem nome,
+# fica "Anonymous (this workspace)". Vai para o audit_log, nunca para o log.
+ApprovedBy = Annotated[str | None, Field(max_length=MAX_APPROVER_CHARS)]
 
 
 class StartRequest(BaseModel):
@@ -74,6 +79,7 @@ class StoryStepRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     passage_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    approved_by: ApprovedBy = None
 
 
 class PriorityStepRequest(BaseModel):
@@ -84,6 +90,7 @@ class PriorityStepRequest(BaseModel):
     story: StoredStory
     # As secoes que o usuario mudou antes de aprovar (vazio: aprovou como veio).
     edited_sections: list[EditableSection] = Field(default_factory=list)
+    approved_by: ApprovedBy = None
 
     @field_validator("story")
     @classmethod
@@ -129,6 +136,7 @@ class HorizonStepRequest(BaseModel):
         default_factory=list
     )
     discarded_suggestion: bool = False
+    approved_by: ApprovedBy = None
 
 
 class FinishRequest(BaseModel):
@@ -138,6 +146,7 @@ class FinishRequest(BaseModel):
 
     # null: descartou a sugestao e o item fica fora do roadmap.
     horizon: Horizon | None
+    approved_by: ApprovedBy = None
 
 
 # --- O run ------------------------------------------------------------------

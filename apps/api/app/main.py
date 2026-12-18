@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from starlette.concurrency import run_in_threadpool
 
 from app import (
+    audit,
     backlog,
     backlog_rationale,
     backlog_store,
@@ -4846,6 +4847,17 @@ def _add_workflow_usage(db: Database, run_id: uuid.UUID, completion: Any) -> Non
         )
 
 
+def _audit_usage(completion: Any) -> audit.Usage:
+    return audit.Usage(
+        model=completion.model,
+        input_tokens=completion.input_tokens,
+        output_tokens=completion.output_tokens,
+        cost_usd=model_cost_usd(
+            completion.model, completion.input_tokens, completion.output_tokens
+        ),
+    )
+
+
 def _log_workflow(step: str, run: workflow.Run, completion: Any = None, **extra: object) -> None:
     """Uma linha por passo: ids, contagens, tokens e custo. Nunca o texto."""
     parts = [
@@ -4932,6 +4944,24 @@ def start_workflow_endpoint(
     with db.connect() as conn:
         _authenticated(conn, workspace_id, x_workspace_token)
         run = workflow.create_run(conn, workspace_id, mode, body.description, passages)
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run.id,
+            step="context",
+            action="found",
+            inputs={
+                "use_documents": body.use_documents,
+                "document_ids": (
+                    [str(d) for d in body.document_ids] if body.document_ids is not None else None
+                ),
+                "searched": searched,
+                "retrieved": len(retrieved),
+                "min_similarity": threshold,
+            },
+            outputs={"passages": len(passages)},
+            source_ids=[p["chunk_id"] for p in passages],
+        )
     _log_workflow(
         "context", run, searched=searched, passages=len(passages), retrieved=len(retrieved)
     )
@@ -5036,6 +5066,39 @@ def workflow_story_endpoint(
                 }
             },
         )
+        kept_chunk_ids = [str(p["chunk_id"]) for p in kept]
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="context",
+            action=context_decision,  # type: ignore[arg-type]
+            inputs={"found": len(run.passages)},
+            source_ids=kept_chunk_ids,
+            approver=audit.approver_name(body.approved_by),
+            edits=(
+                {}
+                if context_decision == "approved"
+                else {
+                    "removed_passage_ids": [
+                        str(p["chunk_id"])
+                        for p in run.passages
+                        if str(p["chunk_id"]) not in kept_ids
+                    ]
+                }
+            ),
+        )
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="story",
+            action="generated",
+            inputs={"prompt_version": result.prompt_version, "passages": len(kept)},
+            outputs={"generation_id": result.generation_id},
+            source_ids=kept_chunk_ids,
+            usage=_audit_usage(result.completion),
+        )
     _log_workflow(
         "story",
         saved,
@@ -5135,6 +5198,36 @@ def workflow_priority_endpoint(
                 }
             },
         )
+        kept_chunk_ids = [str(p["chunk_id"]) for p in kept]
+        story_generation_id = str((run.generated.get("story") or {}).get("generation_id") or "")
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="story",
+            action=story_decision,  # type: ignore[arg-type]
+            inputs={"generation_id": story_generation_id},
+            source_ids=kept_chunk_ids,
+            approver=audit.approver_name(body.approved_by),
+            edits={"sections": list(body.edited_sections)} if body.edited_sections else {},
+        )
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="priority",
+            action="suggested",
+            inputs={
+                "prompt_version": backlog_suggest.PROMPT_NAME,
+                "story_generation_id": story_generation_id,
+            },
+            outputs={
+                "suggested": {name: s["value"] for name, s in suggestions.items()},
+                "invalid": [name for name, s in suggestions.items() if not s["valid"]],
+            },
+            source_ids=kept_chunk_ids,
+            usage=_audit_usage(completion),
+        )
     _log_workflow(
         "priority",
         saved,
@@ -5199,6 +5292,46 @@ def workflow_horizon_endpoint(
                     "edited_fields": list(dict.fromkeys(body.edited_fields)),
                     "decision": decision,
                 }
+            },
+        )
+        suggested_values = {
+            name: s.get("value")
+            for name, s in ((run.generated.get("priority") or {}).get("suggestions") or {}).items()
+        }
+        if decision == "discarded":
+            value_edits: dict[str, Any] = {"suggestion": "discarded"}
+        elif decision == "edited":
+            value_edits = {
+                "fields": audit.field_changes(
+                    suggested_values,
+                    body.values.model_dump(),
+                    list(dict.fromkeys(body.edited_fields)),
+                )
+            }
+        else:
+            value_edits = {}
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="priority",
+            action=decision,  # type: ignore[arg-type]
+            outputs={"values": body.values.model_dump()},
+            approver=audit.approver_name(body.approved_by),
+            edits=value_edits,
+        )
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="horizon",
+            action="suggested",
+            inputs={"backlog_items": len(items), "weights": "RICE (default)"},
+            outputs={
+                "horizon": suggestion.horizon,
+                "position": suggestion.position,
+                "ranked": suggestion.ranked,
+                "score": round(suggestion.score, 4),
             },
         )
     _log_workflow(
@@ -5295,6 +5428,29 @@ def workflow_finish_endpoint(
             approved={"horizon": {"horizon": body.horizon, "decision": horizon_decision}},
             item_id=item.id,
         )
+        kept_chunk_ids = [str(p["chunk_id"]) for p in sources]
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="horizon",
+            action=horizon_decision,  # type: ignore[arg-type]
+            outputs={"horizon": body.horizon},
+            approver=audit.approver_name(body.approved_by),
+            edits=(
+                {} if horizon_decision == "approved" else {"from": suggested, "to": body.horizon}
+            ),
+        )
+        audit.record(
+            conn,
+            workspace_id=workspace_id,
+            run_id=run_id,
+            step="package",
+            action="saved",
+            inputs={"generation_id": generation_id},
+            outputs={"item_id": str(item.id), "story_generation_id": generation_id},
+            source_ids=kept_chunk_ids,
+        )
     _log_workflow(
         "finish",
         saved,
@@ -5309,4 +5465,198 @@ def workflow_finish_endpoint(
         generation_id=generation_id,
         item=_backlog_out(item),
         usage=_workflow_usage(saved),
+    )
+
+
+# --- Log de auditoria do fluxo (F7-S2, US-082) ---------------------------------------
+#
+# Leitura, com o token do workspace. A trilha (audit_log) leva ids e numeros;
+# aqui os ids das fontes viram os trechos guardados no run, e as secoes
+# editadas viram o antes (gerado) e o depois (aprovado), para a tela mostrar.
+
+
+class WorkflowRunSummaryOut(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    mode: str
+    description_preview: str
+    model_calls: int
+    estimated_cost_usd: float
+    item_id: uuid.UUID | None
+    events: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkflowRunsResponse(BaseModel):
+    runs: list[WorkflowRunSummaryOut]
+
+
+class AuditSourceOut(BaseModel):
+    chunk_id: str
+    # null: o trecho nao esta mais no run (nao deveria acontecer).
+    document_id: str | None
+    document_title: str | None
+    position: int | None
+    text: str | None
+    similarity: float | None
+
+
+class AuditEntryOut(BaseModel):
+    seq: int
+    step: str
+    action: str
+    created_at: datetime
+    inputs: dict[str, Any]
+    outputs: dict[str, Any]
+    sources: list[AuditSourceOut]
+    model: str | None
+    input_tokens: int | None
+    output_tokens: int | None
+    estimated_cost_usd: float | None
+    approver: str | None
+    approved_at: datetime | None
+    edits: dict[str, Any]
+
+
+class StoryChangeOut(BaseModel):
+    section: str
+    before: str
+    after: str
+
+
+class WorkflowAuditRunOut(BaseModel):
+    run_id: uuid.UUID
+    stage: str
+    mode: str
+    description: str
+    model_calls: int
+    max_model_calls: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    item_id: uuid.UUID | None
+    story_generation_id: str | None
+
+
+class WorkflowAuditResponse(BaseModel):
+    run: WorkflowAuditRunOut
+    entries: list[AuditEntryOut]
+    # O antes e o depois de cada secao da story editada antes de aprovar.
+    story_changes: list[StoryChangeOut]
+
+
+@app.get("/api/workspaces/{workspace_id}/workflows", response_model=WorkflowRunsResponse)
+def list_workflows_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowRunsResponse:
+    """Os runs do workspace, o mais novo primeiro, para abrir a auditoria."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        runs = audit.list_runs(conn, workspace_id)
+    return WorkflowRunsResponse(
+        runs=[
+            WorkflowRunSummaryOut(
+                run_id=r.id,
+                stage=r.stage,
+                mode=r.mode,
+                description_preview=r.description_preview,
+                model_calls=r.model_calls,
+                estimated_cost_usd=round(r.estimated_cost_usd, 6),
+                item_id=r.item_id,
+                events=r.events,
+                created_at=r.created_at,
+                updated_at=r.updated_at,
+            )
+            for r in runs
+        ]
+    )
+
+
+def _audit_sources(ids: list[str], passages: dict[str, dict[str, Any]]) -> list[AuditSourceOut]:
+    out = []
+    for chunk_id in ids:
+        p = passages.get(chunk_id)
+        out.append(
+            AuditSourceOut(
+                chunk_id=chunk_id,
+                document_id=str(p["document_id"]) if p else None,
+                document_title=str(p["document_title"]) if p else None,
+                position=int(p["position"]) if p else None,
+                text=str(p["text"]) if p else None,
+                similarity=float(p["similarity"]) if p else None,
+            )
+        )
+    return out
+
+
+@app.get(
+    "/api/workspaces/{workspace_id}/workflows/{run_id}/audit",
+    response_model=WorkflowAuditResponse,
+)
+def workflow_audit_endpoint(
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> WorkflowAuditResponse:
+    """A trilha de um run: cada passo com as fontes, o modelo, o custo, quem
+    aprovou, quando, e o que foi editado antes de aprovar."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        run = workflow.get_run(conn, workspace_id, run_id)
+        if run is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=WORKFLOW_NOT_FOUND_DETAIL
+            )
+        entries = audit.list_entries(conn, workspace_id, run_id)
+    passages = {str(p["chunk_id"]): p for p in run.passages}
+    generated_story = (run.generated.get("story") or {}).get("story") or {}
+    approved = run.approved.get("story") or {}
+    changes = audit.story_changes(
+        generated_story, approved.get("story") or {}, list(approved.get("edited_sections") or [])
+    )
+    story_generation_id = (run.generated.get("story") or {}).get("generation_id")
+    return WorkflowAuditResponse(
+        run=WorkflowAuditRunOut(
+            run_id=run.id,
+            stage=run.stage,
+            mode=run.mode,
+            description=run.description,
+            model_calls=run.model_calls,
+            max_model_calls=workflow.MAX_MODEL_CALLS,
+            input_tokens=run.input_tokens,
+            output_tokens=run.output_tokens,
+            estimated_cost_usd=round(run.estimated_cost_usd, 6),
+            item_id=run.item_id,
+            story_generation_id=str(story_generation_id) if story_generation_id else None,
+        ),
+        entries=[
+            AuditEntryOut(
+                seq=e.seq,
+                step=e.step,
+                action=e.action,
+                created_at=e.created_at,
+                inputs=e.inputs,
+                outputs=e.outputs,
+                sources=_audit_sources(e.source_ids, passages),
+                model=e.model,
+                input_tokens=e.input_tokens,
+                output_tokens=e.output_tokens,
+                estimated_cost_usd=(
+                    round(e.estimated_cost_usd, 6) if e.estimated_cost_usd is not None else None
+                ),
+                approver=e.approver,
+                approved_at=e.approved_at,
+                edits=e.edits,
+            )
+            for e in entries
+        ],
+        story_changes=[StoryChangeOut(**c) for c in changes],
     )

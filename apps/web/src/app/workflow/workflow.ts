@@ -281,3 +281,219 @@ export function parseFinish(v: unknown): FinishResult | null {
   if (!usage || typeof v.item.item_id !== "string") return null;
   return v as unknown as FinishResult;
 }
+
+// --- Trilha de auditoria (F7-S2, US-082) ---------------------------------------------
+
+export const MAX_APPROVER_CHARS = 80;
+
+/**
+ * O corpo de uma aprovacao com o nome de quem aprova, para a trilha. Sem nome,
+ * o campo nao vai, e o servidor grava "Anonymous (this workspace)".
+ */
+export function withApprover<T extends object>(body: T, name: string): T & { approved_by?: string } {
+  const clean = name.split(/\s+/).filter(Boolean).join(" ").slice(0, MAX_APPROVER_CHARS);
+  return clean ? { ...body, approved_by: clean } : body;
+}
+
+export type AuditStep = "context" | "story" | "priority" | "horizon" | "package";
+export type AuditAction = "found" | "generated" | "suggested" | "approved" | "edited" | "discarded" | "saved";
+
+export type AuditSource = {
+  chunk_id: string;
+  document_id: string | null;
+  document_title: string | null;
+  position: number | null;
+  text: string | null;
+  similarity: number | null;
+};
+
+export type AuditEntry = {
+  seq: number;
+  step: AuditStep;
+  action: AuditAction;
+  created_at: string;
+  inputs: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+  sources: AuditSource[];
+  model: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  estimated_cost_usd: number | null;
+  approver: string | null;
+  approved_at: string | null;
+  edits: Record<string, unknown>;
+};
+
+export type StoryChange = { section: string; before: string; after: string };
+
+export type AuditRun = {
+  run_id: string;
+  stage: string;
+  mode: "demo" | "byok";
+  description: string;
+  model_calls: number;
+  max_model_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: number;
+  item_id: string | null;
+  story_generation_id: string | null;
+};
+
+export type AuditTrail = { run: AuditRun; entries: AuditEntry[]; story_changes: StoryChange[] };
+
+export type RunSummary = {
+  run_id: string;
+  stage: string;
+  mode: string;
+  description_preview: string;
+  model_calls: number;
+  estimated_cost_usd: number;
+  item_id: string | null;
+  events: number;
+  created_at: string;
+};
+
+export const AUDIT_STEP_LABEL: Record<AuditStep, string> = {
+  context: "Context",
+  story: "Story with evidence",
+  priority: "Suggested priority",
+  horizon: "Suggested horizon",
+  package: "Package",
+};
+
+export const STAGE_LABEL: Record<string, string> = {
+  context: "stopped after the context",
+  story: "stopped after the story",
+  priority: "stopped after the priority",
+  horizon: "stopped after the horizon",
+  done: "finished",
+};
+
+const SECTION_LABEL: Record<string, string> = {
+  story: "Title and story",
+  assumptions: "Assumptions",
+  acceptance_criteria: "Acceptance criteria",
+  definition_of_done: "Definition of done",
+  edge_cases: "Edge cases",
+  open_questions: "Open questions",
+  out_of_scope: "Out of scope",
+  success_metric: "Success metric",
+};
+
+export function sectionLabel(section: string): string {
+  return SECTION_LABEL[section] ?? section;
+}
+
+export function isApproval(e: AuditEntry): boolean {
+  return e.action === "approved" || e.action === "edited" || e.action === "discarded";
+}
+
+function num(v: unknown): string {
+  return typeof v === "number" ? String(v) : "—";
+}
+
+function horizonText(v: unknown): string {
+  return v === "now" || v === "next" || v === "later" ? HORIZON_LABEL[v] : "not on the roadmap";
+}
+
+/** A frase que resume o evento na linha do tempo. */
+export function eventSummary(e: AuditEntry): string {
+  const n = e.sources.length;
+  const passages = `${n} passage${n === 1 ? "" : "s"}`;
+  switch (`${e.step}:${e.action}`) {
+    case "context:found":
+      return e.inputs.searched === true
+        ? `Searched your documents: ${passages} above the similarity threshold (${num(e.inputs.retrieved)} retrieved).`
+        : "No document search (no documents, or the search was turned off).";
+    case "context:approved":
+      return `Context approved as found: ${passages} kept.`;
+    case "context:edited":
+      return `Context edited: ${passages} kept, ${(e.edits.removed_passage_ids as unknown[] | undefined)?.length ?? 0} removed.`;
+    case "context:discarded":
+      return "Context discarded: the story uses only the description.";
+    case "story:generated":
+      return `Story generated from ${passages} (prompt ${String(e.inputs.prompt_version ?? "—")}).`;
+    case "story:approved":
+      return "Story approved as generated.";
+    case "story:edited": {
+      const sections = (e.edits.sections as string[] | undefined) ?? [];
+      return `Story edited before approving: ${sections.map(sectionLabel).join(", ") || "—"}.`;
+    }
+    case "priority:suggested": {
+      const s = (e.outputs.suggested as Record<string, unknown> | undefined) ?? {};
+      return `Suggested Reach ${num(s.reach)}, Impact ${num(s.impact)}, Confidence ${num(s.confidence)}.`;
+    }
+    case "priority:approved":
+    case "priority:edited":
+    case "priority:discarded": {
+      const v = (e.outputs.values as Record<string, unknown> | undefined) ?? {};
+      const values = `Reach ${num(v.reach)}, Impact ${num(v.impact)}, Confidence ${num(v.confidence)}, Effort ${num(v.effort)}`;
+      if (e.action === "discarded") return `Suggestion discarded; values typed by you: ${values}.`;
+      return `Values ${e.action === "edited" ? "edited and " : ""}approved: ${values}.`;
+    }
+    case "horizon:suggested":
+      return `Suggested ${horizonText(e.outputs.horizon)}: it would rank #${num(e.outputs.position)} of ${num(e.outputs.ranked)} by RICE (computed in code).`;
+    case "horizon:approved":
+      return `Horizon approved: ${horizonText(e.outputs.horizon)}.`;
+    case "horizon:edited":
+      return `Horizon changed from ${horizonText(e.edits.from)} to ${horizonText(e.edits.to)}.`;
+    case "horizon:discarded":
+      return `Horizon discarded (suggested ${horizonText(e.edits.from)}): the item stays off the roadmap.`;
+    case "package:saved":
+      return "Package saved: the approved story and its backlog item are in your workspace.";
+    default:
+      return `${e.step} ${e.action}`;
+  }
+}
+
+/** As mudancas de valores de prioridade, campo a campo: "Reach: 800 → 500". */
+export function fieldEditLines(e: AuditEntry): string[] {
+  const fields = e.edits.fields;
+  if (!isObject(fields)) return [];
+  return Object.entries(fields).map(([name, change]) => {
+    const c = isObject(change) ? change : {};
+    const label = name.charAt(0).toUpperCase() + name.slice(1);
+    const before = typeof c.suggested === "number" ? String(c.suggested) : "not suggested";
+    return `${label}: ${before} → ${num(c.approved)}`;
+  });
+}
+
+export function sourceLabel(s: AuditSource, index: number): string {
+  if (!s.document_title) return `[${index + 1}] passage no longer available`;
+  const position = s.position === null ? "" : ` · passage ${s.position + 1}`;
+  return `[${index + 1}] ${s.document_title}${position}`;
+}
+
+export function auditUrl(runId: string): string {
+  return `/workflow/audit?run=${encodeURIComponent(runId)}`;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** O id de ?run=... da URL, se tiver o formato de um uuid. */
+export function runFromSearch(search: string): string | null {
+  const id = new URLSearchParams(search).get("run");
+  return id && UUID.test(id) ? id : null;
+}
+
+function entry(v: unknown): AuditEntry | null {
+  if (!isObject(v) || typeof v.step !== "string" || typeof v.action !== "string") return null;
+  if (!Array.isArray(v.sources) || !isObject(v.inputs) || !isObject(v.outputs) || !isObject(v.edits)) return null;
+  return v as unknown as AuditEntry;
+}
+
+export function parseAudit(v: unknown): AuditTrail | null {
+  if (!isObject(v) || !isObject(v.run) || !Array.isArray(v.entries)) return null;
+  if (typeof v.run.run_id !== "string" || typeof v.run.description !== "string") return null;
+  const entries = v.entries.map(entry);
+  if (entries.some((e) => e === null)) return null;
+  const changes = Array.isArray(v.story_changes) ? (v.story_changes as StoryChange[]) : [];
+  return { run: v.run as unknown as AuditRun, entries: entries as AuditEntry[], story_changes: changes };
+}
+
+export function parseRuns(v: unknown): RunSummary[] | null {
+  if (!isObject(v) || !Array.isArray(v.runs)) return null;
+  const ok = v.runs.every((r) => isObject(r) && typeof r.run_id === "string" && typeof r.stage === "string");
+  return ok ? (v.runs as RunSummary[]) : null;
+}
