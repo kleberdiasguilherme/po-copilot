@@ -21,6 +21,11 @@ entradas do modelo. Done e dropped ficam fora e nao bloqueiam ninguem. Item sem
 alguma entrada fica fora, com a lista do que falta.
 
 Empate: mesmo score -> titulo -> id. Deterministico, testado por tabela.
+
+F4-S3 (US-067): o navegador tem uma copia desta formula
+(apps/web/src/app/backlog/prioritization.ts) para recalcular na hora. Os dois
+lados conferem os casos de evals/fixtures/backlog/ranking_cases.json
+(tests/test_ranking_parity.py). Mudou aqui, mude la.
 """
 
 from collections.abc import Sequence

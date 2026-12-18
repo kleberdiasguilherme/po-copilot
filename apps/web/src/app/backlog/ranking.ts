@@ -1,10 +1,9 @@
 // Ranking explicavel do /backlog (F4-S2, US-066). Logica pura, sem React.
 //
-// O ranking e calculado na API, no codigo (app/prioritization.py), sem modelo.
-// A tela so escolhe o modelo e os pesos e mostra: a conta escrita pelo codigo
-// (vale sempre) e, se gerada, a justificativa do modelo, que a API conferiu
-// contra a tabela. Recalculo instantaneo no navegador e a sensibilidade sao da
-// F4-S3.
+// O ranking e calculado no codigo, sem modelo: na API (app/prioritization.py)
+// e, desde a F4-S3, tambem no navegador (prioritization.ts, a mesma formula,
+// testada com os mesmos casos). Daqui vem a leitura da resposta da API: a
+// justificativa do modelo, que a API conferiu contra a tabela.
 
 export type PriorityModel = "rice" | "wsjf";
 

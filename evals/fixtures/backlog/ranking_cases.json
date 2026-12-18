@@ -1,0 +1,113 @@
+{
+  "_about": "Shared ranking cases (F4-S3, US-067). The same file is checked by apps/api/tests/test_ranking_parity.py (app/prioritization.py) and by apps/web/src/app/backlog/prioritization.test.mts (the browser copy). Synthetic data only. Scores are compared rounded to 6 decimals.",
+  "format_number": [
+    [800, "800"],
+    [1200, "1200"],
+    [0.25, "0.25"],
+    [213.3333, "213.33"],
+    [33.75, "33.75"],
+    [19.2, "19.2"],
+    [0.125, "0.12"],
+    [0.375, "0.38"],
+    [2.675, "2.67"],
+    [56.25, "56.25"]
+  ],
+  "cases": [
+    {
+      "name": "RICE with risk penalty and blocking dependencies (backlog_synthetic.csv)",
+      "config": {
+        "model": "rice",
+        "risk_penalty": true,
+        "risk_multipliers": { "low": 1, "medium": 0.8, "high": 0.6 },
+        "dependencies_block": true
+      },
+      "items": [
+        { "item_id": "B-1", "title": "Faster dashboard", "status": "ready", "reach": 800, "impact": 2, "confidence": 80, "effort": 2, "risk": "low", "dependencies": [] },
+        { "item_id": "B-2", "title": "Clear billing invoices", "status": "new", "reach": 450, "impact": 1, "confidence": 70, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "B-3", "title": "Stable mobile app", "status": "new", "reach": 600, "impact": 2, "confidence": 60, "effort": 3, "risk": "medium", "dependencies": [] },
+        { "item_id": "B-4", "title": "Exports that finish", "status": "new", "reach": 300, "impact": 1, "confidence": 90, "effort": 0.5, "risk": null, "dependencies": [] },
+        { "item_id": "B-5", "title": "Company sign-in (SSO)", "status": "new", "reach": 150, "impact": 3, "confidence": 50, "effort": 4, "risk": "high", "dependencies": ["B-8"] },
+        { "item_id": "B-6", "title": "Guided onboarding checklist", "status": "new", "reach": 200, "impact": 0.5, "confidence": 50, "effort": 1, "risk": "low", "dependencies": ["B-7"] },
+        { "item_id": "B-7", "title": "Calendar and Slack integrations", "status": "in_progress", "reach": 120, "impact": 1, "confidence": 40, "effort": 2, "risk": "medium", "dependencies": [] },
+        { "item_id": "B-8", "title": "Account audit log", "status": "new", "reach": 80, "impact": 1, "confidence": 80, "effort": 1, "risk": null, "dependencies": [] }
+      ],
+      "expected": [
+        { "item_id": "B-1", "position": 1, "score": 640, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 800 × Impact 2 × Confidence 80% ÷ Effort 2 = 640." },
+        { "item_id": "B-4", "position": 2, "score": 540, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 300 × Impact 1 × Confidence 90% ÷ Effort 0.5 = 540." },
+        { "item_id": "B-2", "position": 3, "score": 315, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 450 × Impact 1 × Confidence 70% ÷ Effort 1 = 315." },
+        { "item_id": "B-3", "position": 4, "score": 192, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 600 × Impact 2 × Confidence 60% ÷ Effort 3 = 240; × 0.8 for its risk = 192." },
+        { "item_id": "B-8", "position": 5, "score": 64, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 80 × Impact 1 × Confidence 80% ÷ Effort 1 = 64." },
+        { "item_id": "B-5", "position": 6, "score": 33.75, "held_back": false, "waits_for": ["B-8"], "missing": [], "excluded": null, "explanation": "RICE = Reach 150 × Impact 3 × Confidence 50% ÷ Effort 4 = 56.25; × 0.6 for its risk = 33.75. Placed after “Account audit log”, which it depends on." },
+        { "item_id": "B-7", "position": 7, "score": 19.2, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 120 × Impact 1 × Confidence 40% ÷ Effort 2 = 24; × 0.8 for its risk = 19.2." },
+        { "item_id": "B-6", "position": 8, "score": 50, "held_back": true, "waits_for": ["B-7"], "missing": [], "excluded": null, "explanation": "RICE = Reach 200 × Impact 0.5 × Confidence 50% ÷ Effort 1 = 50. Placed after “Calendar and Slack integrations”, which it depends on." }
+      ]
+    },
+    {
+      "name": "WSJF without risk penalty, dependencies not blocking, missing input and a done item",
+      "config": {
+        "model": "wsjf",
+        "risk_penalty": false,
+        "risk_multipliers": { "low": 1, "medium": 0.8, "high": 0.6 },
+        "dependencies_block": false
+      },
+      "items": [
+        { "item_id": "W1", "title": "W one", "status": "new", "business_value": 8, "time_criticality": 5, "risk_reduction": 3, "effort": 2, "risk": "high", "dependencies": [] },
+        { "item_id": "W2", "title": "W two", "status": "ready", "business_value": 13, "time_criticality": 8, "risk_reduction": 1, "effort": 4, "risk": null, "dependencies": ["W1"] },
+        { "item_id": "W3", "title": "W three", "status": "new", "business_value": 20, "time_criticality": 20, "risk_reduction": 20, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "W4", "title": "W four", "status": "new", "business_value": 5, "time_criticality": null, "risk_reduction": 2, "effort": 1, "risk": null, "dependencies": ["W3"] },
+        { "item_id": "W5", "title": "W five", "status": "done", "business_value": 20, "time_criticality": 20, "risk_reduction": 20, "effort": 1, "risk": null, "dependencies": [] }
+      ],
+      "expected": [
+        { "item_id": "W3", "position": 1, "score": 60, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "WSJF = (Business value 20 + Time criticality 20 + Risk reduction 20) ÷ Effort 1 = 60." },
+        { "item_id": "W1", "position": 2, "score": 8, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "WSJF = (Business value 8 + Time criticality 5 + Risk reduction 3) ÷ Effort 2 = 8." },
+        { "item_id": "W2", "position": 3, "score": 5.5, "held_back": false, "waits_for": ["W1"], "missing": [], "excluded": null, "explanation": "WSJF = (Business value 13 + Time criticality 8 + Risk reduction 1) ÷ Effort 4 = 5.5. Depends on “W one” (dependencies are not blocking in this ranking)." },
+        { "item_id": "W4", "position": null, "score": null, "held_back": false, "waits_for": ["W3"], "missing": ["Time criticality"], "excluded": null, "explanation": "Not ranked: fill in Time criticality. It depends on “W three”." },
+        { "item_id": "W5", "position": null, "score": null, "held_back": false, "waits_for": [], "missing": [], "excluded": "done", "explanation": "Not ranked: the item is done." }
+      ]
+    },
+    {
+      "name": "Ties: rounding before comparing, then title (case-insensitive), then id",
+      "config": {
+        "model": "rice",
+        "risk_penalty": false,
+        "risk_multipliers": { "low": 1, "medium": 0.8, "high": 0.6 },
+        "dependencies_block": false
+      },
+      "items": [
+        { "item_id": "x", "title": "Zed", "status": "new", "reach": 3, "impact": 1, "confidence": 10, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "y", "title": "Yak", "status": "new", "reach": 30, "impact": 1, "confidence": 1, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "b", "title": "beta", "status": "new", "reach": 100, "impact": 1, "confidence": 100, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "a", "title": "Alpha", "status": "new", "reach": 100, "impact": 1, "confidence": 100, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "s2", "title": "Same", "status": "new", "reach": 50, "impact": 1, "confidence": 100, "effort": 1, "risk": null, "dependencies": [] },
+        { "item_id": "s1", "title": "Same", "status": "new", "reach": 50, "impact": 1, "confidence": 100, "effort": 1, "risk": null, "dependencies": [] }
+      ],
+      "expected": [
+        { "item_id": "a", "position": 1, "score": 100, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 100 × Impact 1 × Confidence 100% ÷ Effort 1 = 100." },
+        { "item_id": "b", "position": 2, "score": 100, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 100 × Impact 1 × Confidence 100% ÷ Effort 1 = 100." },
+        { "item_id": "s1", "position": 3, "score": 50, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 50 × Impact 1 × Confidence 100% ÷ Effort 1 = 50." },
+        { "item_id": "s2", "position": 4, "score": 50, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 50 × Impact 1 × Confidence 100% ÷ Effort 1 = 50." },
+        { "item_id": "y", "position": 5, "score": 0.3, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 30 × Impact 1 × Confidence 1% ÷ Effort 1 = 0.3." },
+        { "item_id": "x", "position": 6, "score": 0.3, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 3 × Impact 1 × Confidence 10% ÷ Effort 1 = 0.3." }
+      ]
+    },
+    {
+      "name": "A dependency on an item without a score goes to the end",
+      "config": {
+        "model": "rice",
+        "risk_penalty": true,
+        "risk_multipliers": { "low": 1, "medium": 0.8, "high": 0.6 },
+        "dependencies_block": true
+      },
+      "items": [
+        { "item_id": "D1", "title": "Big bet", "status": "new", "reach": 1000, "impact": 3, "confidence": 100, "effort": 1, "risk": null, "dependencies": ["D2"] },
+        { "item_id": "D2", "title": "Needs sizing", "status": "new", "reach": 5, "impact": 1, "confidence": 50, "effort": null, "risk": null, "dependencies": [] },
+        { "item_id": "D3", "title": "Small fix", "status": "new", "reach": 10, "impact": 1, "confidence": 100, "effort": 1, "risk": "low", "dependencies": [] }
+      ],
+      "expected": [
+        { "item_id": "D3", "position": 1, "score": 10, "held_back": false, "waits_for": [], "missing": [], "excluded": null, "explanation": "RICE = Reach 10 × Impact 1 × Confidence 100% ÷ Effort 1 = 10." },
+        { "item_id": "D1", "position": 2, "score": 3000, "held_back": true, "waits_for": ["D2"], "missing": [], "excluded": null, "explanation": "RICE = Reach 1000 × Impact 3 × Confidence 100% ÷ Effort 1 = 3000. Placed after “Needs sizing”, which it depends on." },
+        { "item_id": "D2", "position": null, "score": null, "held_back": false, "waits_for": [], "missing": ["Effort"], "excluded": null, "explanation": "Not ranked: fill in Effort." }
+      ]
+    }
+  ]
+}
