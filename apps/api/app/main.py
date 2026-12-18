@@ -47,6 +47,8 @@ from app import (
     rag,
     rag_queries,
     refine,
+    roadmap,
+    roadmap_store,
     stories,
     workspaces,
 )
@@ -2726,6 +2728,7 @@ class BacklogScales(BaseModel):
     reach: str = "people or events per period (e.g. per quarter)"
     risks: list[str] = list(backlog.RISKS)
     statuses: list[str] = list(backlog.STATUSES)
+    horizons: list[str] = list(backlog.HORIZONS)
     max_items: int = backlog.MAX_ITEMS_PER_WORKSPACE
     max_import_rows: int = backlog.MAX_ROWS_PER_IMPORT
     max_import_bytes: int = backlog.MAX_IMPORT_BYTES
@@ -2752,8 +2755,12 @@ class BacklogItemOut(BaseModel):
     provenance: dict[str, str]
     # F4-S2: {"reach": {"value", "reason", "applied", "kept"?, "confirmed"?}, ...}
     suggestions: dict[str, Any]
-    # F4-S4 (US-069): objetivo ou metrica, texto livre provisorio ate a F5.
-    objective: str | None = None
+    # F5-S1 (US-070, US-071): Now/Next/Later e as ligacoes a objetivo e metrica.
+    horizon: str | None = None
+    objective_id: uuid.UUID | None = None
+    metric_id: uuid.UUID | None = None
+    objective_title: str | None = None
+    metric_name: str | None = None
     story: dict[str, Any] | None
     story_linked: bool
     opportunity: dict[str, Any] | None
@@ -2801,7 +2808,11 @@ def _backlog_out(item: backlog_store.StoredItem) -> BacklogItemOut:
         status=item.status,
         provenance=item.provenance,
         suggestions=item.suggestions,
-        objective=item.objective,
+        horizon=item.horizon,
+        objective_id=item.objective_id,
+        metric_id=item.metric_id,
+        objective_title=item.objective_title,
+        metric_name=item.metric_name,
         story=item.story,
         story_linked=item.story_linked,
         opportunity=item.opportunity,
@@ -2859,7 +2870,11 @@ def create_backlog_item_endpoint(
         _authenticated(conn, workspace_id, x_workspace_token)
         try:
             item = backlog_store.create_item(conn, workspace_id, body, source="human")
-        except (backlog_store.BacklogFullError, backlog_store.DependencyError) as exc:
+        except (
+            backlog_store.BacklogFullError,
+            backlog_store.DependencyError,
+            roadmap_store.LinkError,
+        ) as exc:
             raise _backlog_errors(exc) from exc
     logger.info("backlog item created workspace=%s item=%s from=screen", workspace_id, item.id)
     return BacklogItemResponse(item=_backlog_out(item))
@@ -2884,7 +2899,7 @@ def update_backlog_item_endpoint(
         _authenticated(conn, workspace_id, x_workspace_token)
         try:
             item = backlog_store.update_item(conn, workspace_id, item_id, body)
-        except backlog_store.DependencyError as exc:
+        except (backlog_store.DependencyError, roadmap_store.LinkError) as exc:
             raise _backlog_errors(exc) from exc
     if item is None:
         raise HTTPException(
@@ -3083,6 +3098,11 @@ def _store_backlog_import(
             items = backlog_store.import_rows(conn, workspace_id, parsed.rows)
         except backlog_store.BacklogFullError as exc:
             raise _backlog_errors(exc) from exc
+        except roadmap_store.RoadmapFullError as exc:
+            # A transacao volta inteira: nenhum item nem objetivo fica gravado.
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=f"{exc} Nothing was imported."
+            ) from exc
     logger.info(
         "backlog imported workspace=%s rows=%d ignored_columns=%d skipped_empty=%d",
         workspace_id,
@@ -3800,3 +3820,260 @@ def backlog_decision_endpoint(
 
 def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+# --- Roadmap: objetivos, metricas e Now / Next / Later (F5-S1) ---------------
+#
+# O roadmap e uma visao do backlog (plano F5): mover um cartao e um PATCH do
+# `horizon` do item, pela rota do backlog. Aqui ficam a visao (calculada no
+# codigo, app/roadmap.py) e os objetivos e metricas. Nada chama modelo.
+
+OBJECTIVE_NOT_FOUND_DETAIL = "Objective not found."
+METRIC_NOT_FOUND_DETAIL = "Metric not found."
+
+
+class ObjectiveOut(BaseModel):
+    objective_id: uuid.UUID
+    title: str
+    description: str
+    period: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MetricOut(BaseModel):
+    metric_id: uuid.UUID
+    objective_id: uuid.UUID | None
+    name: str
+    baseline: str | None
+    target: str | None
+    how_to_measure: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class RoadmapLimits(BaseModel):
+    max_objectives: int = roadmap.MAX_OBJECTIVES_PER_WORKSPACE
+    max_metrics: int = roadmap.MAX_METRICS_PER_WORKSPACE
+    horizons: list[str] = list(backlog.HORIZONS)
+
+
+class RoadmapResponse(BaseModel):
+    columns: list[dict[str, Any]]
+    unplanned: list[dict[str, Any]]
+    dropped: int
+    summary: dict[str, dict[str, int]]
+    objectives: list[ObjectiveOut]
+    metrics: list[MetricOut]
+    limits: RoadmapLimits = Field(default_factory=RoadmapLimits)
+
+
+def _objective_out(o: roadmap_store.StoredObjective) -> ObjectiveOut:
+    return ObjectiveOut(
+        objective_id=o.id,
+        title=o.title,
+        description=o.description,
+        period=o.period,
+        created_at=o.created_at,
+        updated_at=o.updated_at,
+    )
+
+
+def _metric_out(m: roadmap_store.StoredMetric) -> MetricOut:
+    return MetricOut(
+        metric_id=m.id,
+        objective_id=m.objective_id,
+        name=m.name,
+        baseline=m.baseline,
+        target=m.target,
+        how_to_measure=m.how_to_measure,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def _roadmap_errors(exc: Exception) -> HTTPException:
+    if isinstance(exc, roadmap_store.RoadmapFullError):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
+
+
+@app.get("/api/workspaces/{workspace_id}/roadmap", response_model=RoadmapResponse)
+def roadmap_endpoint(
+    workspace_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> RoadmapResponse:
+    """Now / Next / Later: os itens do backlog agrupados pelo horizonte, com
+    os alertas de cada cartao, mais os objetivos e as metricas."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        items = backlog_store.list_items(conn, workspace_id)
+        objectives = roadmap_store.list_objectives(conn, workspace_id)
+        metrics = roadmap_store.list_metrics(conn, workspace_id)
+    view = roadmap.build_view(
+        [
+            roadmap.RoadmapItem(
+                id=i.id,
+                title=i.title,
+                status=i.status,
+                horizon=i.horizon,
+                objective_id=i.objective_id,
+                metric_id=i.metric_id,
+            )
+            for i in items
+        ],
+        {o.id: o.title for o in objectives},
+        {m.id: m.name for m in metrics},
+    )
+    return RoadmapResponse(
+        **view,
+        objectives=[_objective_out(o) for o in objectives],
+        metrics=[_metric_out(m) for m in metrics],
+    )
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/objectives",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ObjectiveOut,
+)
+def create_objective_endpoint(
+    workspace_id: uuid.UUID,
+    body: roadmap.ObjectiveCreate,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ObjectiveOut:
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            objective = roadmap_store.create_objective(conn, workspace_id, body)
+        except roadmap_store.RoadmapFullError as exc:
+            raise _roadmap_errors(exc) from exc
+    logger.info("objective created workspace=%s objective=%s", workspace_id, objective.id)
+    return _objective_out(objective)
+
+
+@app.patch("/api/workspaces/{workspace_id}/objectives/{objective_id}", response_model=ObjectiveOut)
+def update_objective_endpoint(
+    workspace_id: uuid.UUID,
+    objective_id: uuid.UUID,
+    body: roadmap.ObjectivePatch,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> ObjectiveOut:
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        objective = roadmap_store.update_objective(conn, workspace_id, objective_id, body)
+    if objective is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=OBJECTIVE_NOT_FOUND_DETAIL
+        )
+    logger.info("objective updated workspace=%s objective=%s", workspace_id, objective_id)
+    return _objective_out(objective)
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/objectives/{objective_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_objective_endpoint(
+    workspace_id: uuid.UUID,
+    objective_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    """Apaga o objetivo; itens e metricas ligados ficam, sem a ligacao."""
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        deleted = roadmap_store.delete_objective(conn, workspace_id, objective_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=OBJECTIVE_NOT_FOUND_DETAIL
+        )
+    logger.info("objective deleted workspace=%s objective=%s", workspace_id, objective_id)
+
+
+@app.post(
+    "/api/workspaces/{workspace_id}/metrics",
+    status_code=status.HTTP_201_CREATED,
+    response_model=MetricOut,
+)
+def create_metric_endpoint(
+    workspace_id: uuid.UUID,
+    body: roadmap.MetricCreate,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> MetricOut:
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            metric = roadmap_store.create_metric(conn, workspace_id, body)
+        except (roadmap_store.RoadmapFullError, roadmap_store.LinkError) as exc:
+            raise _roadmap_errors(exc) from exc
+    logger.info("metric created workspace=%s metric=%s", workspace_id, metric.id)
+    return _metric_out(metric)
+
+
+@app.patch("/api/workspaces/{workspace_id}/metrics/{metric_id}", response_model=MetricOut)
+def update_metric_endpoint(
+    workspace_id: uuid.UUID,
+    metric_id: uuid.UUID,
+    body: roadmap.MetricPatch,
+    ip: str = Depends(client_ip),  # noqa: B008
+    db: Database = Depends(get_database),  # noqa: B008
+    rate_limit: RateLimiter = Depends(get_backlog_write_rate_limit),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> MetricOut:
+    if not x_workspace_token:
+        raise _not_found()
+    rate_limit.enforce(ip, BACKLOG_RATE_LIMIT_DETAIL)
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        try:
+            metric = roadmap_store.update_metric(conn, workspace_id, metric_id, body)
+        except roadmap_store.LinkError as exc:
+            raise _roadmap_errors(exc) from exc
+    if metric is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=METRIC_NOT_FOUND_DETAIL)
+    logger.info("metric updated workspace=%s metric=%s", workspace_id, metric_id)
+    return _metric_out(metric)
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/metrics/{metric_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_metric_endpoint(
+    workspace_id: uuid.UUID,
+    metric_id: uuid.UUID,
+    db: Database = Depends(get_database),  # noqa: B008
+    x_workspace_token: str | None = Header(default=None),  # noqa: B008
+) -> None:
+    if not x_workspace_token:
+        raise _not_found()
+    with db.connect() as conn:
+        _authenticated(conn, workspace_id, x_workspace_token)
+        deleted = roadmap_store.delete_metric(conn, workspace_id, metric_id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=METRIC_NOT_FOUND_DETAIL)
+    logger.info("metric deleted workspace=%s metric=%s", workspace_id, metric_id)

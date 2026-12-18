@@ -245,26 +245,36 @@ def test_reason_and_name_stay_out_of_the_log(
 
 
 def test_gherkin_objective_is_a_tracked_field(client: TestClient) -> None:
+    # F5-S1: o texto livre da F4 virou ligacao a um objetivo (US-070); a regra
+    # da US-069 (proveniencia como os outros campos) continua.
     workspace_id, token = create(client)
+    objective = client.post(
+        f"/api/workspaces/{workspace_id}/objectives",
+        json={"title": "Cut churn to 3%"},
+        headers=token,
+    ).json()
 
-    # When the user types an objective on an item
-    item = add(client, workspace_id, token, title="Faster login", objective="Cut churn to 3%")
+    # When the user links an objective on an item
+    item = add(
+        client, workspace_id, token, title="Faster login", objective_id=objective["objective_id"]
+    )
 
     # Then the item stores it with provenance "human"
-    assert item["objective"] == "Cut churn to 3%"
-    assert item["provenance"]["objective"] == "human"
+    assert item["objective_title"] == "Cut churn to 3%"
+    assert item["provenance"]["objective_id"] == "human"
 
     # And an imported objective keeps provenance "imported"
     csv = "id,title,objective\nB-1,Exports,Activation +10% in Q1\n"
     imported = client.post(url(workspace_id, "/import"), json={"content": csv}, headers=token)
     assert imported.status_code == 201, imported.text
     row = imported.json()["items"][0]
-    assert row["objective"] == "Activation +10% in Q1"
-    assert row["provenance"]["objective"] == "imported"
+    assert row["objective_title"] == "Activation +10% in Q1"
+    assert row["provenance"]["objective_id"] == "imported"
 
-    # Clearing it removes the value and its provenance.
+    # Clearing it removes the link and its provenance.
     cleared = client.patch(
-        url(workspace_id, f"/{item['item_id']}"), json={"objective": None}, headers=token
+        url(workspace_id, f"/{item['item_id']}"), json={"objective_id": None}, headers=token
     ).json()["item"]
-    assert cleared["objective"] is None
-    assert "objective" not in cleared["provenance"]
+    assert cleared["objective_id"] is None
+    assert cleared["objective_title"] is None
+    assert "objective_id" not in cleared["provenance"]

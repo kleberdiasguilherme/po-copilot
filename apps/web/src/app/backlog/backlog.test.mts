@@ -53,7 +53,11 @@ const ITEM: BacklogItem = {
   status: "new",
   provenance: { title: "imported", reach: "imported", impact: "imported", effort: "human", evidence: "imported" },
   suggestions: {},
-  objective: null,
+  horizon: null,
+  objective_id: null,
+  metric_id: null,
+  objective_title: null,
+  metric_name: null,
   story: null,
   story_linked: false,
   opportunity: null,
@@ -189,14 +193,24 @@ test("import errors list the rows", () => {
   );
 });
 
-test("US-069: the objective is sent only when it changes, trimmed, and blank clears it", () => {
-  const typed = formToFields({ ...formFromItem(ITEM), objective: "  Churn below 3%  " });
-  assert.ok(typeof typed !== "string");
-  assert.deepEqual(patchBody(ITEM, typed), { objective: "Churn below 3%" });
-  const withObjective = { ...ITEM, objective: "Churn below 3%" };
-  assert.equal(formFromItem(withObjective).objective, "Churn below 3%");
-  const cleared = formToFields({ ...formFromItem(withObjective), objective: "   " });
-  assert.ok(typeof cleared !== "string");
-  assert.deepEqual(patchBody(withObjective, cleared), { objective: null });
-  assert.match(String(formToFields({ ...EMPTY_FORM, title: "x", objective: "x".repeat(201) })), /under 200/);
+test("F5-S1: the horizon is sent only when it changes, and empty takes the item off the roadmap", () => {
+  const moved = formToFields({ ...formFromItem(ITEM), horizon: "next" });
+  assert.ok(typeof moved !== "string");
+  assert.deepEqual(patchBody(ITEM, moved), { horizon: "next" });
+  const planned = { ...ITEM, horizon: "next" as const, objective_id: "o1", objective_title: "Churn below 3%" };
+  assert.equal(formFromItem(planned).horizon, "next");
+  const off = formToFields({ ...formFromItem(planned), horizon: "" });
+  assert.ok(typeof off !== "string");
+  // The objective link is not in the form: editing the item never clears it.
+  assert.deepEqual(patchBody(planned, off), { horizon: null });
+});
+
+test("F5-S1: the item parser reads horizon and links, and ignores an unknown horizon", () => {
+  const parsed = parseBacklogList({
+    items: [{ ...ITEM, horizon: "now", objective_id: "o1", objective_title: "Churn", metric_id: null }],
+  });
+  assert.equal(parsed?.[0].horizon, "now");
+  assert.equal(parsed?.[0].objective_title, "Churn");
+  assert.equal(parsed?.[0].metric_name, null);
+  assert.equal(parseBacklogList({ items: [{ ...ITEM, horizon: "someday" }] })?.[0].horizon, null);
 });

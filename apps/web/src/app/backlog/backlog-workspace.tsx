@@ -15,7 +15,7 @@ import {
   EMPTY_FORM,
   IMPACT_LABEL,
   IMPACT_STEPS,
-  MAX_OBJECTIVE_CHARS,
+  HORIZONS,
   NUMBER_FIELDS,
   RISKS,
   STATUSES,
@@ -689,17 +689,26 @@ export function BacklogWorkspace() {
                 />
               </label>
               <label className="block text-sm">
-                <span className="text-black/70 dark:text-white/70">Objective or metric (optional)</span>
-                <input
+                <span className="text-black/70 dark:text-white/70">Roadmap horizon (optional)</span>
+                <select
                   className={`${FIELD} mt-1`}
-                  value={form.objective}
-                  maxLength={MAX_OBJECTIVE_CHARS}
+                  value={form.horizon}
                   disabled={busy !== null}
-                  placeholder="e.g. Weekly active teams +10% by Q2"
-                  onChange={(e) => setForm({ ...form, objective: e.target.value })}
-                />
+                  onChange={(e) => setForm({ ...form, horizon: e.target.value as ItemForm["horizon"] })}
+                >
+                  <option value="">Not on the roadmap</option>
+                  {HORIZONS.map((h) => (
+                    <option key={h.value} value={h.value}>
+                      {h.label}
+                    </option>
+                  ))}
+                </select>
                 <span className="mt-1 block text-xs text-black/50 dark:text-white/50">
-                  Free text for now: objectives and metrics get their own page with the roadmap.
+                  Link the objective and the metric on the{" "}
+                  <Link className={LINK} href="/roadmap">
+                    Roadmap
+                  </Link>
+                  .
                 </span>
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1561,10 +1570,29 @@ function ItemCard({
         <span className="rounded bg-black/5 px-1.5 py-0.5 text-xs dark:bg-white/10">{status}</span>
       </div>
       {item.description && <p className="mt-1 text-sm text-black/70 dark:text-white/70">{item.description}</p>}
-      {item.objective && (
+      {(item.horizon || item.objective_title || item.metric_name) && (
         <p className="mt-1 text-xs">
-          <span className="text-black/50 dark:text-white/50">Objective / metric:</span> {item.objective}
-          <ProvenanceBadge item={item} field="objective" />
+          {item.horizon && (
+            <>
+              <span className="text-black/50 dark:text-white/50">Roadmap:</span>{" "}
+              <Link className={LINK} href="/roadmap">
+                {HORIZONS.find((h) => h.value === item.horizon)?.label}
+              </Link>
+              <ProvenanceBadge item={item} field="horizon" />{" "}
+            </>
+          )}
+          {item.objective_title && (
+            <>
+              <span className="text-black/50 dark:text-white/50">Objective:</span> {item.objective_title}
+              <ProvenanceBadge item={item} field="objective_id" />{" "}
+            </>
+          )}
+          {item.metric_name && (
+            <>
+              <span className="text-black/50 dark:text-white/50">Metric:</span> {item.metric_name}
+              <ProvenanceBadge item={item} field="metric_id" />
+            </>
+          )}
         </p>
       )}
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
