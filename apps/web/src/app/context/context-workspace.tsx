@@ -15,6 +15,7 @@ import {
   type ByokSettings,
 } from "../user-story/byok";
 import { browserStorage } from "../user-story/saved";
+import { McpConnect } from "./mcp-connect";
 import {
   fileError,
   formatSize,
@@ -486,6 +487,8 @@ export function ContextWorkspace() {
               </ul>
             )}
           </section>
+
+          {API_URL && <McpConnect apiUrl={API_URL} credentials={credentials} />}
 
           <section aria-labelledby="add-heading" className="mt-8">
             <h2 id="add-heading" className="text-lg font-medium">

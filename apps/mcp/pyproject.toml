@@ -1,0 +1,24 @@
+[project]
+name = "po-copilot-mcp"
+version = "0.1.0"
+description = "Read-only MCP server for a PO Copilot workspace (search_context, get_story, list_backlog)"
+readme = "README.md"
+requires-python = ">=3.11"
+# Standard library only, on purpose: nothing to install to run it.
+dependencies = []
+
+[project.scripts]
+po-copilot-mcp = "po_copilot_mcp.server:main"
+
+[tool.setuptools]
+packages = ["po_copilot_mcp"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

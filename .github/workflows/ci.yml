@@ -93,6 +93,33 @@ jobs:
       - name: Tests of the checks
         run: python -m pytest evals/tests -q -p no:cacheprovider
 
+  mcp:
+    name: MCP server — ruff + pytest (no network)
+    runs-on: ubuntu-latest
+    # F7-S4 (US-083): the read-only MCP server. Standard library only, so this
+    # job installs just the test tools. The API is simulated: no network call.
+    defaults:
+      run:
+        working-directory: apps/mcp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install test tools (same versions as apps/api/requirements-dev.txt)
+        run: python -m pip install pytest==9.1.1 ruff==0.16.7
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Format check (ruff)
+        run: ruff format --check .
+
+      - name: Tests (pytest)
+        run: python -m pytest tests -q -p no:cacheprovider
+
   web:
     name: Web — tsc + eslint
     runs-on: ubuntu-latest
