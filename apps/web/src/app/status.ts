@@ -39,6 +39,7 @@ const BUILT_ROUTES = new Set([
   "/roadmap",
   "/evals",
   "/workflow",
+  "/metrics",
 ]);
 
 export const MODULES: Module[] = [
@@ -160,11 +161,12 @@ export const MODULES: Module[] = [
   {
     slug: "metrics",
     label: "Metrics & costs",
+    // Live desde a F8-S1 (US-084): agregados do proprio banco (usage_events).
     href: "/metrics",
-    status: "planned",
+    status: "live",
     phase: "F8",
     summary:
-      "Will show cost, quality and usage of the AI features on one page.",
+      "Cost, quality and usage of the AI features on one page: cost per generation and demo spend this month, latency p50/p95 and time to first token, errors by type, generations per day and returning workspaces, the latest eval score and the useful-vote rate per module, and how many days the demo credit lasts at the current pace. Aggregates only — no text, workspace or key.",
     doneWhen: ["Cost, quality and value are visible on the same dashboard."],
   },
   {

@@ -46,7 +46,7 @@ test("every status has a label and every module a done criterion", () => {
 
 test("every module without its own page resolves to a planned page (no 404)", () => {
   const planned = plannedModules();
-  assert.equal(planned.length, 2);
+  assert.equal(planned.length, 1);
   for (const item of planned) {
     assert.notEqual(item.status, "live", `${item.slug} is live but has no page`);
     assert.equal(findPlannedModule(item.href.slice(1)), item);
@@ -55,11 +55,28 @@ test("every module without its own page resolves to a planned page (no 404)", ()
   assert.equal(findPlannedModule("user-story"), undefined);
 });
 
-test("only the home, RAG context, the User Story Generator, Feedback, Backlog, Roadmap, Evals and Workflow are live", () => {
+test("only the home, RAG context, the User Story Generator, Feedback, Backlog, Roadmap, Evals, Workflow and Metrics are live", () => {
   assert.deepEqual(
     MODULES.filter((item) => item.status === "live").map((item) => item.slug),
-    ["home", "rag-context", "user-stories", "feedback", "backlog", "roadmap", "evals", "workflow"],
+    [
+      "home",
+      "rag-context",
+      "user-stories",
+      "feedback",
+      "backlog",
+      "roadmap",
+      "evals",
+      "workflow",
+      "metrics",
+    ],
   );
+});
+
+test("Metrics has its own page and is live since F8 Session 1", () => {
+  const metrics = MODULES.find((item) => item.slug === "metrics");
+  assert.equal(metrics?.href, "/metrics");
+  assert.equal(metrics?.status, "live");
+  assert.equal(findPlannedModule("metrics"), undefined);
 });
 
 test("Workflow has its own page and is live since F7 Session 1", () => {

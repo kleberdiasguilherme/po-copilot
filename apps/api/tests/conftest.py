@@ -20,7 +20,7 @@ from app import main
 from app.db import Database
 from app.migrations import apply_migrations
 
-TABLES = ("workspaces", "feedback")
+TABLES = ("workspaces", "feedback", "usage_events")
 
 
 @pytest.fixture(autouse=True)

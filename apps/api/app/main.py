@@ -45,6 +45,7 @@ from app import (
     feedback_themes,
     ingestion,
     linear,
+    metrics,
     prioritization,
     rag,
     rag_queries,
@@ -54,6 +55,7 @@ from app import (
     roadmap_store,
     roadmap_summary,
     stories,
+    usage,
     workflow,
     workspaces,
 )
@@ -65,6 +67,7 @@ from app.feedback_store import insert_feedback, purge_expired_examples
 from app.log_redaction import KEY_PATTERN, install_key_redaction
 from app.migrations import ensure_migrated
 from app.personal_data import anonymize_personal_data, detect_personal_data
+from app.pricing import PRICES
 from app.providers.anthropic_provider import AnthropicProvider
 from app.providers.anthropic_provider import estimated_cost_usd as model_cost_usd
 from app.rate_limit import RateLimiter, client_ip
@@ -76,6 +79,7 @@ from app.story_context import (
     facts_text,
     log_summary,
 )
+from app.usage import UsageMiddleware
 from app.user_story import (
     AnyUserStory,
     CompletedUserStory,
@@ -440,6 +444,89 @@ def get_database(
     return db
 
 
+# Cada chamada a modelo vira uma linha de usage_events no fim da requisicao
+# (F8-S1, US-084). O banco e resolvido no fim, pela mesma dependencia das
+# rotas, para os testes trocarem por um de teste.
+app.add_middleware(
+    UsageMiddleware,
+    get_database=lambda: app.dependency_overrides.get(
+        get_optional_database, get_optional_database
+    )(),
+)
+
+
+# --- Painel /metrics (F8-S1, US-084) -----------------------------------------
+
+# O painel e publico e cada leitura abre o banco: 60 s de cache por processo
+# evitam que recarregar a pagina mantenha o Neon acordado (ADR-011).
+METRICS_CACHE_SECONDS = 60
+
+
+class MetricsCache:
+    def __init__(self, ttl_seconds: float = METRICS_CACHE_SECONDS) -> None:
+        self.ttl_seconds = ttl_seconds
+        self._value: dict[str, Any] | None = None
+        self._at = 0.0
+
+    def get(self) -> dict[str, Any] | None:
+        if self._value is not None and time.monotonic() - self._at < self.ttl_seconds:
+            return self._value
+        return None
+
+    def put(self, value: dict[str, Any]) -> None:
+        self._value = value
+        self._at = time.monotonic()
+
+
+metrics_cache = MetricsCache()
+
+
+def get_metrics_cache() -> MetricsCache:
+    return metrics_cache
+
+
+def get_credit_settings() -> metrics.CreditSettings:
+    return metrics.CreditSettings(
+        balance_usd=settings.demo_credit_balance_usd,
+        as_of=datetime.strptime(settings.demo_credit_balance_as_of, "%Y-%m-%d").date(),
+    )
+
+
+@app.get("/api/metrics")
+def get_metrics(
+    db: Database = Depends(get_database),  # noqa: B008
+    cache: MetricsCache = Depends(get_metrics_cache),  # noqa: B008
+    credit: metrics.CreditSettings = Depends(get_credit_settings),  # noqa: B008
+) -> dict[str, Any]:
+    """Agregados de custo, latencia, erros, adocao e qualidade (US-084).
+
+    So numeros: nenhum texto, id de workspace ou chave sai daqui. Le o banco
+    no maximo uma vez por minuto por processo.
+    """
+    cached = cache.get()
+    if cached is not None:
+        return cached
+    with db.connect() as conn:
+        purged = usage.purge_expired(conn)
+        snapshot = metrics.snapshot(conn, credit, datetime.now(UTC))
+    snapshot["demo_model"] = settings.demo_model
+    snapshot["daily_generation_quota"] = settings.daily_generation_quota
+    snapshot["prices"] = [
+        {
+            "model": name,
+            "input_per_million_usd": price.input_per_million_usd,
+            "output_per_million_usd": price.output_per_million_usd,
+            "as_of": price.as_of,
+        }
+        for name, price in PRICES.items()
+    ]
+    logger.info(
+        "metrics computed modules=%d purged_usage_events=%d", len(snapshot["modules"]), purged
+    )
+    cache.put(snapshot)
+    return snapshot
+
+
 @app.get("/health")
 def health(
     db: Database | None = Depends(get_optional_database),  # noqa: B008
@@ -758,6 +845,7 @@ def create_user_story(
     except InvalidUserStoryError as exc:
         # Resposta do modelo fora do schema (ADR-005): erro do upstream, nao do
         # cliente, e quase sempre resolvido gerando de novo.
+        usage.mark_invalid_output()
         logger.warning("user_story invalid response: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_STORY_DETAIL
@@ -870,6 +958,7 @@ def _user_story_events(
             else:
                 yield _sse("partial", event.data)
     except InvalidUserStoryError as exc:
+        usage.mark_invalid_output()
         logger.warning("user_story invalid response: %s", exc)
         yield _sse("error", {"detail": INVALID_STORY_DETAIL})
     except anthropic.APIError as exc:
@@ -936,6 +1025,7 @@ def refine_user_story(
     try:
         result = refine.refine_section(request, generation.provider, mode=generation.mode)
     except refine.InvalidRefinementError as exc:
+        usage.mark_invalid_output()
         logger.warning("user_story refine invalid response: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=INVALID_REFINEMENT_DETAIL

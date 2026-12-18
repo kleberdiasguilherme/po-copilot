@@ -41,7 +41,8 @@ Os limites de custo têm padrão no código (`app/config.py`) e podem ser trocad
 | `DAILY_GENERATION_QUOTA` | `20` | gerações por dia, somando todos os visitantes (foi 10 com o demo no Sonnet; voltou a 20 com o Haiku, [ADR-010](adr/ADR-010-thinking-disabled-and-haiku-demo.md)) |
 | `DEMO_MODEL` | `claude-haiku-5-5` | o modelo do demo grátis ([mini-eval de 17/12](evals/2026-12-thinking-disabled.md)). Antes se chamava `ANTHROPIC_MODEL` |
 | `GENERATION_THINKING` | `disabled` | raciocínio do modelo nas gerações: `disabled` ou `adaptive` ([ADR-010](adr/ADR-010-thinking-disabled-and-haiku-demo.md)). `adaptive` é o caminho de volta sem deploy |
-| `BYOK_ALLOWED_MODELS` | `claude-haiku-5-5,claude-sonnet-5` | modelos que o visitante pode usar com a própria chave (F0B, sessão 2) |
+| `BYOK_ALLOWED_MODELS` | `claude-haiku-5-5,claude-sonnet-5` | modelos que o visitante pode usar com a própria chave (F0B, sessão 2). Todo modelo aqui precisa de preço em `app/pricing.py` (um teste quebra sem) |
+| `DEMO_CREDIT_BALANCE_USD` / `DEMO_CREDIT_BALANCE_AS_OF` | `4.01` / `2026-12-18` | não limita nada: é o saldo do crédito da Anthropic lido no Console e a data da leitura. O `/metrics` desconta o gasto do demo desde essa data e projeta quantos dias o resto dura (F8-S1). Ao conferir o Console, atualize os dois |
 | `BYOK_DEFAULT_MODEL` | `claude-haiku-5-5` | o padrão quando o visitante não escolhe |
 | `RATE_LIMIT_REQUESTS` | `3` | gerações do demo por IP na janela |
 | `RATE_LIMIT_WINDOW_SECONDS` | `3600` | a janela do limite por IP do demo |
