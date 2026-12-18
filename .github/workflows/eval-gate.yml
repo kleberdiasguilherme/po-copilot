@@ -1,0 +1,42 @@
+name: Eval gate
+
+# F6 (US-077, ADR-013): a pull request that changes a prompt or the model
+# settings needs a new eval report, and the report must not regress against
+# evals/history.csv. Its own workflow, because it also reruns when a label or
+# the PR body changes (the override is a label plus a line in the body).
+#
+# It never calls a paid API: no secrets, no app dependencies, standard library
+# only. It reads git, the report's YAML block and evals/history.csv.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+concurrency:
+  group: eval-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  eval-gate:
+    name: Eval gate — report required, no regression (no API)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The merge base with the target branch is needed for the diff.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run the gate
+        # The body and labels go through the environment, never into the
+        # script text, so nothing in a PR body can run as shell.
+        env:
+          EVAL_GATE_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          EVAL_GATE_PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python -m evals.gate --base "origin/$BASE_REF"

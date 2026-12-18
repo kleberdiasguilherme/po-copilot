@@ -16,6 +16,8 @@ API key**, and the CI never calls a paid API.
 | `JUDGE.md` | How Claude Code judges a run through the subscription (no API cost), and option B (Batch API). |
 | `judge.py` | `python -m evals.judge`: validates the judged file; option B submits and collects the batch. |
 | `report.py` | `python -m evals.report`: writes `docs/evals/<run>.md` (scores, checks, failures, cost, comparison). |
+| `history.py`, `history.csv` | `python -m evals.history --add docs/evals/<run>.md`: one line per accepted run (the gate's baseline). |
+| `gate.py` | `python -m evals.gate`: the regression gate CI runs on every pull request (no API). |
 | `runs/` | Every run: `<run>.jsonl`, `<run>.meta.json` and the judge's `<run>_judged.jsonl`. Committed. |
 | `fixtures/` | The synthetic documents, feedback dataset, backlog and roadmaps the cases point to. |
 | `tests/` | Tests of all of the above (`python -m pytest evals/tests`); no network. |
@@ -72,8 +74,8 @@ python -m evals.report evals/runs/<run>.jsonl
   returns (citations verified), with `citations_removed`.
 - The report starts with a YAML block (module, prompt, model, cases, errors, schema
   failures, cost, judge, mean score per criterion, main criteria, pass rate per check,
-  previous run): the summary the regression gate (session 3) will compare with
-  `evals/history.csv`.
+  previous run): the summary the regression gate compares with `evals/history.csv`
+  (see below).
 
 ## A case
 
@@ -142,9 +144,32 @@ The backlog score table and the roadmap "blocked by" rule are recomputed here
 without importing the app; `apps/api/tests/test_eval_cases.py` checks them, case by
 case, against `app.prioritization` and `app.roadmap_impact`.
 
+## The regression gate (CI)
+
+The `Eval gate` workflow (`.github/workflows/eval-gate.yml`, [ADR-013](../docs/adr/ADR-013-evaluation-strategy-and-regression-gate.md))
+runs `python -m evals.gate --base origin/<target>` on every pull request. No secrets, no
+dependencies, no API call. When the PR changes `apps/api/prompts/**`, or one of the model
+settings in `apps/api/app/config.py` (`demo_model`, `byok_allowed_models`,
+`byok_default_model`, `generation_thinking`):
+
+1. it requires a **new** `docs/evals/*.md` whose YAML block names the changed prompt (or
+   the new model) — otherwise "eval report required";
+2. the report must be judged (a score on every main criterion) and its run added to
+   `evals/history.csv` in the same PR;
+3. it compares the report with the latest line of the same module in `evals/history.csv`:
+   a drop of **more than 0.3** on a main criterion, or **more schema failures**, fails the
+   job, naming the criterion and the drop. The first run of a module becomes its baseline.
+
+A prompt change therefore goes: edit → `evals.generate` → judge → `evals.report` →
+`python -m evals.history --add docs/evals/<run>.md` → commit all of it in the PR.
+
+**Override** (regressions only, never a missing report): the label
+`eval-regression-accepted` **and** a line `Eval regression accepted: <why>` in the PR body.
+The job passes as "PASSED BY OVERRIDE" and writes the reason to the job summary; add
+`--override "<why>"` to `evals.history --add` to keep it in the history too.
+
+Run it locally against `main`: `python -m evals.gate --base main` (only committed changes count).
+
 ## Next (F6)
 
-- Session 3: the regression gate in CI, which never calls a paid API: a PR that changes a
-  prompt or the model config needs a new `docs/evals/*.md`, and its YAML block must not
-  drop more than 0.3 on a main criterion against `evals/history.csv`.
 - Session 4: the `/evals` page and "not useful" votes proposed as cases (with consent).
