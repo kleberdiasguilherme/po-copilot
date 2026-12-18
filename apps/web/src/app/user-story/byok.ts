@@ -4,6 +4,7 @@
 // A chave fica so no navegador de quem usa. Vai ao servidor apenas no
 // cabecalho de cada geracao, e o servidor nao a grava nem a loga (ADR-009).
 
+import { pilotHeaders } from "../pilot/pilot.ts";
 import type { StorageLike } from "./saved";
 
 export const BYOK_KEY = "po-copilot:byok:v1";
@@ -144,7 +145,9 @@ export function writeByok(
  * antes, e o demo continua valendo.
  */
 export function byokHeaders(settings: ByokSettings): Record<string, string> {
-  if (!isKeyFormat(settings.apiKey)) return {};
+  // F9-S1: without a valid own key, a pilot's invite code pays (the API
+  // checks the key first, so with a key the invite is never charged).
+  if (!isKeyFormat(settings.apiKey)) return pilotHeaders();
   const headers: Record<string, string> = { "X-User-Api-Key": settings.apiKey.trim() };
   if (settings.model) headers["X-User-Model"] = settings.model;
   return headers;

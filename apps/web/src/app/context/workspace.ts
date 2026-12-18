@@ -5,6 +5,7 @@
 // servidor guarda so o hash do token, ADR-011). Perder o par e perder o
 // workspace: nao ha recuperacao, de proposito.
 
+import { pilotHeaders } from "../pilot/pilot.ts";
 import type { StorageLike } from "../user-story/saved";
 
 export const WORKSPACE_KEY = "po-copilot:workspace:v1";
@@ -41,7 +42,9 @@ export function writeWorkspace(
 }
 
 export function workspaceHeaders(credentials: WorkspaceCredentials): Record<string, string> {
-  return { "X-Workspace-Token": credentials.token };
+  // F9-S1: a pilot's invite code goes with every workspace request, so the
+  // steps that call no model (saves, decisions) count for the pilot.
+  return { "X-Workspace-Token": credentials.token, ...pilotHeaders() };
 }
 
 /** Um documento da lista (GET /api/workspaces/{id}/documents). */

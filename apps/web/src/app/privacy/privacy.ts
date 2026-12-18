@@ -6,6 +6,8 @@
 export const WORKSPACE_RETENTION_DAYS = 7;
 export const EXAMPLE_RETENTION_DAYS = 30;
 export const USAGE_RETENTION_DAYS = 90;
+// app/pilot.py RETENTION_DAYS_AFTER_EXPIRY (F9-S1).
+export const PILOT_RETENTION_DAYS_AFTER_EXPIRY = 90;
 
 export type Recipient = {
   name: string;
@@ -61,6 +63,10 @@ export const STORED_ON_SERVER: StoredItem[] = [
     howLong: `${USAGE_RETENTION_DAYS} days.`,
   },
   {
+    what: "Pilot users only (with an invite code): the entry form (role, team size, minutes per story, tool), the exit form (ratings, “would use again”, what was missing, permission to quote and, only if you choose it, the name to quote), and counts of what you did (stories saved and how many sections you edited, stories approved, decisions). No story, document or feedback text. Exported for the case study only as counts, times and ratings.",
+    howLong: `Until ${PILOT_RETENTION_DAYS_AFTER_EXPIRY} days after your invite expires, then deleted. Ask the project owner to delete it sooner.`,
+  },
+  {
     what: "Server logs (Render): the same kind of numbers and ids. Keys and tokens are masked before a line is written; your text is not logged.",
     howLong: "As long as the hosting plan keeps logs.",
   },
@@ -86,6 +92,10 @@ export const STORED_IN_BROWSER: BrowserItem[] = [
     what: "Your Anthropic key — in this tab only, unless you tick “Remember on this browser”.",
   },
   {
+    key: "po-copilot:pilot:v1",
+    what: "Your pilot invite code, if you were invited. Remove it on the Pilot page.",
+  },
+  {
     key: "po-copilot:linear:v1",
     what: "Your Linear key — in this tab only, unless you tick “Remember on this browser”.",
   },
@@ -96,6 +106,7 @@ export const NEVER_STORED: string[] = [
   "Your Anthropic key: it travels in one request header to the API, goes to Anthropic and is dropped. Never in the database, never in a log, never in an error message.",
   "Your Linear key: used for the call you confirmed, then dropped.",
   "The workspace token: the server keeps only its SHA-256 hash, so not even the database can reveal it.",
+  "A pilot invite code: like the workspace token, the server keeps only its SHA-256 hash.",
   "Your IP address: used in memory for the rate limits, never written to the database.",
   "Nothing goes to analytics, error-tracking or advertising services: the site loads no tracking script and sets no tracking cookie. Usage is counted only in the project's own database, as numbers (ADR-002).",
 ];
