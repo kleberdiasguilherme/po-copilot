@@ -66,6 +66,8 @@ def finished_run(client: TestClient, edit: bool = False) -> tuple[str, dict[str,
     assert (
         step(client, workspace_id, token, run_id, "finish", {"horizon": "now"}).status_code == 200
     )
+    # O que a confirmacao deve mostrar: a story APROVADA com os trechos mantidos.
+    approved["_passages"] = started["passages"]
     return workspace_id, token, run_id, approved
 
 
@@ -108,8 +110,10 @@ def test_gherkin_confirmation_shows_exactly_what_will_be_created(
     # Then a confirmation lists team, title, description and labels
     assert body["team"] == TEAM
     assert body["title"] == "EDITED TITLE before approving"
+    passages = approved.pop("_passages")
+    assert body["description"] == linear.issue_draft(approved, passages).description
     assert "[confirm]" in body["description"]
-    assert "[S1] Refund policy" in body["description"]
+    assert "## Acceptance criteria" in body["description"]
     assert body["labels"] == ["po-copilot", "user-story"]
     assert body["previous_exports"] == []
     # And no request reaches Linear until the user confirms
