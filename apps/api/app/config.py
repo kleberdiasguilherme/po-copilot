@@ -116,6 +116,14 @@ class Settings(BaseSettings):
     theme_rate_limit_window_seconds: int = 3600
     daily_theme_quota: int = 5
 
+    # Saldo do credito pre-pago da Anthropic, como o Kleber leu no Console, e a
+    # data da leitura (F8-S1, US-084). O /metrics desconta o que o demo gastou
+    # desde essa data e projeta quantos dias o resto dura. O padrao e US$4,90
+    # menos o gasto do robo ate 18/12 (PROGRESSO.md); ao conferir o Console,
+    # atualize os dois no painel do Render.
+    demo_credit_balance_usd: float = 4.01
+    demo_credit_balance_as_of: str = "2026-12-18"
+
     # Origens liberadas no CORS, separadas por virgula. Em producao recebe a
     # URL da Vercel. E uma string, e nao uma lista, porque o painel do Render
     # so aceita texto — uma lista JSON teria de ser digitada com aspas.

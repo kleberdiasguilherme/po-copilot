@@ -14,7 +14,11 @@ from typing import Any
 import anthropic
 from anthropic.types import MessageParam
 
+from app import usage
 from app.config import settings
+from app.pricing import PRICES
+from app.pricing import estimated_cost_usd as estimated_cost_usd
+from app.usage import Mode
 
 # O teto de saida e o que limita quanto uma geracao custa (ADR-007): a 3000
 # tokens, o pior caso no Sonnet 5 e ~US$0,033, contra ~US$0,16 a 16000. Uma
@@ -24,24 +28,13 @@ from app.config import settings
 DEFAULT_MAX_TOKENS = 3000
 
 
-# US$ por milhao de tokens (entrada, saida), os mesmos das mini-evals da F0B
-# (scripts/mini_eval_demo_model.py). So para estimar o custo no log.
+# US$ por milhao de tokens (entrada, saida). A tabela mora em app/pricing.py
+# desde a F8-S1 (US-084), com data e fonte; aqui so o formato antigo, que os
+# scripts de eval importam.
 PRICES_PER_MILLION_USD = {
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-sonnet-5": (2.0, 10.0),
+    name: (price.input_per_million_usd, price.output_per_million_usd)
+    for name, price in PRICES.items()
 }
-
-
-def estimated_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
-    """O custo estimado de uma chamada, ou None se o modelo nao tem preco aqui.
-
-    A resposta da API traz o id com data as vezes (claude-haiku-5-5-2026...):
-    vale o prefixo.
-    """
-    for name, (price_in, price_out) in PRICES_PER_MILLION_USD.items():
-        if model == name or model.startswith(f"{name}-"):
-            return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
-    return None
 
 
 @dataclass(frozen=True)
@@ -67,9 +60,18 @@ class Completion:
 class AnthropicProvider:
     """Encapsula o cliente da Anthropic."""
 
-    def __init__(self, client: anthropic.Anthropic | None = None, model: str | None = None):
+    def __init__(
+        self,
+        client: anthropic.Anthropic | None = None,
+        model: str | None = None,
+        *,
+        mode: Mode = "demo",
+    ):
         self._client = client or anthropic.Anthropic(api_key=settings.anthropic_api_key or None)
         self.model = model or settings.demo_model
+        # Quem paga a chamada, para o painel /metrics (F8-S1): o credito do
+        # demo ou a chave do visitante.
+        self.mode: Mode = mode
 
     @classmethod
     def for_user_key(cls, api_key: str, model: str) -> "AnthropicProvider":
@@ -79,7 +81,7 @@ class AnthropicProvider:
         enquanto a requisicao dura. Passada explicita, o SDK nao cai na
         ANTHROPIC_API_KEY do ambiente, que e a do projeto.
         """
-        return cls(client=anthropic.Anthropic(api_key=api_key), model=model)
+        return cls(client=anthropic.Anthropic(api_key=api_key), model=model, mode="byok")
 
     def complete(
         self,
@@ -95,10 +97,16 @@ class AnthropicProvider:
         (structured outputs): o modelo nao consegue gerar JSON fora dele.
         """
         started = time.perf_counter()
-        response = self._client.messages.create(
-            **self._params(system, messages, output_schema, max_tokens)
-        )
-        return _completion(response, started)
+        try:
+            response = self._client.messages.create(
+                **self._params(system, messages, output_schema, max_tokens)
+            )
+        except Exception as exc:
+            self._record_error(exc, started)
+            raise
+        completion = _completion(response, started)
+        usage.record_completion(completion, self.mode)
+        return completion
 
     def stream(
         self,
@@ -119,17 +127,30 @@ class AnthropicProvider:
         """
         started = time.perf_counter()
         first_token_at: float | None = None
-        with self._client.messages.stream(
-            **self._params(system, messages, output_schema, max_tokens)
-        ) as stream:
-            for text in stream.text_stream:
-                # Medido quando o trecho chega, antes de entrega-lo: o tempo que
-                # quem consome leva com ele nao entra na conta.
-                if first_token_at is None:
-                    first_token_at = time.perf_counter()
-                yield text
-            response = stream.get_final_message()
-        yield _completion(response, started, first_token_at)
+        try:
+            with self._client.messages.stream(
+                **self._params(system, messages, output_schema, max_tokens)
+            ) as stream:
+                for text in stream.text_stream:
+                    # Medido quando o trecho chega, antes de entrega-lo: o tempo
+                    # que quem consome leva com ele nao entra na conta.
+                    if first_token_at is None:
+                        first_token_at = time.perf_counter()
+                    yield text
+                response = stream.get_final_message()
+        except Exception as exc:
+            # GeneratorExit (o cliente desconectou) nao e Exception: nao conta
+            # como erro do provedor.
+            self._record_error(exc, started)
+            raise
+        completion = _completion(response, started, first_token_at)
+        usage.record_completion(completion, self.mode)
+        yield completion
+
+    def _record_error(self, exc: Exception, started: float) -> None:
+        usage.record_error(
+            exc, self.mode, self.model, round((time.perf_counter() - started) * 1000)
+        )
 
     def _params(
         self,
