@@ -355,6 +355,152 @@ def test_byok_workflow_needs_the_key_and_leaves_the_demo_quota_alone(
     assert USER_KEY not in caplog.text
 
 
+def test_gherkin_completed_workflow_is_auditable(
+    client: TestClient, env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    workspace_id, token = workspace(client)
+    # Given a completed workflow: context kept, two criteria edited, Effort and
+    # Reach changed, and the horizon moved from the suggestion.
+    started = start(client, workspace_id, token)
+    run_id = started["run_id"]
+    kept = [p["chunk_id"] for p in started["passages"]]
+    generated = step(
+        client, workspace_id, token, run_id, "story", {"passage_ids": kept, "approved_by": "Ana"}
+    ).json()
+    edited = json.loads(json.dumps(generated["story"]))
+    edited["acceptance_criteria"][0]["then"] = ["the customer sees EDITED-CRITERION-ONE"]
+    priority = step(
+        client,
+        workspace_id,
+        token,
+        run_id,
+        "priority",
+        {"story": edited, "edited_sections": ["acceptance_criteria"], "approved_by": "Ana"},
+    )
+    assert priority.status_code == 200, priority.text
+    horizon = step(
+        client,
+        workspace_id,
+        token,
+        run_id,
+        "horizon",
+        {"values": {**VALUES, "reach": 500}, "edited_fields": ["reach", "effort"]},
+    )
+    assert horizon.status_code == 200, horizon.text
+    finished = step(client, workspace_id, token, run_id, "finish", {"horizon": "later"})
+    assert finished.status_code == 200, finished.text
+
+    # When the user opens its audit trail
+    listed = client.get(url(workspace_id), headers=token)
+    assert listed.status_code == 200, listed.text
+    [summary] = listed.json()["runs"]
+    assert summary["run_id"] == run_id
+    assert summary["stage"] == "done"
+    assert summary["events"] == 9
+    response = client.get(url(workspace_id, f"/{run_id}/audit"), headers=token)
+    assert response.status_code == 200, response.text
+    trail = response.json()
+
+    # Then each step shows sources, model, cost, approver and edits made before approval
+    events = [(e["step"], e["action"]) for e in trail["entries"]]
+    assert events == [
+        ("context", "found"),
+        ("context", "approved"),
+        ("story", "generated"),
+        ("story", "edited"),
+        ("priority", "suggested"),
+        ("priority", "edited"),
+        ("horizon", "suggested"),
+        ("horizon", "edited"),
+        ("package", "saved"),
+    ]
+    by_event = {(e["step"], e["action"]): e for e in trail["entries"]}
+
+    found = by_event[("context", "found")]
+    assert [s["document_title"] for s in found["sources"]] == ["Refund policy"]
+    assert found["sources"][0]["chunk_id"] == kept[0]
+    assert "30% of all tickets" in found["sources"][0]["text"]
+    assert found["model"] is None and found["approver"] is None
+
+    story_generated = by_event[("story", "generated")]
+    assert story_generated["model"] == "claude-haiku-5-5"
+    assert (story_generated["input_tokens"], story_generated["output_tokens"]) == (1000, 500)
+    assert story_generated["estimated_cost_usd"] > 0
+    assert story_generated["outputs"]["generation_id"] == generated["generation_id"]
+    assert [s["chunk_id"] for s in story_generated["sources"]] == kept
+    priority_suggested = by_event[("priority", "suggested")]
+    assert priority_suggested["model"] == "claude-haiku-5-5"
+    assert priority_suggested["outputs"]["suggested"]["reach"] == 800
+
+    # Approvals: who, when and what changed. The name given is kept; without
+    # one, the anonymous workspace.
+    approvals = [e for e in trail["entries"] if e["approver"] is not None]
+    assert [e["approver"] for e in approvals] == [
+        "Ana",
+        "Ana",
+        "Anonymous (this workspace)",
+        "Anonymous (this workspace)",
+    ]
+    assert all(e["approved_at"] for e in approvals)
+    assert by_event[("story", "edited")]["edits"] == {"sections": ["acceptance_criteria"]}
+    assert by_event[("priority", "edited")]["edits"] == {
+        "fields": {
+            "reach": {"suggested": 800.0, "approved": 500.0},
+            "effort": {"suggested": None, "approved": 3.0},
+        }
+    }
+    suggested_horizon = by_event[("horizon", "suggested")]["outputs"]["horizon"]
+    assert by_event[("horizon", "edited")]["edits"] == {"from": suggested_horizon, "to": "later"}
+    saved = by_event[("package", "saved")]
+    assert saved["outputs"]["item_id"] == finished.json()["item"]["item_id"]
+
+    # The story edit, before (generated) and after (approved).
+    [change] = trail["story_changes"]
+    assert change["section"] == "acceptance_criteria"
+    assert "EDITED-CRITERION-ONE" in change["after"]
+    assert "EDITED-CRITERION-ONE" not in change["before"]
+    run = trail["run"]
+    assert run["model_calls"] == 2
+    assert run["estimated_cost_usd"] == pytest.approx(
+        story_generated["estimated_cost_usd"] + priority_suggested["estimated_cost_usd"]
+    )
+
+    # The trail keeps ids and numbers, never the visitor's text, and the app
+    # log never sees the approver's name.
+    assert "Ana" not in caplog.text
+    assert DESCRIPTION not in json.dumps([e["inputs"] for e in trail["entries"]])
+
+
+def test_discarded_steps_are_audited_with_what_was_removed(client: TestClient, env: Env) -> None:
+    workspace_id, token = workspace(client)
+    started = start(client, workspace_id, token)
+    run_id = started["run_id"]
+
+    step(client, workspace_id, token, run_id, "story", {"passage_ids": []})
+
+    trail = client.get(url(workspace_id, f"/{run_id}/audit"), headers=token).json()
+    discarded = trail["entries"][1]
+    assert (discarded["step"], discarded["action"]) == ("context", "discarded")
+    assert discarded["sources"] == []
+    assert discarded["edits"]["removed_passage_ids"] == [p["chunk_id"] for p in started["passages"]]
+    assert trail["story_changes"] == []
+
+
+def test_audit_routes_need_the_workspace_token(client: TestClient) -> None:
+    workspace_id, token = workspace(client)
+    run_id = start(client, workspace_id, token)["run_id"]
+
+    assert client.get(url(workspace_id)).status_code == 404
+    assert client.get(url(workspace_id, f"/{run_id}/audit")).status_code == 404
+    wrong = {"X-Workspace-Token": "wrong"}
+    assert client.get(url(workspace_id, f"/{run_id}/audit"), headers=wrong).status_code == 404
+    other_id, other_token = workspace(client)
+    response = client.get(url(other_id, f"/{run_id}/audit"), headers=other_token)
+    assert response.status_code == 404
+    assert client.get(url(other_id), headers=other_token).json() == {"runs": []}
+
+
 def test_workflow_routes_need_the_workspace_token(client: TestClient) -> None:
     workspace_id, token = workspace(client)
     run_id = start(client, workspace_id, token)["run_id"]

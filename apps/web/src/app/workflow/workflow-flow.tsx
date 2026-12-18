@@ -37,6 +37,9 @@ import {
   textToCriterion,
   usageLine,
   valuesError,
+  auditUrl,
+  MAX_APPROVER_CHARS,
+  withApprover,
   type Approvals,
   type FinishResult,
   type Horizon,
@@ -129,6 +132,7 @@ export function WorkflowFlow() {
   const [chosenHorizon, setChosenHorizon] = useState<Horizon | "none">("now");
   const [finished, setFinished] = useState<FinishResult | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
+  const [approver, setApprover] = useState("");
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- sincroniza com o
@@ -232,9 +236,11 @@ export function WorkflowFlow() {
 
   async function post(path: string, body: unknown): Promise<ApiResult | null> {
     if (!credentials) return null;
+    // Todo passo depois do inicio aprova o anterior: leva o nome para a trilha.
+    const payload = path && typeof body === "object" && body !== null ? withApprover(body, approver) : body;
     const result = await call(`/api/workspaces/${credentials.id}/workflows${path}`, {
       method: "POST",
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
       headers: headersFor(credentials),
     });
     if (result.status === 404 && detail(result, "") === "Workspace not found.") {
@@ -415,6 +421,25 @@ export function WorkflowFlow() {
           what you approved — never from what was generated. Nothing reaches your backlog until the last approval.
         </p>
         <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">{NOTICE}</p>
+        {credentials && (
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-2 text-sm">
+            <label className="flex flex-col gap-1">
+              <span>
+                Your name for the audit trail <span className="text-black/60 dark:text-white/60">(optional)</span>
+              </span>
+              <input
+                className={`${FIELD} sm:w-64`}
+                maxLength={MAX_APPROVER_CHARS}
+                value={approver}
+                onChange={(e) => setApprover(e.target.value)}
+                placeholder="Anonymous (this workspace)"
+              />
+            </label>
+            <Link className={LINK} href="/workflow/audit">
+              Past workflows and their audit trails
+            </Link>
+          </div>
+        )}
       </header>
 
       {!API_URL && (
@@ -809,6 +834,15 @@ export function WorkflowFlow() {
                     Next: open the <Link className={LINK} href="/roadmap">Roadmap</Link> to link it to an objective and a
                     metric.
                   </p>
+                  {start && (
+                    <p className="mt-1">
+                      Every step is recorded:{" "}
+                      <Link className={LINK} href={auditUrl(start.run_id)}>
+                        open the audit trail
+                      </Link>{" "}
+                      — sources, model, cost, who approved and what you edited.
+                    </p>
+                  )}
                 </div>
               )}
             </section>
