@@ -170,6 +170,31 @@ The job passes as "PASSED BY OVERRIDE" and writes the reason to the job summary;
 
 Run it locally against `main`: `python -m evals.gate --base main` (only committed changes count).
 
-## Next (F6)
+## The `/evals` page
 
-- Session 4: the `/evals` page and "not useful" votes proposed as cases (with consent).
+`apps/web/src/app/evals/` reads `evals/history.csv` when the site is built (static, no
+API): per module, the latest accepted run, the score per criterion (main ones marked) and
+the trend from run to run. A module with no line in the history shows "No accepted run
+yet". Accepting a run (adding its line in a PR) updates the page on the next deploy.
+
+## Failures that become cases (US-079)
+
+A **Not useful** vote on a story or a RAG answer can carry the user's consent: the
+checkbox "allow this example to be used to improve quality", unchecked by default. Only
+then the story vote sends the description (anonymized before it is stored, purged after
+30 days) and the RAG vote releases the question already stored in the workspace (deleted
+with it after 7 days). Without consent nothing is proposed, and the text is not even read.
+
+```
+apps/api/.venv/Scripts/python.exe apps/api/scripts/collect_eval_candidates.py          # list
+apps/api/.venv/Scripts/python.exe apps/api/scripts/collect_eval_candidates.py --write  # propose
+```
+
+The listing has one line per negative vote — date, source, prompt or model, consent,
+reasons — and never the text. `--write` anonymizes the consented texts again (e-mail, CPF
+and phone become `[email]`, `[cpf]`, `[phone]`) and appends them as cases in the dataset
+format to `evals/candidates/<date>_<module>.jsonl`, tagged `from-user-feedback`. They are
+**not** in the dataset: a person checks the text for anything else personal (the detector
+only knows those three patterns), sets `expected` (a story case defaults to "assumptions
+required"; a RAG case runs against the synthetic documents and defaults to `not_found`),
+and moves it into `evals/cases/<module>.jsonl` in a pull request.

@@ -27,6 +27,9 @@ import {
   reindexNote,
   reindexUrl,
   similarityPercent,
+  QUESTION_CONSENT_HINT,
+  QUESTION_CONSENT_LABEL,
+  votePayload,
   voteThanks,
   voteUrl,
   workspaceHeaders,
@@ -100,6 +103,8 @@ export function ContextWorkspace() {
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [openChunk, setOpenChunk] = useState<string | null>(null);
   const [vote, setVote] = useState<QueryVote | null>(null);
+  // F6-S4 (US-079): desmarcada por padrao; so vale num voto "not useful".
+  const [allowExample, setAllowExample] = useState(false);
 
   // O storage so existe no navegador: a leitura espera a montagem.
   useEffect(() => {
@@ -308,7 +313,7 @@ export function ContextWorkspace() {
     void run("vote", async () => {
       const result = await call(voteUrl(credentials.id, queryId), {
         method: "PUT",
-        body: JSON.stringify({ vote: value }),
+        body: JSON.stringify(votePayload(value, allowExample)),
         headers: { ...workspaceHeaders(credentials), "Content-Type": "application/json" },
       });
       if (result.status !== 204) {
@@ -347,6 +352,7 @@ export function ContextWorkspace() {
       setAnswer(parsed);
       setOpenChunk(null);
       setVote(null);
+      setAllowExample(false);
     });
   }
 
@@ -596,6 +602,18 @@ export function ContextWorkspace() {
                     {voteThanks(vote)}
                   </span>
                 )}
+                <label className="flex w-full items-start gap-1.5 text-xs text-black/60 dark:text-white/60">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={allowExample}
+                    disabled={busy !== null}
+                    onChange={(event) => setAllowExample(event.target.checked)}
+                  />
+                  <span>
+                    {QUESTION_CONSENT_LABEL}. {QUESTION_CONSENT_HINT}
+                  </span>
+                </label>
               </div>
             )}
           </section>
