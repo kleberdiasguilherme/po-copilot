@@ -15,9 +15,11 @@ import {
   gherkinText,
   oneLine,
   SECTION_TITLES,
+  sectionItems,
   toJson,
   toMarkdown,
 } from "./format.ts";
+import { storyLabels } from "./labels.ts";
 import type { ProblemClaim, UserStory } from "./types";
 
 export type ExportFormat =
@@ -157,8 +159,9 @@ function wiki(text: string): string {
  */
 export function toJiraWiki(story: UserStory, sources?: SourceTitle[] | null): string {
   const soThat = oneLine(story.so_that).replace(/\.$/, "");
+  const l = storyLabels(story);
   const blocks = [
-    `*As a* ${wiki(story.as_a)}, *I want* ${wiki(story.i_want)}, *so that* ${wiki(soThat)}.`,
+    `*${l.asA}* ${wiki(story.as_a)}, *${l.iWant}* ${wiki(story.i_want)}, *${l.soThat}* ${wiki(soThat)}.`,
   ];
   if (story.size_warning.too_big) {
     const lines = [`*Size warning:* ${wiki(story.size_warning.reason)}`];
@@ -180,7 +183,7 @@ export function toJiraWiki(story: UserStory, sources?: SourceTitle[] | null): st
   }
 
   const wikiList = (section: ListSection) => {
-    const items = nonEmpty(story[section]);
+    const items = nonEmpty(sectionItems(story, section));
     if (items.length > 0) {
       blocks.push(`h2. ${SECTION_TITLES[section]}\n${items.map((i) => `* ${wiki(i)}`).join("\n")}`);
     }
@@ -189,7 +192,7 @@ export function toJiraWiki(story: UserStory, sources?: SourceTitle[] | null): st
   if (story.acceptance_criteria.length > 0) {
     // {noformat} nao formata nada la dentro: o Gherkin sai como esta. So o
     // proprio marcador fecharia o bloco antes da hora.
-    const body = gherkinText(story.acceptance_criteria).replace(/\{noformat\}/gi, "{ noformat}");
+    const body = gherkinText(story.acceptance_criteria, l).replace(/\{noformat\}/gi, "{ noformat}");
     blocks.push(`h2. ${SECTION_TITLES.acceptance_criteria}\n{noformat}\n${body}\n{noformat}`);
   }
   LIST_AFTER_CRITERIA.forEach(wikiList);
@@ -265,8 +268,9 @@ function htmlList(items: string[]): string {
  */
 export function azureDescription(story: UserStory, sources?: SourceTitle[] | null): string {
   const soThat = oneLine(story.so_that).replace(/\.$/, "");
+  const l = storyLabels(story);
   const parts = [
-    `<p><b>As a</b> ${html(story.as_a)}, <b>I want</b> ${html(story.i_want)}, <b>so that</b> ${html(soThat)}.</p>`,
+    `<p><b>${l.asA}</b> ${html(story.as_a)}, <b>${l.iWant}</b> ${html(story.i_want)}, <b>${l.soThat}</b> ${html(soThat)}.</p>`,
   ];
   if (story.size_warning.too_big) {
     parts.push(`<p><b>Size warning:</b> ${html(story.size_warning.reason)}</p>`);
@@ -288,7 +292,7 @@ export function azureDescription(story: UserStory, sources?: SourceTitle[] | nul
     parts.push(`<h2>${SECTION_TITLES.problem_and_evidence}</h2>${htmlList(items)}`);
   }
   for (const section of ["assumptions", ...LIST_AFTER_CRITERIA] as ListSection[]) {
-    const items = nonEmpty(story[section]);
+    const items = nonEmpty(sectionItems(story, section));
     if (items.length > 0) {
       parts.push(`<h2>${SECTION_TITLES[section]}</h2>${htmlList(items.map(html))}`);
     }
@@ -311,7 +315,7 @@ export function azureDescription(story: UserStory, sources?: SourceTitle[] | nul
 /** O campo Acceptance Criteria (HTML): os cenarios Gherkin num <pre>. */
 export function azureAcceptanceCriteria(story: UserStory): string {
   if (story.acceptance_criteria.length === 0) return "";
-  const body = gherkinText(story.acceptance_criteria)
+  const body = gherkinText(story.acceptance_criteria, storyLabels(story))
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
@@ -345,9 +349,10 @@ export function toAzureCsv(story: UserStory, sources?: SourceTitle[] | null): st
  */
 export function toLinearMarkdown(story: UserStory, sources?: SourceTitle[] | null): string {
   const soThat = oneLine(story.so_that).replace(/\.$/, "");
+  const l = storyLabels(story);
   const blocks = [
     oneLine(story.title),
-    `**As a** ${oneLine(story.as_a)}, **I want** ${oneLine(story.i_want)}, **so that** ${soThat}.`,
+    `**${l.asA}** ${oneLine(story.as_a)}, **${l.iWant}** ${oneLine(story.i_want)}, **${l.soThat}** ${soThat}.`,
   ];
   if (story.size_warning.too_big) {
     const lines = [`> **Size warning:** ${oneLine(story.size_warning.reason)}`];
@@ -368,14 +373,14 @@ export function toLinearMarkdown(story: UserStory, sources?: SourceTitle[] | nul
     blocks.push(`## ${SECTION_TITLES.problem_and_evidence}\n\n${items.join("\n")}`);
   }
   const list = (section: ListSection, checklist: boolean) => {
-    const items = nonEmpty(story[section]);
+    const items = nonEmpty(sectionItems(story, section));
     if (items.length === 0) return;
     const bullet = checklist ? "- [ ] " : "- ";
     blocks.push(`## ${SECTION_TITLES[section]}\n\n${items.map((i) => bullet + i).join("\n")}`);
   };
   list("assumptions", true);
   if (story.acceptance_criteria.length > 0) {
-    const body = gherkinText(story.acceptance_criteria);
+    const body = gherkinText(story.acceptance_criteria, l);
     const fence = fenceFor(body);
     blocks.push(`## ${SECTION_TITLES.acceptance_criteria}\n\n${fence}gherkin\n${body}\n${fence}`);
   }

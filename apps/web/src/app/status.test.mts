@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { EXAMPLE_INPUT, EXAMPLE_OUTPUT } from "./example.ts";
-import { HERO_TEXT } from "./hero.ts";
+import { HERO_BADGE, HERO_TEXT, OG_TEXT } from "./hero.ts";
 import {
+  DEMO_PER_HOUR,
   MODULES,
   STATUS_LABEL,
   YOU_ARE_HERE,
@@ -145,6 +146,30 @@ test("Roadmap has its own page and is live since F5 Session 3", () => {
 test("the hero announces RAG only if RAG is live", () => {
   const rag = MODULES.find((item) => item.slug === "rag-context");
   if (rag?.status !== "live") assert.doesNotMatch(HERO_TEXT, /RAG|retrieval/i);
+});
+
+test("the home describes the product that is live, not only the generator (review 20/12)", () => {
+  const live = MODULES.filter((item) => item.status === "live").length;
+  assert.ok(live > 2);
+  assert.doesNotMatch(YOU_ARE_HERE.home.why, /the module that is live today/);
+  assert.match(YOU_ARE_HERE.home.why, new RegExp(`${live - 1} modules are live`));
+  for (const text of [HERO_TEXT, HERO_BADGE, OG_TEXT]) {
+    assert.doesNotMatch(text, /active development|only the User Story/i);
+    // Case continua planned: a home nao o anuncia.
+    assert.doesNotMatch(text, /\bcase\b/i);
+  }
+  assert.match(HERO_BADGE, /documents/);
+  assert.match(HERO_BADGE, /feedback/);
+  assert.match(HERO_BADGE, /backlog/);
+  assert.match(HERO_BADGE, /roadmap/);
+});
+
+test("the static demo limit matches the API default of ADR-016", async () => {
+  const { readFileSync } = await import("node:fs");
+  const config = readFileSync(new URL("../../../api/app/config.py", import.meta.url), "utf8");
+  const match = /^\s*rate_limit_requests: int = (\d+)$/m.exec(config);
+  assert.equal(Number(match?.[1]), DEMO_PER_HOUR);
+  assert.match(YOU_ARE_HERE.userStory.why, new RegExp(`up to ${DEMO_PER_HOUR} generations per hour`));
 });
 
 test("you-are-here blocks have every field and a coherent progress", () => {

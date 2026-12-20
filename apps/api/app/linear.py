@@ -27,6 +27,8 @@ from typing import Any, Literal
 
 import httpx
 
+from app.story_labels import EN, StoryLabels, story_labels
+
 LINEAR_API_URL = "https://api.linear.app/graphql"
 # O formato das API keys pessoais do Linear. Fora dele, 422 sem chamar ninguem.
 KEY_FORMAT = re.compile(r"lin_api_[A-Za-z0-9_-]{4,200}")
@@ -122,13 +124,13 @@ def _fence(body: str) -> str:
     return "`" * max(3, longest + 1)
 
 
-def _gherkin(criteria: Sequence[Mapping[str, Any]]) -> str:
+def _gherkin(criteria: Sequence[Mapping[str, Any]], labels: StoryLabels = EN) -> str:
     blocks = []
     for c in criteria:
-        lines = [f"Scenario: {_line(c.get('scenario'))}"]
-        for keyword, key in (("Given", "given"), ("When", "when"), ("Then", "then")):
+        lines = [f"{labels.scenario}: {_line(c.get('scenario'))}"]
+        for keyword, key in ((labels.given, "given"), (labels.when, "when"), (labels.then, "then")):
             for i, step in enumerate(c.get(key) or []):
-                lines.append(f"  {keyword if i == 0 else 'And'} {_line(step)}")
+                lines.append(f"  {keyword if i == 0 else labels.and_} {_line(step)}")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
@@ -140,9 +142,11 @@ def issue_draft(story: Mapping[str, Any], sources: Sequence[Mapping[str, Any]]) 
     of done como checklist, as premissas com `[confirm]` intactas, as citacoes
     ao lado das afirmacoes e um rodape Sources."""
     so_that = _line(story.get("so_that")).removesuffix(".")
+    # Rotulos no idioma da story (revisao de 20/12, story_labels.py).
+    labels = story_labels(story)
     blocks = [
-        f"**As a** {_line(story.get('as_a'))}, **I want** {_line(story.get('i_want'))},"
-        f" **so that** {so_that}."
+        f"**{labels.as_a}** {_line(story.get('as_a'))}, **{labels.i_want}** "
+        f"{_line(story.get('i_want'))}, **{labels.so_that}** {so_that}."
     ]
     size = story.get("size_warning") or {}
     if size.get("too_big"):
@@ -179,7 +183,7 @@ def issue_draft(story: Mapping[str, Any], sources: Sequence[Mapping[str, Any]]) 
     listing("Assumptions", "assumptions", True)
     criteria = story.get("acceptance_criteria") or []
     if criteria:
-        body = _gherkin(criteria)
+        body = _gherkin(criteria, labels)
         fence = _fence(body)
         blocks.append(f"## Acceptance criteria\n\n{fence}gherkin\n{body}\n{fence}")
     listing("Definition of done", "definition_of_done", True)

@@ -428,3 +428,23 @@ def test_claim_with_a_source_cites_the_selected_document(db_client: TestClient) 
     # ...and what the document does not say is an assumption, never evidence.
     assert claims[2]["kind"] == "assumption"
     assert claims[2]["claim"].startswith(CONFIRM_MARKER)
+
+
+def test_open_questions_never_carry_the_confirm_marker() -> None:
+    """Revisao de 20/12: "[confirm] Quais bancos e formatos de CSV…" saiu como
+    pergunta aberta. Pergunta nao e premissa: o parse tira o marcador."""
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["open_questions"] = [
+        "[confirm] Quais bancos e formatos de CSV são suportados?",
+        "[CONFIRM]  [confirm] Which channel sends the link?",
+        "Who owns the refund policy?",
+    ]
+    story = UserStoryV3.model_validate(data)
+    assert story.open_questions == [
+        "Quais bancos e formatos de CSV são suportados?",
+        "Which channel sends the link?",
+        "Who owns the refund policy?",
+    ]
+    assert all(CONFIRM_MARKER not in q.lower() for q in story.open_questions)
+    # As premissas continuam com o marcador.
+    assert all(a.startswith(CONFIRM_MARKER) for a in story.assumptions)

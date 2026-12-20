@@ -5,6 +5,7 @@
 // story que ainda pode falhar na validacao (ADR-006).
 
 import { citationLabel, claimMarkdown, type SourceTitle } from "./evidence.ts";
+import { storyLabels, type StoryLabels } from "./labels.ts";
 import type { AcceptanceCriterion, EvidenceCitation, UserStory } from "./types";
 
 /**
@@ -125,7 +126,7 @@ function sectionBody(
   switch (section) {
     case "acceptance_criteria":
       return story.acceptance_criteria.length > 0
-        ? gherkinBlock(story.acceptance_criteria)
+        ? gherkinBlock(story.acceptance_criteria, storyLabels(story))
         : "";
     case "success_metric": {
       const baseline = story.success_metric.baseline?.trim();
@@ -141,8 +142,24 @@ function sectionBody(
         .map((claim) => claimMarkdown(claim, sources))
         .join("\n");
     default:
-      return bulletList(story[section]);
+      return bulletList(sectionItems(story, section));
   }
+}
+
+type ListSection = "assumptions" | "definition_of_done" | "edge_cases" | "open_questions" | "out_of_scope";
+
+/**
+ * Os itens de uma secao em lista. Pergunta aberta nao e premissa: um
+ * "[confirm]" no comeco sai (revisao de 20/12; a API ja tira das stories
+ * novas, isto cobre as gravadas antes).
+ */
+export function sectionItems(story: Pick<UserStory, ListSection>, section: ListSection): string[] {
+  const items = story[section] ?? [];
+  return section === "open_questions" ? items.map(withoutConfirm) : items;
+}
+
+export function withoutConfirm(text: string): string {
+  return text.replace(/^\s*(?:\[confirm\]\s*)+/i, "");
 }
 
 /**
@@ -218,37 +235,45 @@ function citedSourceIds(story: Pick<UserStory, "problem_and_evidence">): string[
   return [...ids.values()];
 }
 
+// Os rotulos seguem o idioma da story (revisao de 20/12, labels.ts).
 function statement(story: UserStory): string {
   const soThat = oneLine(story.so_that).replace(/\.$/, "");
-  return `**As a** ${oneLine(story.as_a)}, **I want** ${oneLine(story.i_want)}, **so that** ${soThat}.`;
+  const l = storyLabels(story);
+  return `**${l.asA}** ${oneLine(story.as_a)}, **${l.iWant}** ${oneLine(story.i_want)}, **${l.soThat}** ${soThat}.`;
 }
 
 // Um bloco so, cenarios separados por linha em branco: e como um .feature se
 // le, e da para colar num arquivo de teste do jeito que esta.
-function gherkinBlock(criteria: AcceptanceCriterion[]): string {
-  const body = gherkinText(criteria);
+function gherkinBlock(criteria: AcceptanceCriterion[], labels: StoryLabels): string {
+  const body = gherkinText(criteria, labels);
   const fence = fenceFor(body);
   return `${fence}gherkin\n${body}\n${fence}`;
 }
 
-/** Os cenarios em texto Gherkin, sem cerca: cada exportacao poe a sua. */
-export function gherkinText(criteria: AcceptanceCriterion[]): string {
+/**
+ * Os cenarios em texto Gherkin, sem cerca: cada exportacao poe a sua. Sem
+ * `labels`, o idioma sai dos proprios cenarios.
+ */
+export function gherkinText(
+  criteria: AcceptanceCriterion[],
+  labels: StoryLabels = storyLabels({ acceptance_criteria: criteria }),
+): string {
   return criteria
     .map((criterion) =>
       [
-        `Scenario: ${oneLine(criterion.scenario)}`,
-        ...steps("Given", criterion.given),
-        ...steps("When", criterion.when),
-        ...steps("Then", criterion.then),
+        `${labels.scenario}: ${oneLine(criterion.scenario)}`,
+        ...steps(labels.given, criterion.given, labels.and),
+        ...steps(labels.when, criterion.when, labels.and),
+        ...steps(labels.then, criterion.then, labels.and),
       ].join("\n"),
     )
     .join("\n\n");
 }
 
-// O primeiro passo leva a palavra-chave, os seguintes viram "And" — a mesma
-// regra da tela.
-function steps(keyword: string, items: string[]): string[] {
-  return items.map((text, index) => `  ${index === 0 ? keyword : "And"} ${oneLine(text)}`);
+// O primeiro passo leva a palavra-chave, os seguintes viram "And" (ou "E") — a
+// mesma regra da tela.
+function steps(keyword: string, items: string[], and: string): string[] {
+  return items.map((text, index) => `  ${index === 0 ? keyword : and} ${oneLine(text)}`);
 }
 
 function bulletList(items: string[]): string {

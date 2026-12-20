@@ -101,6 +101,7 @@ Architecture decisions are documented in `docs/adr/`:
 - **ADR-013** — Evaluation strategy and the regression gate in CI *(written)*
 - **ADR-014** — Agents: orchestrated workflow with per-step human approval *(written)*
 - **ADR-015** — Bring your own key with OpenAI and Gemini, behind the eval gate; login not needed yet *(written)*
+- **ADR-016** — Demo limits sized for someone evaluating the product: 10 per IP per hour, 40 per day *(written)*
 
 ## Running locally
 
@@ -157,8 +158,8 @@ Environment variables (none are committed):
 | Render | `ENVIRONMENT` | `production`; echoed back by `/health` |
 | Render | `CORS_ORIGINS` | comma-separated origins allowed to call the API |
 | Render | `ANTHROPIC_API_KEY` | set in the Render dashboard only |
-| Render | `DAILY_GENERATION_QUOTA` | generations per day across all visitors (default 20) |
-| Render | `RATE_LIMIT_REQUESTS` | generations per IP per hour (default 3) |
+| Render | `DAILY_GENERATION_QUOTA` | generations per day across all visitors (default 40, [ADR-016](docs/adr/ADR-016-demo-limits-for-evaluators.md)) |
+| Render | `RATE_LIMIT_REQUESTS` | demo generations per IP per hour, shared by stories and document questions (default 10, ADR-016) |
 | Vercel | `NEXT_PUBLIC_API_URL` | API base URL, inlined at build time; while unset, the footer API badge is hidden and the generator is disabled |
 
 ## Non-goals

@@ -207,11 +207,17 @@ export type YouAreHere = {
 
 const liveCount = MODULES.filter((item) => item.status === "live").length;
 
+// O limite por IP do demo (apps/api/app/config.py, rate_limit_requests;
+// ADR-016). O indicador do gerador le o valor ao vivo de /api/quota; este e so
+// o texto estatico da home e do "You are here".
+export const DEMO_PER_HOUR = 10;
+
 export const YOU_ARE_HERE = {
   home: {
     stage: "Start — see what PO Copilot does",
-    nextStep: "Try the User Story Generator with one of your own problems.",
-    why: "It is the module that is live today, and a story takes seconds. The free demo is limited; for real use, bring your own Anthropic key.",
+    nextStep:
+      "Try the User Story Generator with one of your own problems. Then add documents or feedback so the next story cites its evidence, and take it to the backlog and the roadmap.",
+    why: `${liveCount - 1} modules are live, and the User Story Generator is the fastest way in: a story takes seconds. The free demo is limited; for real use, bring your own Anthropic key.`,
     doneWhen: "You have a story with testable acceptance criteria to review.",
     progress: {
       current: liveCount,
@@ -223,7 +229,7 @@ export const YOU_ARE_HERE = {
     stage: "User stories — describe the problem",
     nextStep:
       "Write the problem in a sentence or two — or start from an example — then generate.",
-    why: "The story is only as good as the problem statement behind it. The free demo allows a few stories per hour; with your own Anthropic key there is no demo limit.",
+    why: `The story is only as good as the problem statement behind it. The free demo allows up to ${DEMO_PER_HOUR} generations per hour, shared with document questions; with your own Anthropic key there is no demo limit.`,
     doneWhen:
       "You reviewed the acceptance criteria and copied the story you will use.",
     // Com uma story na tela, o gerador troca para o passo 2

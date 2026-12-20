@@ -526,12 +526,14 @@ export function FeedbackWorkspace() {
               </p>
             ) : list.summary.total === 0 ? (
               <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-                Nothing imported yet. Try the synthetic dataset in the repository
-                (evals/fixtures/feedback/saas_feedback_synthetic.csv).
+                Nothing imported yet. Try the synthetic dataset in the repository{" "}
+                {/* break-all (revisao de 20/12): o caminho inteiro numa linha so
+                    passava dos 375 px do celular. */}
+                (<code className="break-all">evals/fixtures/feedback/saas_feedback_synthetic.csv</code>).
               </p>
             ) : (
               <>
-                <div role="tablist" aria-label="Filter rows" className="mt-3 flex gap-2">
+                <div role="tablist" aria-label="Filter rows" className="mt-3 flex flex-wrap gap-2">
                   {FILTERS.map(({ value, label }) => (
                     <button
                       key={value}
@@ -576,7 +578,7 @@ export function FeedbackWorkspace() {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     className={SECONDARY}

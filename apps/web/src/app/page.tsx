@@ -2,8 +2,8 @@ import Link from "next/link";
 
 import { ApiStatus } from "./api-status";
 import { EXAMPLE_INPUT, EXAMPLE_OUTPUT } from "./example";
-import { HERO_TEXT } from "./hero";
-import { MODULES, STATUS_LABEL, YOU_ARE_HERE } from "./status";
+import { HERO_BADGE, HERO_TEXT } from "./hero";
+import { DEMO_PER_HOUR, MODULES, STATUS_LABEL, YOU_ARE_HERE } from "./status";
 import { YouAreHere } from "./you-are-here";
 
 const GITHUB_URL = "https://github.com/kleberdiasguilherme/po-copilot";
@@ -99,7 +99,7 @@ export default function Home() {
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-emerald-500"
               />
-              In active development — the User Story Generator is live.
+              {HERO_BADGE}
             </p>
 
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
@@ -119,7 +119,8 @@ export default function Home() {
               </Link>
             </div>
             <p className="mt-3 text-sm text-black/55 dark:text-white/55">
-              Free demo, limited to a few stories a day. For real use, bring
+              Free demo: up to {DEMO_PER_HOUR} AI generations per hour —
+              stories and document questions share them. For real use, bring
               your own Anthropic key — it stays in your browser.
             </p>
 

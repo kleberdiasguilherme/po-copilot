@@ -21,6 +21,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.stories import SECTION_FIELDS
+from app.story_labels import StoryLabels, story_labels
 
 Step = Literal["context", "story", "priority", "horizon", "package", "export"]
 Action = Literal[
@@ -213,24 +214,28 @@ def list_runs(conn: psycopg.Connection, workspace_id: uuid.UUID) -> list[RunSumm
 # --- O que o usuario mudou na story antes de aprovar -------------------------------
 
 
-def _criterion_text(c: Mapping[str, Any]) -> str:
-    lines = [f"Scenario: {c.get('scenario', '')}"]
-    for keyword, key in (("Given", "given"), ("When", "when"), ("Then", "then")):
+def _criterion_text(c: Mapping[str, Any], labels: StoryLabels) -> str:
+    lines = [f"{labels.scenario}: {c.get('scenario', '')}"]
+    for keyword, key in ((labels.given, "given"), (labels.when, "when"), (labels.then, "then")):
         for i, step in enumerate(c.get(key) or []):
-            lines.append(f"{keyword if i == 0 else 'And'} {step}")
+            lines.append(f"{keyword if i == 0 else labels.and_} {step}")
     return "\n".join(lines)
 
 
 def section_text(story: Mapping[str, Any], section: str) -> str:
-    """Uma secao editavel da story como texto, para mostrar antes e depois."""
+    """Uma secao editavel da story como texto, para mostrar antes e depois.
+    Rotulos no idioma da story (revisao de 20/12)."""
+    labels = story_labels(story)
     if section == "story":
         return (
             f"{story.get('title', '')}\n"
-            f"As a {story.get('as_a', '')}, I want {story.get('i_want', '')},"
-            f" so that {story.get('so_that', '')}."
+            f"{labels.as_a} {story.get('as_a', '')}, {labels.i_want} {story.get('i_want', '')},"
+            f" {labels.so_that} {story.get('so_that', '')}."
         )
     if section == "acceptance_criteria":
-        return "\n\n".join(_criterion_text(c) for c in story.get("acceptance_criteria") or [])
+        return "\n\n".join(
+            _criterion_text(c, labels) for c in story.get("acceptance_criteria") or []
+        )
     if section == "success_metric":
         metric = story.get("success_metric") or {}
         return "\n".join(f"{k}: {v}" for k, v in metric.items() if v)

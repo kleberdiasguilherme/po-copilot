@@ -32,14 +32,31 @@ export const PLACEHOLDER = [
   "Constraint: anything already known (optional)",
 ].join("\n");
 
-// Conferido no codigo antes de afirmar (apps/api/app): a descricao vai so para
-// a chamada a Anthropic; o log guarda metadados (prompt, modelo, tokens,
-// latencia), e nao ha banco.
-export const INPUT_NOTES = [
-  "Don't paste confidential data.",
-  "Text is sent to Anthropic to generate the story and is not stored by PO Copilot.",
-  "AI output — review before using.",
-];
+// Conferido no codigo antes de afirmar (revisao de 20/12): a geracao manda a
+// descricao para a Anthropic; o log e o usage_events guardam so metadados
+// (prompt, modelo, tokens, latencia). A story concluida fica no localStorage
+// (saved.ts). Com workspace, o PUT /stories (story-store.ts,
+// storyRecordPayload) grava tambem a descricao, a story, as fontes e as
+// edicoes, apagados depois de 7 dias sem uso (ADR-011).
+export const STORAGE_NOTE_BROWSER =
+  "Text is sent to Anthropic to generate the story. The description and the story are kept only in this browser — PO Copilot does not store them.";
+export const STORAGE_NOTE_WORKSPACE =
+  "Text is sent to Anthropic to generate the story. The description, the story and its sources are kept in this browser and in your workspace, deleted after 7 days without use.";
+
+export function inputNotes(hasWorkspace: boolean): string[] {
+  return [
+    "Don't paste confidential data.",
+    hasWorkspace ? STORAGE_NOTE_WORKSPACE : STORAGE_NOTE_BROWSER,
+    "AI output — review before using.",
+  ];
+}
+
+/** O titulo do historico, sem contradizer a linha acima. */
+export function historyStorageLabel(hasWorkspace: boolean): string {
+  return hasWorkspace
+    ? "saved in this browser and in your workspace"
+    : "saved only in this browser";
+}
 
 /**
  * Por que a descricao ainda nao pode ser enviada, ou null se pode. Conta o

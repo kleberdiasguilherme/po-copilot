@@ -5,6 +5,8 @@
 // espera o usuario aprovar, editar ou descartar; o seguinte recebe sempre a
 // versao APROVADA (a editada, se ele editou), nunca a gerada.
 
+import { storyLabels, type StoryLabels } from "../user-story/labels.ts";
+
 export type StepId = "context" | "story" | "priority" | "horizon";
 export type Decision = "approved" | "edited" | "discarded";
 
@@ -122,17 +124,40 @@ export function priorityBody(
 }
 
 /** Um criterio como texto editavel: uma linha por passo, com a palavra-chave. */
-export function criterionToText(c: Criterion): string {
-  const lines = [`Scenario: ${c.scenario}`];
+// Rotulos no idioma da story (revisao de 20/12): em portugues, "Cenário /
+// Dado / Quando / Então / E". O texto de volta aceita os dois idiomas.
+export function criterionToText(
+  c: Criterion,
+  l: StoryLabels = storyLabels({ acceptance_criteria: [c] }),
+): string {
+  const lines = [`${l.scenario}: ${c.scenario}`];
   const block = (keyword: string, steps: string[]) =>
-    steps.forEach((step, i) => lines.push(`${i === 0 ? keyword : "And"} ${step}`));
-  block("Given", c.given);
-  block("When", c.when);
-  block("Then", c.then);
+    steps.forEach((step, i) => lines.push(`${i === 0 ? keyword : l.and} ${step}`));
+  block(l.given, c.given);
+  block(l.when, c.when);
+  block(l.then, c.then);
   return lines.join("\n");
 }
 
-const LINE = /^(scenario:|given|when|then|and)\s*(.*)$/i;
+const LINE =
+  /^(scenario:|cen[aá]rio:|given|when|then|and|dados|dadas|dado|dada|quando|ent[aã]o|e)(?=\s|$|(?<=:))\s*(.*)$/i;
+const KEYWORD: Record<string, "scenario:" | "given" | "when" | "then" | "and"> = {
+  "scenario:": "scenario:",
+  "cenário:": "scenario:",
+  "cenario:": "scenario:",
+  given: "given",
+  dado: "given",
+  dada: "given",
+  dados: "given",
+  dadas: "given",
+  when: "when",
+  quando: "when",
+  then: "then",
+  "então": "then",
+  entao: "then",
+  and: "and",
+  e: "and",
+};
 
 /** O texto de volta; null se falta um Given, um When ou um Then. */
 export function textToCriterion(text: string): Criterion | null {
@@ -143,7 +168,7 @@ export function textToCriterion(text: string): Criterion | null {
     if (!line) continue;
     const m = LINE.exec(line);
     if (!m) return null;
-    const keyword = m[1].toLowerCase();
+    const keyword = KEYWORD[m[1].toLowerCase()];
     const rest = m[2].trim();
     if (keyword === "scenario:") {
       c.scenario = rest;

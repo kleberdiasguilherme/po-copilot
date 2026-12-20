@@ -6,6 +6,7 @@
 // you" — e um refinamento da IA nao a sobrescreve sem o usuario confirmar
 // (protectEdits; a mesma regra do backend, stories.protect_edits).
 
+import { LABELS, storyLabels, type StoryLabels } from "./labels.ts";
 import type { SavedGeneration } from "./saved";
 import type { AcceptanceCriterion, UserStory } from "./types";
 
@@ -124,6 +125,29 @@ export const EDITOR_FIELDS: Record<EditableSection, EditorField[]> = {
   ],
 };
 
+/**
+ * Os campos do formulario com os rotulos no idioma da story (revisao de
+ * 20/12): "Como / Quero / Para que" quando ela saiu em portugues.
+ */
+export function editorFields(section: EditableSection, story: UserStory): EditorField[] {
+  const labels = storyLabels(story);
+  if (section === "story") {
+    const names: Record<string, string> = {
+      as_a: labels.asAField,
+      i_want: labels.iWantField,
+      so_that: labels.soThatField,
+    };
+    return EDITOR_FIELDS.story.map((field) => ({ ...field, label: names[field.key] ?? field.label }));
+  }
+  if (section === "acceptance_criteria" && labels !== LABELS.en) {
+    return EDITOR_FIELDS.acceptance_criteria.map((field) => ({
+      ...field,
+      hint: `Gherkin: start each scenario with "${labels.scenario}:", then ${labels.given} / ${labels.when} / ${labels.then} lines ("${labels.and}" repeats the step above). Leave a blank line between scenarios.`,
+    }));
+  }
+  return EDITOR_FIELDS[section];
+}
+
 export type SectionDraft = Record<string, string>;
 
 const CONFIRM_MARKER = "[confirm]";
@@ -139,7 +163,7 @@ export function sectionDraft(story: UserStory, section: EditableSection): Sectio
         so_that: story.so_that,
       };
     case "acceptance_criteria":
-      return { text: criteriaToText(story.acceptance_criteria) };
+      return { text: criteriaToText(story.acceptance_criteria, storyLabels(story)) };
     case "success_metric":
       return {
         metric: story.success_metric.metric,
@@ -288,31 +312,49 @@ function oneLine(text: string): string {
 
 type Step = "given" | "when" | "then";
 
-/** Os cenarios em Gherkin, como o usuario os edita. */
-export function criteriaToText(criteria: AcceptanceCriterion[]): string {
+/**
+ * Os cenarios em Gherkin, como o usuario os edita — no idioma da story
+ * (revisao de 20/12): "Cenário / Dado / Quando / Então / E" em portugues.
+ */
+export function criteriaToText(
+  criteria: AcceptanceCriterion[],
+  labels: StoryLabels = storyLabels({ acceptance_criteria: criteria }),
+): string {
   return criteria
     .map((criterion) =>
       [
-        `Scenario: ${criterion.scenario}`,
-        ...stepLines("Given", criterion.given),
-        ...stepLines("When", criterion.when),
-        ...stepLines("Then", criterion.then),
+        `${labels.scenario}: ${criterion.scenario}`,
+        ...stepLines(labels.given, criterion.given, labels.and),
+        ...stepLines(labels.when, criterion.when, labels.and),
+        ...stepLines(labels.then, criterion.then, labels.and),
       ].join("\n"),
     )
     .join("\n\n");
 }
 
-function stepLines(keyword: string, items: string[]): string[] {
-  return items.map((item, index) => `${index === 0 ? keyword : "And"} ${item}`);
+function stepLines(keyword: string, items: string[], and: string): string[] {
+  return items.map((item, index) => `${index === 0 ? keyword : and} ${item}`);
 }
 
+// As palavras-chave do Gherkin em ingles e em portugues (`# language: pt`).
 const STEP_KEYWORDS: Record<string, Step | "and"> = {
   given: "given",
   when: "when",
   then: "then",
   and: "and",
   but: "and",
+  dado: "given",
+  dada: "given",
+  dados: "given",
+  dadas: "given",
+  quando: "when",
+  "então": "then",
+  entao: "then",
+  e: "and",
+  mas: "and",
 };
+const SCENARIO_LINE = /^(?:scenario|cen[aá]rio)\s*:\s*(.*)$/i;
+const STEP_LINE = /^(given|when|then|and|but|dados|dadas|dado|dada|quando|ent[aã]o|e|mas)(?=\s|$)\s*(.*)$/i;
 
 /**
  * Gherkin de volta em cenarios. Cada cenario precisa de nome e de pelo menos um
@@ -328,20 +370,20 @@ export function parseCriteria(
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const scenario = /^scenario\s*:\s*(.*)$/i.exec(line);
+    const scenario = SCENARIO_LINE.exec(line);
     if (scenario) {
       current = { scenario: scenario[1].trim(), given: [], when: [], then: [] };
       criteria.push(current);
       last = null;
       continue;
     }
-    const step = /^(given|when|then|and|but)\b\s*(.*)$/i.exec(line);
+    const step = STEP_LINE.exec(line);
     if (!current) {
       return { error: 'Start with a line "Scenario: <name>".' };
     }
     if (!step) {
       return {
-        error: `Each line must start with Scenario, Given, When, Then or And: "${line.slice(0, 60)}".`,
+        error: `Each line must start with Scenario, Given, When, Then or And (or Cenário, Dado, Quando, Então or E): "${line.slice(0, 60)}".`,
       };
     }
     const keyword = STEP_KEYWORDS[step[1].toLowerCase()];

@@ -13,6 +13,7 @@ import {
 } from "../context/workspace";
 import { YOU_ARE_HERE } from "../status";
 import { browserSessionStorage, byokHeaders, readByok, usingOwnKey } from "../user-story/byok";
+import { storyLabels } from "../user-story/labels";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
@@ -102,7 +103,7 @@ function draftOf(story: Story): StoryDraft {
     as_a: story.as_a,
     i_want: story.i_want,
     so_that: story.so_that,
-    criteria: story.acceptance_criteria.map(criterionToText),
+    criteria: story.acceptance_criteria.map((c) => criterionToText(c, storyLabels(story))),
   };
 }
 
@@ -885,7 +886,8 @@ function StoryView({ story, edited, sources }: { story: Story; edited: boolean; 
         {edited && <span className="ml-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-xs font-normal">edited by you</span>}
       </h3>
       <p>
-        As a {story.as_a}, I want {story.i_want}, so that {story.so_that}.
+        {storyLabels(story).asA} {story.as_a}, {storyLabels(story).iWant} {story.i_want},{" "}
+        {storyLabels(story).soThat} {story.so_that}.
       </p>
       {evidence.length > 0 && (
         <div>
@@ -917,7 +919,7 @@ function StoryView({ story, edited, sources }: { story: Story; edited: boolean; 
         <ol className="ml-5 list-decimal">
           {story.acceptance_criteria.map((c, i) => (
             <li key={i} className="mb-1 whitespace-pre-wrap font-mono text-xs">
-              {criterionToText(c)}
+              {criterionToText(c, storyLabels(story))}
             </li>
           ))}
         </ol>

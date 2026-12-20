@@ -8,7 +8,7 @@ once; the database keeps only its sha256. The web sends it in the
 What an invite gives, and what stops it (checked before every model call, so a
 refused request never reaches the paid API):
 - its own quota (default 30 generations in the last 24 hours), separate from
-  the free demo's 20 per day across visitors;
+  the free demo's 40 per day across visitors (ADR-016);
 - a cost cap per invite, and a cap for the whole pilot (US$2 by default,
   PILOT_TOTAL_COST_CAP_USD). The spend is the estimated cost of the
   usage_events rows paid by invites. A margin (PILOT_COST_MARGIN_USD, more than
