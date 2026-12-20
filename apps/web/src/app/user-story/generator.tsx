@@ -63,16 +63,24 @@ import {
   storyMarkdown,
   toJson,
   toMarkdown,
+  withoutConfirm,
   type StorySection,
 } from "./format";
+import { storyLabels, type StoryLabels } from "./labels";
 import { EXPORT_FORMATS, exportFilename, type ExportFormat } from "./exports";
-import { descriptionError, INPUT_EXAMPLES, INPUT_NOTES, PLACEHOLDER } from "./input-guide";
+import {
+  descriptionError,
+  historyStorageLabel,
+  INPUT_EXAMPLES,
+  inputNotes,
+  PLACEHOLDER,
+} from "./input-guide";
 import { isTooBig, reviewStage, splitOptions, withKnownFacts } from "./next-steps";
 import { citationLabel, evidenceSummary, evidenceSummaryText } from "./evidence";
 import {
   applyDraft,
   EDITABLE_TITLES,
-  EDITOR_FIELDS,
+  editorFields,
   editedSections,
   saveEdit,
   sectionDraft,
@@ -841,7 +849,7 @@ export function Generator({ children }: { children?: ReactNode }) {
             id="description-notes"
             className="mt-3 space-y-1 text-xs leading-relaxed text-black/55 dark:text-white/55"
           >
-            {INPUT_NOTES.map((note) => (
+            {inputNotes(Boolean(API_URL && workspace)).map((note) => (
               <li key={note}>{note}</li>
             ))}
           </ul>
@@ -925,6 +933,7 @@ export function Generator({ children }: { children?: ReactNode }) {
             disabled={busy}
             onOpen={openSaved}
             onDelete={deleteSaved}
+            hasWorkspace={Boolean(API_URL && workspace)}
           />
         )}
 
@@ -977,7 +986,9 @@ export function Generator({ children }: { children?: ReactNode }) {
               onRegenerate={() => generate()}
               onUseSplit={fillDescription}
               onAnswerQuestions={() =>
-                fillDescription(withKnownFacts(description, result.story.open_questions))
+                fillDescription(
+                  withKnownFacts(description, result.story.open_questions.map(withoutConfirm)),
+                )
               }
               onSaveEdit={saveSectionEdit}
               storeText={storeText(storeState, workspace !== null)}
@@ -2069,17 +2080,19 @@ function HistoryList({
   disabled,
   onOpen,
   onDelete,
+  hasWorkspace,
 }: {
   items: SavedGeneration[];
   currentId?: string;
   disabled: boolean;
   onOpen: (item: SavedGeneration) => void;
   onDelete: (generationId: string) => void;
+  hasWorkspace: boolean;
 }) {
   return (
     <details className="mt-8 rounded-xl border border-black/10 px-4 py-3 dark:border-white/15">
       <summary className="cursor-pointer text-sm font-medium text-black/70 dark:text-white/70">
-        Recent stories ({items.length}) — saved only in this browser
+        Recent stories ({items.length}) — {historyStorageLabel(hasWorkspace)}
       </summary>
       <ul className="mt-3 divide-y divide-black/10 dark:divide-white/10">
         {items.map((item) => (
@@ -2585,6 +2598,9 @@ function StoryView(
   const scenarios = (story.acceptance_criteria ?? []).filter(
     (criterion) => criterion.scenario,
   );
+  // Rotulos no idioma da story (revisao de 20/12): "Como / quero / para que"
+  // e "Dado / Quando / Então / E" quando ela saiu em portugues.
+  const labels = storyLabels({ ...story, acceptance_criteria: scenarios as AcceptanceCriterion[] });
   const storyEdit = editOf("story");
   const shows = (items: string[] | undefined) => (items?.length ?? 0) > 0 || editable;
 
@@ -2600,12 +2616,14 @@ function StoryView(
       )}
 
       {!storyEdit?.editing && story.title && (
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">
+        // flex-wrap (revisao de 20/12): a 375 px a barra de acoes descia para a
+        // linha de baixo em vez de estourar a largura da pagina.
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <h2 className="min-w-0 text-2xl font-semibold tracking-tight text-balance break-words">
             {story.title}
             {storyEdit?.edited && <EditedBadge />}
           </h2>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex flex-wrap gap-2">
             {storyEdit && <EditButton name="story" onClick={storyEdit.onEdit} />}
             {storyEdit?.refineMenu}
             {full && <CopySection text={storyMarkdown(full)} name="story" />}
@@ -2615,15 +2633,15 @@ function StoryView(
 
       {!storyEdit?.editing && story.as_a !== undefined && (
         <p className="mt-4 max-w-3xl text-lg leading-relaxed text-black/75 text-pretty dark:text-white/75">
-          <Keyword>As a</Keyword> {story.as_a}
+          <Keyword>{labels.asA}</Keyword> {story.as_a}
           {story.i_want !== undefined && (
             <>
-              , <Keyword>I want</Keyword> {story.i_want}
+              , <Keyword>{labels.iWant}</Keyword> {story.i_want}
             </>
           )}
           {story.so_that !== undefined && (
             <>
-              , <Keyword>so that</Keyword> {story.so_that.replace(/\.$/, "")}
+              , <Keyword>{labels.soThat}</Keyword> {story.so_that.replace(/\.$/, "")}
               {/* Ponto final so quando a frase acabou de chegar. */}
               {!provisional && "."}
             </>
@@ -2707,7 +2725,7 @@ function StoryView(
           <ol className="space-y-4">
             {scenarios.map((criterion, index) => (
               <li key={index}>
-                <Scenario criterion={criterion} />
+                <Scenario criterion={criterion} labels={labels} />
               </li>
             ))}
           </ol>
@@ -2736,7 +2754,7 @@ function StoryView(
           copy={copyOf("open_questions")}
           edit={editOf("open_questions")}
         >
-          <BulletList items={story.open_questions ?? []} />
+          <BulletList items={(story.open_questions ?? []).map(withoutConfirm)} />
         </Section>
       )}
 
@@ -2826,31 +2844,38 @@ function Provisional({
 }
 
 // Cada passo e uma lista: o primeiro item leva a palavra-chave, os seguintes
-// viram "And". O texto do modelo vem sem palavra-chave (veja o schema).
-function steps(keyword: string, items: string[]) {
+// viram "And" ("E" em portugues). O texto do modelo vem sem palavra-chave.
+function steps(keyword: string, items: string[], and: string) {
   return items.map((text, index) => ({
-    keyword: index === 0 ? keyword : "And",
+    keyword: index === 0 ? keyword : and,
+    continued: index > 0,
     text,
   }));
 }
 
-function Scenario({ criterion }: { criterion: Partial<AcceptanceCriterion> }) {
+function Scenario({
+  criterion,
+  labels,
+}: {
+  criterion: Partial<AcceptanceCriterion>;
+  labels: StoryLabels;
+}) {
   const lines = [
-    ...steps("Given", criterion.given ?? []),
-    ...steps("When", criterion.when ?? []),
-    ...steps("Then", criterion.then ?? []),
+    ...steps(labels.given, criterion.given ?? [], labels.and),
+    ...steps(labels.when, criterion.when ?? [], labels.and),
+    ...steps(labels.then, criterion.then ?? [], labels.and),
   ];
 
   return (
-    <div className="rounded-xl border border-black/10 p-5 font-mono text-sm leading-relaxed dark:border-white/15">
+    <div className="rounded-xl border border-black/10 p-5 font-mono text-sm leading-relaxed break-words dark:border-white/15">
       <p>
-        <span className="font-semibold">Scenario:</span> {criterion.scenario}
+        <span className="font-semibold">{labels.scenario}:</span> {criterion.scenario}
       </p>
       <ul className="mt-2 space-y-1">
         {lines.map((line, index) => (
           <li
             key={index}
-            className={line.keyword === "And" ? "pl-10" : "pl-4"}
+            className={line.continued ? "pl-10" : "pl-4"}
           >
             <span className="font-semibold text-black/55 dark:text-white/55">
               {line.keyword}
@@ -2955,7 +2980,7 @@ function SectionEditor({
   const errorId = `${baseId}-error`;
   const input =
     "mt-1.5 block w-full rounded-lg border border-black/15 bg-transparent px-3 py-2 text-sm leading-relaxed focus-visible:border-black/40 focus-visible:outline-none aria-[invalid=true]:border-red-500/60 dark:border-white/20 dark:focus-visible:border-white/50";
-  const fields = EDITOR_FIELDS[section];
+  const fields = editorFields(section, story);
 
   function save(event: FormEvent) {
     event.preventDefault();

@@ -76,7 +76,22 @@ def test_story_outputs_get_a_result_per_check_without_any_network(
     assert report["totals"]["schema_valid"] == {"pass": 10, "fail": 0, "n/a": 0}
     assert report["totals"]["citations_exist"] == {"pass": 10, "fail": 0, "n/a": 0}
     assert report["totals"]["output_language"] == {"pass": 4, "fail": 0, "n/a": 6}
-    assert all(t["fail"] == 0 for t in report["totals"].values())
+    # Except one: since the site review (20/12) being logged in is watched in
+    # every case, and s07 says "the owner is logged in to the dashboard" with
+    # no login in the input, the assumptions or the questions — a real finding
+    # the per-case watch_terms had missed.
+    failed = {
+        (case_id, r.check)
+        for case_id, results in report["per_case"].items()
+        for r in results
+        if r.passed is False
+    }
+    assert failed == {("s07-too-big", "no_unconfirmed_dependency")}
+    assert "logged in" in next(
+        r.detail
+        for r in report["per_case"]["s07-too-big"]
+        if r.check == "no_unconfirmed_dependency"
+    )
     assert len(report["missing"]) == len(load_cases("story")) - 10
 
     code = check.main(["--module", "story", "--outputs", str(path)])

@@ -97,15 +97,19 @@ class Settings(BaseSettings):
     ask_rate_limit_window_seconds: int = 3600
 
     # Geracoes de user story por IP dentro da janela: um visitante nao toma a
-    # cota diaria dos outros (veja rate_limit.py).
-    rate_limit_requests: int = 3
+    # cota diaria dos outros (veja rate_limit.py). O limite e dividido com as
+    # perguntas do RAG que chamam o modelo. Era 3 (ADR-007); subiu para 10 na
+    # revisao de 20/12 (ADR-016): com 3, duas perguntas e uma story ja
+    # esgotavam a hora de quem avaliava o demo.
+    rate_limit_requests: int = 10
     rate_limit_window_seconds: int = 3600
 
     # Geracoes por dia somando todos os visitantes: o teto de gasto que nenhum
     # numero de IPs ultrapassa. Era 20 (ADR-007); caiu para 10 com o demo no
-    # Sonnet 5 (16/12) e voltou a 20 com o Haiku 5.5 (ADR-010, 17/12). Com o
-    # max_tokens do provider, o pior caso no Haiku e ~US$0,04/dia.
-    daily_generation_quota: int = 20
+    # Sonnet 5 (16/12), voltou a 20 com o Haiku 5.5 (ADR-010, 17/12) e subiu
+    # para 40 em 20/12 (ADR-016). Com o max_tokens do provider, o pior caso no
+    # Haiku e 40 x (3.500 de entrada + 3.000 de saida) ~ US$0,07/dia.
+    daily_generation_quota: int = 40
 
     # Temas de feedback no demo (F3-S3, ADR-012): uma geracao faz ate 12
     # chamadas pequenas ao modelo (~US$0,004 no Haiku; pior caso ~US$0,007),

@@ -69,15 +69,24 @@ def test_byok_models_split_on_commas() -> None:
     assert settings.byok_allowed_model_list == ["claude-haiku-5-5", "claude-sonnet-5"]
 
 
-def test_demo_runs_on_haiku_with_the_daily_quota_back_at_20(monkeypatch) -> None:
-    """Regra da mini-eval de 17/12 (ADR-010): Haiku 10/10 valido, a 0,14 do Sonnet."""
-    for name in ("DEMO_MODEL", "ANTHROPIC_MODEL", "DAILY_GENERATION_QUOTA"):
+def test_demo_runs_on_haiku_with_the_limits_of_adr_016(monkeypatch) -> None:
+    """Haiku pela mini-eval de 17/12 (ADR-010); limites de 20/12 (ADR-016):
+    10 por IP por hora e 40 por dia somando todos os visitantes."""
+    for name in (
+        "DEMO_MODEL",
+        "ANTHROPIC_MODEL",
+        "DAILY_GENERATION_QUOTA",
+        "RATE_LIMIT_REQUESTS",
+        "RATE_LIMIT_WINDOW_SECONDS",
+    ):
         monkeypatch.delenv(name, raising=False)
 
-    settings = Settings()
+    settings = Settings(_env_file=None)
 
     assert settings.demo_model == "claude-haiku-5-5"
-    assert settings.daily_generation_quota == 20
+    assert settings.daily_generation_quota == 40
+    assert settings.rate_limit_requests == 10
+    assert settings.rate_limit_window_seconds == 3600
 
 
 def test_thinking_is_disabled_by_default(monkeypatch) -> None:

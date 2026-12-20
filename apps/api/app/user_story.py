@@ -107,6 +107,13 @@ class UserStory(BaseModel):
         # para corrigir sem ambiguidade.
         return [_with_confirm(item) for item in items]
 
+    @field_validator("open_questions")
+    @classmethod
+    def _unmark_questions(cls, items: list[str]) -> list[str]:
+        # O espelho da regra acima (revisao de 20/12): pergunta aberta nao e
+        # premissa, entao nao leva [confirm] — o modelo as vezes poe.
+        return [_without_confirm(item) for item in items]
+
     @property
     def statement(self) -> str:
         return f"As a {self.as_a}, I want {self.i_want}, so that {self.so_that}"
@@ -200,6 +207,14 @@ def _with_confirm(text: str) -> str:
     return f"{CONFIRM_MARKER} {text}"
 
 
+def _without_confirm(text: str) -> str:
+    """O texto sem o marcador [confirm] no comeco (pergunta aberta)."""
+    text = text.strip()
+    while text.lower().startswith(CONFIRM_MARKER):
+        text = text[len(CONFIRM_MARKER) :].strip()
+    return text
+
+
 # Classe nova, e nao subclasse do v2.1: a ordem das chaves e a ordem em que o
 # modelo escreve, e o problema com evidencia precisa vir antes das premissas e
 # dos criterios (num subclasse, o campo novo iria para o fim).
@@ -233,6 +248,11 @@ class UserStoryV3(BaseModel):
     @classmethod
     def _mark_assumptions(cls, items: list[str]) -> list[str]:
         return [_with_confirm(item) for item in items]
+
+    @field_validator("open_questions")
+    @classmethod
+    def _unmark_questions(cls, items: list[str]) -> list[str]:
+        return [_without_confirm(item) for item in items]
 
     @property
     def statement(self) -> str:

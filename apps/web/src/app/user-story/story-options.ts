@@ -15,7 +15,7 @@ export type OutputLanguage = "" | "en" | "pt-BR";
 export type StoryOptions = {
   persona: string;
   platform: string;
-  // "" = o padrao do prompt (ingles).
+  // "" = o padrao do prompt: o idioma da descricao.
   outputLanguage: OutputLanguage;
   constraints: string;
   knownFacts: string;
@@ -71,7 +71,9 @@ export const OPTION_FIELDS: {
 ];
 
 export const LANGUAGE_OPTIONS: { value: OutputLanguage; label: string }[] = [
-  { value: "", label: "Default (English)" },
+  // O prompt (user_story_v3.md, "Language") escreve no idioma da descricao
+  // quando nao ha output_language — nao em ingles (revisao de 20/12).
+  { value: "", label: "Default (same as the description)" },
   { value: "en", label: "English" },
   { value: "pt-BR", label: "Português (Brasil)" },
 ];

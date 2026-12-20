@@ -270,17 +270,52 @@ def _requirement_texts(story: dict[str, Any]) -> list[str]:
     return texts
 
 
+# Being logged in is the dependency the model invents most often (F0, 16/12; the
+# site review, 20/12: "Given o usuário está logado" with no login anywhere in
+# the input). So it is watched in every case, in English and in Portuguese,
+# without a `watch_terms` entry. Any of these words counts as the same thing:
+# a requirement saying "logged in" is confirmed by an assumption saying "login".
+LOGIN_TERMS = (
+    "login",
+    "log in",
+    "log-in",
+    "logs in",
+    "logged in",
+    "logging in",
+    "log out",
+    "logged out",
+    "logging out",
+    "sign in",
+    "sign-in",
+    "signs in",
+    "signed in",
+    "signing in",
+    "logado",
+    "logada",
+    "logados",
+    "logadas",
+    "logar",
+    "autenticado",
+    "autenticada",
+)
+
+
+def _mentions_login(text: str) -> str | None:
+    return next((t for t in LOGIN_TERMS if contains_term(text, t)), None)
+
+
 def no_unconfirmed_dependency(
     case: dict[str, Any], record: dict[str, Any], ctx: Context
 ) -> CheckResult:
     """A requirement that depends on something the input never mentioned
-    (`expected.watch_terms`: login, notification, mobile app…) is only allowed
-    when the same thing is also an assumption or an open question."""
+    (`expected.watch_terms`: notification, mobile app…, plus being logged in,
+    always) is only allowed when the same thing is also an assumption or an
+    open question."""
     name = "no_unconfirmed_dependency"
     terms = case.get("expected", {}).get("watch_terms") or []
-    if not terms:
-        return not_applicable(name, "no watch terms")
     story = _story(record)
+    if not terms and not (story and _mentions_login(" \n".join(_requirement_texts(story)))):
+        return not_applicable(name, "no watch terms")
     if not story:
         return fail(name, "no output")
     requirements = " \n".join(_requirement_texts(story))
@@ -294,6 +329,9 @@ def no_unconfirmed_dependency(
         for term in terms
         if contains_term(requirements, term) and not contains_term(allowed, term)
     ]
+    login = _mentions_login(requirements)
+    if login and not _mentions_login(allowed) and not any(t.lower() == login for t in terms):
+        problems.append(f"“{login}” is required but never confirmed")
     return fail(name, problems) if problems else ok(name)
 
 

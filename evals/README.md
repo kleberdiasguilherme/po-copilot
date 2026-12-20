@@ -118,7 +118,7 @@ A line with `"error": "..."` (the generation failed) fails the schema check.
 | | `evidence_from_documents` | fewer than `min_evidence` (or more than `max_evidence`) claims cite a document |
 | | `size_warning_matches` | `too_big` differs from expected, or a big story has not 2–3 splits |
 | | `metric_has_target` | the success metric has no number (v2.1 and later) |
-| | `no_unconfirmed_dependency` | a `watch_terms` word (login, notification…) is required but is not an assumption, a question or in the input |
+| | `no_unconfirmed_dependency` | a `watch_terms` word (notification, mobile app…) is required but is not an assumption, a question or in the input. Being logged in (login, logged in, sign in, logado…) is watched in every case, without a `watch_terms` entry (site review, 20/12) |
 | | `output_language` | the story is not in `output_language` (a word-count heuristic) |
 | rag | `schema_valid`, `not_found_correct` | the answer is malformed, or `not_found` is wrong |
 | | `citations_exist` | a quote is not in the document it names, or the document is not one of the case's |

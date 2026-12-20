@@ -6,7 +6,8 @@ import { test } from "node:test";
 import {
   descriptionError,
   INPUT_EXAMPLES,
-  INPUT_NOTES,
+  historyStorageLabel,
+  inputNotes,
   PLACEHOLDER,
 } from "./input-guide.ts";
 import { DESCRIPTION_MAX, DESCRIPTION_MIN } from "./types.ts";
@@ -56,9 +57,25 @@ test("over the maximum is explained", () => {
 });
 
 test("the microcopy states the privacy facts and the AI caveat", () => {
-  assert.deepEqual(INPUT_NOTES, [
-    "Don't paste confidential data.",
-    "Text is sent to Anthropic to generate the story and is not stored by PO Copilot.",
-    "AI output — review before using.",
-  ]);
+  for (const hasWorkspace of [false, true]) {
+    const notes = inputNotes(hasWorkspace);
+    assert.equal(notes[0], "Don't paste confidential data.");
+    assert.equal(notes[2], "AI output — review before using.");
+    assert.match(notes[1], /sent to Anthropic/);
+  }
+});
+
+test("without a workspace nothing claims to be stored by PO Copilot (review 20/12)", () => {
+  assert.match(inputNotes(false)[1], /only in this browser/);
+  assert.match(inputNotes(false)[1], /does not store/);
+  assert.match(historyStorageLabel(false), /only in this browser/);
+});
+
+test("with a workspace the notes say it is stored there, and for how long (review 20/12)", () => {
+  const note = inputNotes(true)[1];
+  assert.doesNotMatch(note, /not stored|does not store|only in this browser/);
+  assert.match(note, /your workspace/);
+  assert.match(note, /7 days without use/);
+  assert.doesNotMatch(historyStorageLabel(true), /only/);
+  assert.match(historyStorageLabel(true), /workspace/);
 });

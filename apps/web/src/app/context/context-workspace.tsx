@@ -535,7 +535,7 @@ export function ContextWorkspace() {
                         passage{doc.chunk_count === 1 ? "" : "s"}
                       </p>
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         className={SECONDARY}

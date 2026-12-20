@@ -8,6 +8,7 @@
 
 import { claimMarkdown } from "./evidence.ts";
 import { EDITABLE_TITLES, isEditableSection, type EditableSection } from "./edits.ts";
+import { storyLabels, type StoryLabels } from "./labels.ts";
 import type { SavedGeneration } from "./saved";
 import type { AcceptanceCriterion, UserStory } from "./types";
 
@@ -166,31 +167,33 @@ export type SectionDiff = {
   after: DiffLine[];
 };
 
-function scenarioLines(criterion: AcceptanceCriterion): string[] {
+function scenarioLines(criterion: AcceptanceCriterion, l: StoryLabels): string[] {
   const steps = (keyword: string, items: string[]) =>
-    items.map((item, index) => `${index === 0 ? keyword : "And"} ${item}`);
+    items.map((item, index) => `${index === 0 ? keyword : l.and} ${item}`);
   return [
-    `Scenario: ${criterion.scenario}`,
-    ...steps("Given", criterion.given),
-    ...steps("When", criterion.when),
-    ...steps("Then", criterion.then),
+    `${l.scenario}: ${criterion.scenario}`,
+    ...steps(l.given, criterion.given),
+    ...steps(l.when, criterion.when),
+    ...steps(l.then, criterion.then),
   ];
 }
 
 /** A secao como linhas de texto, do jeito que a comparacao as mostra. */
 export function sectionLines(story: UserStory, section: CompareSection): string[] {
+  // Rotulos no idioma da story (revisao de 20/12).
+  const l = storyLabels(story);
   switch (section) {
     case "story":
       return [
         story.title,
-        `As a ${story.as_a}`,
-        `I want ${story.i_want}`,
-        `so that ${story.so_that}`,
+        `${l.asAField} ${story.as_a}`,
+        `${l.iWantField} ${story.i_want}`,
+        `${l.soThat} ${story.so_that}`,
       ];
     case "problem_and_evidence":
       return (story.problem_and_evidence ?? []).map((claim) => claimMarkdown(claim));
     case "acceptance_criteria":
-      return story.acceptance_criteria.flatMap(scenarioLines);
+      return story.acceptance_criteria.flatMap((criterion) => scenarioLines(criterion, l));
     case "success_metric":
       return [
         `Metric: ${story.success_metric.metric}`,

@@ -49,6 +49,7 @@ def test_summary_lists_every_limit_and_rate_limits_come_from_config() -> None:
     assert summary["MAX_MODEL_CALLS_PER_WORKFLOW_RUN"] == 4
     assert all(value > 0 for value in summary.values())
     rates = limits.rate_limits()
-    assert rates["rate_limit_requests"] == 3
-    assert rates["daily_generation_quota"] == 20
+    # ADR-016 (revisao de 20/12): 10 por IP por hora, 40 por dia no total.
+    assert rates["rate_limit_requests"] == 10
+    assert rates["daily_generation_quota"] == 40
     assert rates["ask_rate_limit_requests"] == 60

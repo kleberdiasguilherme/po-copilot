@@ -145,6 +145,33 @@ def test_a_requirement_that_needs_an_unmentioned_login_must_be_confirmed(
     assert result.passed is True
 
 
+def test_being_logged_in_is_always_watched_in_english_and_portuguese(
+    story, story_case, ctx
+) -> None:
+    # The site review (20/12): "Given o usuário está logado" with no login in
+    # the input nor in the assumptions — and no watch_terms in the case.
+    story_case["input"]["description"] = "Quero importar o extrato do banco em CSV."
+    story["acceptance_criteria"][0]["given"] = ["o usuário está logado"]
+    result = story_module_check("no_unconfirmed_dependency", story_case, _record(story), ctx)
+    assert result.passed is False and "logado" in result.detail
+
+    story["acceptance_criteria"][0]["given"] = ["the user is logged in"]
+    result = story_module_check("no_unconfirmed_dependency", story_case, _record(story), ctx)
+    assert result.passed is False and "logged in" in result.detail
+
+    # An assumption about the login, in any of the words, confirms it.
+    story["assumptions"].append("[confirm] The app already has a login")
+    result = story_module_check("no_unconfirmed_dependency", story_case, _record(story), ctx)
+    assert result.passed is True
+
+
+def test_a_login_mentioned_in_the_input_needs_no_assumption(story, story_case, ctx) -> None:
+    # The fixture's description says "after a failed login".
+    story["acceptance_criteria"][0]["given"] = ["a customer who is not logged in"]
+    result = story_module_check("no_unconfirmed_dependency", story_case, _record(story), ctx)
+    assert result.passed is True
+
+
 def test_watch_terms_match_whole_words_only(story, story_case, ctx) -> None:
     story_case["expected"]["watch_terms"] = ["log in"]
     story["definition_of_done"].append("The blog index is updated")

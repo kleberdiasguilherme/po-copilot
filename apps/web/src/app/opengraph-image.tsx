@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-import { HERO_TEXT, OG_ALT } from "./hero";
+import { OG_ALT, OG_TEXT } from "./hero";
 
 export const alt = OG_ALT;
 export const size = { width: 1200, height: 630 };
@@ -38,7 +38,7 @@ export default function Image() {
             color: "rgba(0, 0, 0, 0.7)",
           }}
         >
-          {HERO_TEXT}
+          {OG_TEXT}
         </div>
         <div
           style={{
@@ -54,11 +54,11 @@ export default function Image() {
               width: 12,
               height: 12,
               borderRadius: 9999,
-              background: "#f59e0b",
+              background: "#10b981",
               marginRight: 14,
             }}
           />
-          In active development
+          Live demo — bring your own Anthropic key for real use
         </div>
       </div>
     ),

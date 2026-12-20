@@ -874,7 +874,7 @@ function RisksPanel({ view, disabled, save }: { view: RoadmapView; disabled: boo
                 {r.note && ` · ${r.note}`}
               </span>
             </span>
-            <span className="flex shrink-0 gap-1">
+            <span className="flex shrink-0 flex-wrap justify-end gap-1">
               <button type="button" className={`${SECONDARY} px-2 py-0.5 text-xs`} disabled={disabled} onClick={() => void toggle(r)}>
                 {r.status === "open" ? (r.kind === "decision" ? "Mark decided" : "Close") : "Reopen"}
               </button>
@@ -1139,7 +1139,7 @@ function ObjectivesPanel({ view, disabled, save }: { view: RoadmapView; disabled
                   {usage(view, "objective", o.objective_id)} item(s)
                 </span>
               </span>
-              <span className="flex shrink-0 gap-1">
+              <span className="flex shrink-0 flex-wrap justify-end gap-1">
                 <button
                   type="button"
                   className={`${SECONDARY} px-2 py-0.5 text-xs`}
@@ -1200,7 +1200,7 @@ function ObjectivesPanel({ view, disabled, save }: { view: RoadmapView; disabled
                   {m.how_to_measure && ` · ${m.how_to_measure}`}
                 </span>
               </span>
-              <span className="flex shrink-0 gap-1">
+              <span className="flex shrink-0 flex-wrap justify-end gap-1">
                 <button
                   type="button"
                   className={`${SECONDARY} px-2 py-0.5 text-xs`}
