@@ -73,12 +73,25 @@ NARRATIVE_KEYS = ("problem", "hypothesis", "architecture", "limitations", "learn
 MIN_LIMITATIONS = 3
 MIN_QUESTIONS = 10  # real RAG questions before the "not found" rate becomes a next step
 
+# Who the pilot is (decided on 2026-12-21): one person, the author, until
+# 2027-01-04. Said in both states of the section, because it limits what any
+# pilot number can mean.
+PILOT_END = "2027-01-04"
+PILOT_SCOPE = (
+    "The pilot is one person: the author of this project, using the product as a PO until "
+    f"{PILOT_END}. So it can measure usability and time — how long a reviewable story takes "
+    "against the entry form, how much of each story gets edited — but not adoption, and not "
+    "what other POs think. A pilot run by the person who built the tool is biased toward it; "
+    "read its numbers as a usability check, not as evidence of demand."
+)
+
 # F9-S4 fills the pilot section; until then it is pending.
 PILOT_PENDING = (
     "**Pending.** The invite codes, the entry and exit forms and the per-pilot metrics are "
-    "built (F9-S1), but no pilot has used the product yet. This section is filled from "
-    "`pilot_admin.py report` once at least three pilots have two weeks of use. Until then "
-    "this case makes no claim about time saved, perceived quality or adoption."
+    "built (F9-S1), but the pilot has no usage yet. "
+    + PILOT_SCOPE
+    + " This section is filled from `pilot_admin.py report` when the pilot ends. Until then "
+    "this case makes no claim about time saved or perceived quality."
 )
 
 
@@ -451,7 +464,8 @@ def pilot_section(pilot: dict[str, Any] | None) -> str:
         ["Pilot API cost", usd(summary.get("cost_usd"))],
     ]
     return (
-        "Aggregated over all pilots; no row identifies a person and no text they wrote is "
+        PILOT_SCOPE + "\n\n"
+        "Aggregates only; no row identifies a person and no text they wrote is "
         "included.\n\n" + table(["Metric", "Value", "Source"], [r + [source] for r in rows])
     )
 

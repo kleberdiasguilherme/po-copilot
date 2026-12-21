@@ -5,7 +5,7 @@
 
 **Status:** phases F0–F8 shipped; F9 (pilot and case study) in progress — the pilot has not run yet.
 **Live demo:** https://po-copilot-kleberdias.vercel.app
-**Evidence:** [case study](https://po-copilot-kleberdias.vercel.app/case) (draft) · [cost, latency and usage](https://po-copilot-kleberdias.vercel.app/metrics) · [eval scores](https://po-copilot-kleberdias.vercel.app/evals) · [retrospective](docs/retrospective.md)
+**Evidence:** [case study](https://po-copilot-kleberdias.vercel.app/case) (draft) · [evolution at a glance](https://po-copilot-kleberdias.vercel.app/evolution) · [cost, latency and usage](https://po-copilot-kleberdias.vercel.app/metrics) · [eval scores](https://po-copilot-kleberdias.vercel.app/evals) · [retrospective](docs/retrospective.md)
 **Author:** Kleber Dias Guilherme — [LinkedIn](https://www.linkedin.com/in/kleberdiasguilherme/)
 
 ---
@@ -23,7 +23,7 @@ Every number below has its source next to it, the same rule as the [case study](
 | Worst-case demo spend per day | ~US$0.07 | [ADR-016](docs/adr/ADR-016-demo-limits-for-evaluators.md) |
 | Real demo spend in the month | US$0.0018 | [`/api/metrics` snapshot, 2026-12-21](case/data/metrics-snapshot.json) |
 | Decisions recorded | 16 ADRs, superseded instead of edited | [`docs/adr/`](docs/adr/) |
-| Pilot: time to a reviewable story, perceived quality | **pending** — the pilot has not run | [case study, section 7](docs/case-study.md#7-pilot) |
+| Pilot: time to a reviewable story, perceived quality | **pending** — the pilot is one person, the author, until 2027-01-04: it checks usability and time, not adoption | [case study, section 7](docs/case-study.md#7-pilot) |
 
 What these numbers do **not** say: that the product saves a PO time. That is the pilot's question, and the case study keeps it open until there is data.
 

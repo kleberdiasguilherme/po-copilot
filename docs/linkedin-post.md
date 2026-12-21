@@ -20,7 +20,7 @@ So PO Copilot follows three rules: every claim cites a source or is marked `[con
 
 **Evals.** A prompt or model change cannot merge without an eval report; a regression on a main criterion blocks it in CI _(source: ADR-013)_. The first judged story run, 22 synthetic cases, scored 4.76 on "assumptions marked" _(source: docs/evals/2026-12-17_story_user_story_v3_claude-haiku-5-5.md)_. Some features stayed off the screen because they failed their own rule — a better-looking prompt reached 7 of 8 planted themes against a rule of 8 of 8, and stayed out _(source: docs/evals/2026-12-feedback-themes-v2.md)_.
 
-**What I don't know yet.** Whether it saves a PO time. The pilot (invite codes, entry and exit forms, a cost cap in code) is built and has not run. The case study says so: https://po-copilot-kleberdias.vercel.app/case
+**What I don't know yet.** Whether it saves a PO time. The pilot (invite codes, entry and exit forms, a cost cap in code) is built and has not run — and its only user is me, the author, so it will show usability and time, not demand. The case study says so: https://po-copilot-kleberdias.vercel.app/case
 
 Live demo, evals and the cost panel: https://po-copilot-kleberdias.vercel.app · Code and every decision record: https://github.com/kleberdiasguilherme/po-copilot
 
@@ -40,7 +40,7 @@ Por isso o PO Copilot segue três regras: toda afirmação cita uma fonte ou vem
 
 **Evals.** Uma mudança de prompt ou de modelo não entra sem relatório de eval; uma piora num critério principal é barrada na CI _(source: ADR-013)_. A primeira rodada julgada das stories, com 22 casos sintéticos, tirou 4.76 em "premissas marcadas" _(source: docs/evals/2026-12-17_story_user_story_v3_claude-haiku-5-5.md)_. Algumas funções ficaram fora da tela porque reprovaram na própria regra — um prompt melhor na aparência chegou a 7 of 8 temas plantados contra uma regra de 8 of 8, e ficou de fora _(source: docs/evals/2026-12-feedback-themes-v2.md)_.
 
-**O que ainda não sei.** Se ele economiza tempo de um PO. O piloto (códigos de convite, formulários de entrada e saída, teto de custo no código) está pronto e ainda não rodou. O case diz isso: https://po-copilot-kleberdias.vercel.app/case
+**O que ainda não sei.** Se ele economiza tempo de um PO. O piloto (códigos de convite, formulários de entrada e saída, teto de custo no código) está pronto e ainda não rodou — e o único usuário sou eu, o autor, então ele vai mostrar usabilidade e tempo, não demanda. O case diz isso: https://po-copilot-kleberdias.vercel.app/case
 
 Demo, evals e o painel de custo: https://po-copilot-kleberdias.vercel.app · Código e todas as decisões registradas: https://github.com/kleberdiasguilherme/po-copilot
 

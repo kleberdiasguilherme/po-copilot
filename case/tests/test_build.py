@@ -220,9 +220,21 @@ def test_the_pilot_section_is_pending_without_usage(pilot):
     case = make(pilot=pilot)
     section = case.split("## 7. Pilot", 1)[1].split("## 8.", 1)[0]
     assert "**Pending.**" in section
-    assert not any(ch.isdigit() for ch in section.replace("F9-S1", ""))
+    # No number before there is data; the only digits are the session id and the end date.
+    plain = section.replace("F9-S1", "").replace(build.PILOT_END, "")
+    assert not any(ch.isdigit() for ch in plain)
     assert "pilot pending" in case
     assert any("Run the pilot" in line for line in case.splitlines())
+
+
+@pytest.mark.parametrize("pilot", [None, PILOT_EMPTY, "used"])
+def test_the_pilot_section_says_who_the_pilot_is_in_both_states(pilot):
+    case = make(pilot=PILOT_USED if pilot == "used" else pilot)
+    section = case.split("## 7. Pilot", 1)[1].split("## 8.", 1)[0]
+    assert "one person: the author of this project" in section
+    assert f"until {build.PILOT_END}" in section
+    assert "not adoption" in section
+    assert "three pilots" not in case  # the old rule (before 2026-12-21)
 
 
 def test_the_pilot_section_shows_aggregates_only_never_a_pilot_row():

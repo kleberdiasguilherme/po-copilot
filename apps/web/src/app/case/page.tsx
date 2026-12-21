@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { anchor, parseBlocks, parseInline, splitTitle, type Block, type Inline } from "./markdown";
 import { PrintButton } from "./print-button";
@@ -43,6 +44,11 @@ export default function CasePage() {
         </h1>
         <PrintButton />
       </header>
+      <p className="mt-3 text-sm print:hidden">
+        <Link className="underline underline-offset-2" href="/evolution">
+          See the evolution at a glance — phases, backlog and decisions →
+        </Link>
+      </p>
 
       {text === null ? (
         <p role="alert" className="mt-8 rounded-lg border border-amber-500/40 bg-amber-50 p-4 text-sm dark:bg-amber-950/30">
