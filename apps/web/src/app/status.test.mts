@@ -47,7 +47,9 @@ test("every status has a label and every module a done criterion", () => {
 
 test("every module without its own page resolves to a planned page (no 404)", () => {
   const planned = plannedModules();
-  assert.equal(planned.length, 1);
+  // Desde a F9-S2 todo modulo tem pagina propria; a rota /[module] fica para
+  // um modulo novo que entre como planned.
+  assert.equal(planned.length, 0);
   for (const item of planned) {
     assert.notEqual(item.status, "live", `${item.slug} is live but has no page`);
     assert.equal(findPlannedModule(item.href.slice(1)), item);
@@ -71,6 +73,15 @@ test("only the home, RAG context, the User Story Generator, Feedback, Backlog, R
       "metrics",
     ],
   );
+});
+
+test("Case has its own page and is a draft (building) until the pilot, since F9 Session 2", () => {
+  const item = MODULES.find((m) => m.slug === "case");
+  assert.equal(item?.href, "/case");
+  assert.equal(item?.status, "building");
+  assert.equal(findPlannedModule("case"), undefined);
+  assert.match(item?.summary ?? "", /every number with its source/);
+  assert.match(item?.summary ?? "", /pilot results are not yet in it/);
 });
 
 test("Metrics has its own page and is live since F8 Session 1", () => {
@@ -155,7 +166,7 @@ test("the home describes the product that is live, not only the generator (revie
   assert.match(YOU_ARE_HERE.home.why, new RegExp(`${live - 1} modules are live`));
   for (const text of [HERO_TEXT, HERO_BADGE, OG_TEXT]) {
     assert.doesNotMatch(text, /active development|only the User Story/i);
-    // Case continua planned: a home nao o anuncia.
+    // Case e rascunho (building) ate o piloto: a home nao o anuncia.
     assert.doesNotMatch(text, /\bcase\b/i);
   }
   assert.match(HERO_BADGE, /documents/);

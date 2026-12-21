@@ -1,0 +1,10 @@
+# Same rules as evals/ruff.toml: `ruff check case` and `ruff format --check case`
+# run from the repo root in CI.
+target-version = "py313"
+line-length = 100
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[lint.isort]
+known-first-party = ["case"]
