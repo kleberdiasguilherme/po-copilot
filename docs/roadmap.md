@@ -19,7 +19,7 @@ Status legend: ✅ live · 🚧 in progress · 🔨 planned
 | 8 | F6 Evals and quality | 🚧 In progress | A prompt or model change requires an eval report in the PR |
 | 9 | F7 Agents with approval | 🚧 In progress | No external action without approval; everything auditable |
 | 10 | F8 Production, cost, guardrails | 🚧 In progress | Cost, quality and value on the same dashboard |
-| 11 | F9 Pilot and case study | 🚧 In progress (pilot invites and forms live; case study draft v0 at `/case`, built from the records; the pilot and the portfolio are next) | A case with evidence, limitations and next steps |
+| 11 | F9 Pilot and case study | 🚧 In progress (pilot invites and forms live; case study draft v0 at `/case`, built from the records; portfolio drafts — README "What the numbers say", LinkedIn post, CV lines, retrospective — every number sourced; the pilot is next) | A case with evidence, limitations and next steps |
 
 User stories continue from US-037. F0 covers US-037 to US-043; F0B covers US-044 to US-047.
 
