@@ -376,6 +376,7 @@ def test_the_export_has_numbers_and_choices_never_text(pg: Database) -> None:
             pilot.ExitForm(
                 rating_story=5,
                 rating_backlog=3,
+                rating_metrics=4,
                 would_use_again="yes",
                 missing="SECRET-MISSING-TEXT about export to our tracker",
                 quote_permission="with_name",
@@ -418,6 +419,10 @@ def test_the_export_has_numbers_and_choices_never_text(pg: Database) -> None:
     assert summary["median_minutes_per_story_before"] == 60
     assert summary["mean_rating_by_module"]["backlog"] == 3
     assert summary["mean_rating_by_module"]["rag"] is None
+    # Migration 021: the panels that call no model are rated too.
+    assert first["exit"]["ratings"]["metrics"] == 4
+    assert summary["mean_rating_by_module"]["metrics"] == 4
+    assert summary["mean_rating_by_module"]["evals"] is None
     assert summary["would_use_again"] == {"yes": 1, "maybe": 0, "no": 0}
 
 

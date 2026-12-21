@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   entryProblem,
+  EXIT_FORM_WHEN,
   exitBody,
   exitProblem,
   INVITE_HEADER,
@@ -12,6 +13,7 @@ import {
   pilotExhausted,
   pilotHeaders,
   pilotModeText,
+  RATED_MODULES,
   readInviteCode,
   writeInviteCode,
   type ExitForm,
@@ -116,4 +118,21 @@ test("the exit body sends the name only with permission, and only the ratings gi
   assert.equal(exitBody(named).quote_name, "Pat Example");
   assert.match(exitProblem({ ...named, quote_name: " " }) ?? "", /name/);
   assert.match(exitProblem({ ...form, would_use_again: "" }) ?? "", /again/);
+});
+
+test("the exit form rates Metrics & costs and Evals, and says it is sent once, at the end", () => {
+  const modules = RATED_MODULES.map(([m]) => m);
+  assert.deepEqual(modules, ["story", "rag", "feedback", "backlog", "roadmap", "workflow", "metrics", "evals"]);
+  const form: ExitForm = {
+    ratings: { metrics: 4, evals: 2 },
+    would_use_again: "maybe",
+    missing: "",
+    quote_permission: "no",
+    quote_name: "",
+  };
+  const body = exitBody(form);
+  assert.equal(body.rating_metrics, 4);
+  assert.equal(body.rating_evals, 2);
+  assert.match(EXIT_FORM_WHEN, /once, at the end of the pilot/);
+  assert.match(EXIT_FORM_WHEN, /not on the first day/);
 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { loadSample, SAMPLE_BUTTON, SAMPLE_DOCUMENT, sampleLoadedNote } from "../samples";
 import { YOU_ARE_HERE } from "../status";
 import { markAwake, wakeApi } from "../wake";
 import { YouAreHere } from "../you-are-here";
@@ -256,6 +257,20 @@ export function ContextWorkspace() {
       link.remove();
       URL.revokeObjectURL(url);
     });
+  }
+
+  async function fillWithSample() {
+    setError(null);
+    try {
+      const sampleText = await loadSample(SAMPLE_DOCUMENT);
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      setTitle(SAMPLE_DOCUMENT.title);
+      setText(sampleText);
+      setUploadNote(sampleLoadedNote(SAMPLE_DOCUMENT, "Add document"));
+    } catch {
+      setError("Could not load the sample. Try again.");
+    }
   }
 
   function addDocument(event: FormEvent) {
@@ -575,6 +590,19 @@ export function ContextWorkspace() {
               </p>
             ) : (
               <form onSubmit={addDocument} className="mt-3 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <button
+                    type="button"
+                    className="rounded-lg border border-black/15 px-3 py-1.5 text-sm hover:bg-black/5 disabled:opacity-60 dark:border-white/20 dark:hover:bg-white/10"
+                    disabled={busy !== null}
+                    onClick={() => void fillWithSample()}
+                  >
+                    {SAMPLE_BUTTON}
+                  </button>
+                  <span className="text-black/60 dark:text-white/60">
+                    Synthetic: an invented subscription policy. Loading it calls no AI model.
+                  </span>
+                </div>
                 <label className="block text-sm">
                   <span className="text-black/70 dark:text-white/70">Title</span>
                   <input

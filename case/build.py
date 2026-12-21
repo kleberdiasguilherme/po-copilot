@@ -57,6 +57,18 @@ EVAL_MODULES = [
     ("roadmap", "Roadmap"),
 ]
 
+# The modules the pilot exit form rates (apps/api/app/pilot.py RATED_MODULES).
+RATED_MODULE_LABELS = {
+    "story": "User Story Generator",
+    "rag": "RAG context",
+    "feedback": "Feedback Synthesizer",
+    "backlog": "Backlog",
+    "roadmap": "Roadmap",
+    "workflow": "Workflow with approvals",
+    "metrics": "Metrics & costs",
+    "evals": "Evals",
+}
+
 NARRATIVE_KEYS = ("problem", "hypothesis", "architecture", "limitations", "learned")
 MIN_LIMITATIONS = 3
 MIN_QUESTIONS = 10  # real RAG questions before the "not found" rate becomes a next step
@@ -426,7 +438,8 @@ def pilot_section(pilot: dict[str, Any] | None) -> str:
     ]
     for module, rating in (summary.get("mean_rating_by_module") or {}).items():
         if rating is not None:
-            rows.append([f"Mean usefulness, {module} (1–5, exit form)", f"{rating:.1f}"])
+            name = RATED_MODULE_LABELS.get(module, module)
+            rows.append([f"Mean usefulness, {name} (1–5, exit form)", f"{rating:.1f}"])
     again = summary.get("would_use_again") or {}
     rows += [
         [

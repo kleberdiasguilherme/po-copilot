@@ -15,8 +15,10 @@ what is missing. No company pilots (they would need a contract and real data), n
 - The code is kept only as a SHA-256 hash. The pilot pastes it on **`/pilot`**; it stays in their
   browser and goes in the `X-Invite-Code` header. The mode shows as **Pilot**.
 - **Forms** on `/pilot` (US-091): an entry form once (role, team size, minutes to write a
-  reviewable story today, tool) and an exit form at the end (usefulness per module 1–5, would use
-  again, what was missing, permission to quote: no / anonymous / with name).
+  reviewable story today, tool) and an exit form sent once, at the end of the pilot (usefulness
+  1–5 or "did not use" for each module — including the Metrics & costs panel and the Evals page,
+  migration 021 — would use again, what was missing, permission to quote: no / anonymous / with
+  name). The form says at the top that it is sent at the end, not on the first day.
 - **Automatic numbers per pilot** (US-091), never text:
   - time from the first use to the **first approved story** — a story copied or exported on
     `/user-story`, or a package approved in `/workflow`;

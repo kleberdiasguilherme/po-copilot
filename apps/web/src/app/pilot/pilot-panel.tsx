@@ -10,6 +10,7 @@ import { browserStorage } from "../user-story/saved";
 import { modelLabel } from "../user-story/byok";
 import {
   entryProblem,
+  EXIT_FORM_WHEN,
   exitBody,
   exitProblem,
   normalizeCode,
@@ -401,6 +402,12 @@ function ExitSection({ code, done, onSent }: { code: string; done: boolean; onSe
       <h2 id="exit-title" className="text-lg font-semibold">
         2. Exit form (at the end of the pilot, 3 minutes)
       </h2>
+      <p
+        role="note"
+        className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-black/80 dark:text-white/80"
+      >
+        {EXIT_FORM_WHEN}
+      </p>
       {done && !open && (
         <p className="mt-2 text-sm">✓ Sent. Thank you! Sending it again replaces your answers.</p>
       )}

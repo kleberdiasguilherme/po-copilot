@@ -77,7 +77,7 @@ PILOT_USED = {
         "median_minutes_per_story_before": 45,
         "median_minutes_to_first_approved_story": 12,
         "mean_share_of_sections_edited": 0.3,
-        "mean_rating_by_module": {"story": 4.3, "rag": None},
+        "mean_rating_by_module": {"story": 4.3, "rag": None, "metrics": 3.5, "evals": None},
         "would_use_again": {"yes": 2, "maybe": 1, "no": 0},
         "generations": 120,
         "decisions": 9,
@@ -231,6 +231,9 @@ def test_the_pilot_section_shows_aggregates_only_never_a_pilot_row():
     assert "**Pending.**" not in section
     assert "| Median minutes to the first approved story | 12 |" in section
     assert "2 / 1 / 0" in section
+    assert "| Mean usefulness, User Story Generator (1–5, exit form) | 4.3 |" in section
+    assert "| Mean usefulness, Metrics & costs (1–5, exit form) | 3.5 |" in section
+    assert "Evals (1–5" not in section  # not rated: no row
     assert "pilot-1" not in case  # the per-pilot rows are never read
     assert build.check_sources(case) == []
 
