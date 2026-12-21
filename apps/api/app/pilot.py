@@ -50,6 +50,9 @@ CODE_PATTERN = re.compile(r"^PC-[A-Z0-9]{4}-[A-Z0-9]{4}$")
 LABEL_PATTERN = re.compile(r"^[a-z0-9-]{1,40}$")
 
 MODULES = ("story", "rag", "feedback", "backlog", "roadmap", "workflow")
+# What the exit form rates: the modules plus the pages that call no model
+# (migration 021).
+RATED_MODULES = (*MODULES, "metrics", "evals")
 ActivityKind = Literal["story_saved", "story_approved", "decision"]
 Refusal = Literal["total_cap", "invite_cap", "daily_quota"]
 
@@ -208,6 +211,8 @@ class ExitForm(BaseModel):
     rating_backlog: Rating = Field(default=None, ge=1, le=5)
     rating_roadmap: Rating = Field(default=None, ge=1, le=5)
     rating_workflow: Rating = Field(default=None, ge=1, le=5)
+    rating_metrics: Rating = Field(default=None, ge=1, le=5)
+    rating_evals: Rating = Field(default=None, ge=1, le=5)
     would_use_again: Literal["yes", "maybe", "no"]
     missing: str = Field(default="", max_length=2000)
     quote_permission: Literal["no", "anonymous", "with_name"]
@@ -225,7 +230,7 @@ class ExitForm(BaseModel):
         return self
 
 
-RATING_FIELDS = tuple(f"rating_{m}" for m in MODULES)
+RATING_FIELDS = tuple(f"rating_{m}" for m in RATED_MODULES)
 
 
 def save_entry(conn: psycopg.Connection, invite_id: uuid.UUID, form: EntryForm) -> bool:
@@ -417,7 +422,7 @@ def aggregate(conn: psycopg.Connection, now: datetime) -> dict[str, Any]:
 
     ratings: dict[str, float | None] = {
         m: _mean([p["exit"]["ratings"][m] for p in pilots if p["exit"] and p["exit"]["ratings"][m]])
-        for m in MODULES
+        for m in RATED_MODULES
     }
     would = [p["exit"]["would_use_again"] for p in pilots if p["exit"]]
     return {
@@ -510,9 +515,9 @@ def _pilot_numbers(
         "days_with_activity": len(days),
         "exit": (
             {
-                "ratings": dict(zip(MODULES, exit_row[: len(MODULES)], strict=True)),
-                "would_use_again": exit_row[len(MODULES)],
-                "quote_permission": exit_row[len(MODULES) + 1],
+                "ratings": dict(zip(RATED_MODULES, exit_row[: len(RATED_MODULES)], strict=True)),
+                "would_use_again": exit_row[len(RATED_MODULES)],
+                "quote_permission": exit_row[len(RATED_MODULES) + 1],
             }
             if exit_row
             else None

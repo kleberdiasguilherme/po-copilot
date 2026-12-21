@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { readWorkspace, workspaceHeaders, writeWorkspace, type WorkspaceCredentials } from "../context/workspace";
+import { loadSample, SAMPLE_BUTTON, SAMPLE_FEEDBACK, sampleLoadedNote } from "../samples";
 import { YOU_ARE_HERE } from "../status";
 import { browserStorage } from "../user-story/saved";
 import { markAwake, wakeApi } from "../wake";
@@ -124,6 +125,20 @@ export function FeedbackWorkspace() {
     setFormat(nextFormat);
     setFileName(file.name);
     setNewContent(await file.text(), nextFormat);
+  }
+
+  async function fillWithSample() {
+    setError(null);
+    try {
+      const text = await loadSample(SAMPLE_FEEDBACK);
+      if (fileRef.current) fileRef.current.value = "";
+      setFormat("csv");
+      setFileName(SAMPLE_FEEDBACK.fileName);
+      setNewContent(text, "csv");
+      setNote(sampleLoadedNote(SAMPLE_FEEDBACK, "Import"));
+    } catch {
+      setError("Could not load the sample. Try again.");
+    }
   }
 
   async function ensureAwake(): Promise<boolean> {
@@ -286,7 +301,8 @@ export function FeedbackWorkspace() {
       <p className="mt-2 text-sm text-black/60 dark:text-white/60">
         Then generate themes: similar rows are grouped in code, and each theme comes with quotes
         you can open to the original row and opportunities labelled by strength of evidence.
-        Turning an opportunity into a story is coming next.
+        Each opportunity has a &ldquo;Create story from opportunity&rdquo; button that opens the
+        User Story Generator with the cited rows as sources.
       </p>
 
       {!API_URL && (
@@ -352,6 +368,19 @@ export function FeedbackWorkspace() {
                   onChange={(e) => void chooseFile(e.target.files?.[0])}
                 />
               </label>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <button
+                  type="button"
+                  className="rounded-lg border border-black/15 px-3 py-1.5 text-sm hover:bg-black/5 disabled:opacity-60 dark:border-white/20 dark:hover:bg-white/10"
+                  disabled={busy !== null}
+                  onClick={() => void fillWithSample()}
+                >
+                  {SAMPLE_BUTTON}
+                </button>
+                <span className="text-black/60 dark:text-white/60">
+                  Synthetic: 300 invented SaaS comments. Loading it calls no AI model.
+                </span>
+              </div>
 
               <fieldset className="text-sm">
                 <legend className="text-black/70 dark:text-white/70">…or paste it as</legend>
@@ -526,7 +555,8 @@ export function FeedbackWorkspace() {
               </p>
             ) : list.summary.total === 0 ? (
               <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-                Nothing imported yet. Try the synthetic dataset in the repository{" "}
+                Nothing imported yet. No CSV at hand? Click <strong>{SAMPLE_BUTTON}</strong> above
+                to load the synthetic dataset of the repository{" "}
                 {/* break-all (revisao de 20/12): o caminho inteiro numa linha so
                     passava dos 375 px do celular. */}
                 (<code className="break-all">evals/fixtures/feedback/saas_feedback_synthetic.csv</code>).

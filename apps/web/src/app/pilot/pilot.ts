@@ -115,7 +115,13 @@ export const RATED_MODULES = [
   ["backlog", "Backlog"],
   ["roadmap", "Roadmap"],
   ["workflow", "Workflow with approvals"],
+  ["metrics", "Metrics & costs"],
+  ["evals", "Evals (AI quality page)"],
 ] as const;
+
+/** Shown at the top of the exit form: it is the "after", sent at the end. */
+export const EXIT_FORM_WHEN =
+  "Send this form once, at the end of the pilot — after your last day of use, not on the first day. Your ratings are the “after” of the pilot.";
 
 export type EntryForm = {
   role: string;

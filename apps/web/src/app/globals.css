@@ -24,3 +24,28 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+/*
+ * Lista aberta dos <select> (teste do piloto, 21/12): no tema escuro, o
+ * Windows (Chrome/Edge) desenhava as opcoes com fundo branco e o texto claro
+ * herdado do select — quase ilegivel. color-scheme faz o navegador desenhar
+ * os controles nativos no tema certo, e a cor explicita das opcoes garante o
+ * contraste (>= 4.5:1, conferido em select-contrast.test.mts) em todo select
+ * do site, inclusive os com bg-transparent. Fora de @layer de proposito: uma
+ * classe utilitaria num <option> nao consegue desfazer isso.
+ */
+:root {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+}
+
+select option,
+select optgroup {
+  background-color: var(--background);
+  color: var(--foreground);
+}
