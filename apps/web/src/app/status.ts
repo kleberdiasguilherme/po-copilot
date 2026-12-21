@@ -40,6 +40,7 @@ const BUILT_ROUTES = new Set([
   "/evals",
   "/workflow",
   "/metrics",
+  "/case",
 ]);
 
 export const MODULES: Module[] = [
@@ -172,11 +173,14 @@ export const MODULES: Module[] = [
   {
     slug: "case",
     label: "Case",
+    // Building desde a F9-S2 (US-092): o case v0, gerado por `python -m
+    // case.build` dos ADRs, evals e /metrics. Falta o piloto (F9-S4) e a
+    // revisao do Kleber; so entao vira live.
     href: "/case",
-    status: "planned",
+    status: "building",
     phase: "F9",
     summary:
-      "Will publish a case study built from real pilot usage, with its limitations.",
+      "A draft case study built from the project's records — decisions, evals, metrics and limitations, every number with its source. The pilot results are not yet in it: that section comes after the pilot.",
     doneWhen: [
       "The case cites evidence from the pilot, its limitations and next steps.",
     ],

@@ -93,6 +93,14 @@ jobs:
       - name: Tests of the checks
         run: python -m pytest evals/tests -q -p no:cacheprovider
 
+      # F9-S2 (US-092): the case study builder. Standard library too, no
+      # network: it reads the repo's ADRs, history and saved snapshots.
+      - name: Case builder — lint and format (ruff)
+        run: ruff check case && ruff format --check case
+
+      - name: Case builder — tests, and the committed case keeps every number sourced
+        run: python -m pytest case/tests -q -p no:cacheprovider
+
   mcp:
     name: MCP server — ruff + pytest (no network)
     runs-on: ubuntu-latest
