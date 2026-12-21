@@ -1,7 +1,13 @@
 # Pilot playbook (F9)
 
-A small pilot: **3 to 5 POs/PMs, 2 to 3 weeks of use**, to measure whether PO Copilot saves time and
-what is missing. No company pilots (they would need a contract and real data), no monetization.
+A small pilot, to measure whether PO Copilot saves time and what is missing. No company pilots
+(they would need a contract and real data), no monetization.
+
+**Who the pilot is (decided on 2026-12-21):** one person — the author of the project, using the
+product as a PO with the invite `pilot-1` until **2027-01-04**. The original plan was 3 to 5
+POs/PMs for 2 to 3 weeks; the tooling below still supports that (5 invites exist), but the case
+study reports a one-person pilot run by the person who built the tool. It measures usability and
+time, not adoption, and the case says so (section 7).
 
 ## How it works
 

@@ -19,7 +19,7 @@ An AI product-management tool earns trust when three things hold:
 - **The model does not do the arithmetic.** Rankings, clusters and counts are computed in code; the model names, explains and drafts, and what it says about numbers is checked against the table.
 - **Nothing leaves the tool without a person approving it.** The AI prepares; the human approves, edits or discards each step, and that is recorded.
 
-If that holds, a PO gets a reviewable draft faster without giving up control. The evals test the "trustworthy" half. The pilot is what tests the "faster" half, and it has not run yet (see section 7).
+If that holds, a PO gets a reviewable draft faster without giving up control. The evals test the "trustworthy" half. The pilot is what tests the "faster" half, for one user only — the author — and it has not run yet (see section 7).
 
 ## 3. Architecture
 
@@ -113,7 +113,7 @@ The `/metrics` panel aggregates the product's own usage events — no text, work
 
 ## 7. Pilot
 
-**Pending.** The invite codes, the entry and exit forms and the per-pilot metrics are built (F9-S1), but no pilot has used the product yet. This section is filled from `pilot_admin.py report` once at least three pilots have two weeks of use. Until then this case makes no claim about time saved, perceived quality or adoption.
+**Pending.** The invite codes, the entry and exit forms and the per-pilot metrics are built (F9-S1), but the pilot has no usage yet. The pilot is one person: the author of this project, using the product as a PO until 2027-01-04. So it can measure usability and time — how long a reviewable story takes against the entry form, how much of each story gets edited — but not adoption, and not what other POs think. A pilot run by the person who built the tool is biased toward it; read its numbers as a usability check, not as evidence of demand. This section is filled from `pilot_admin.py report` when the pilot ends. Until then this case makes no claim about time saved or perceived quality.
 
 ## 8. Limitations
 
@@ -122,7 +122,7 @@ The `/metrics` panel aggregates the product's own usage events — no text, work
 - **Two refine actions are weaker than they look.** "Remove assumptions" failed twice and is not on the screen; "Shorten" passes, but cut both sections by about 5% against a target of about 70% _(source: [docs/evals/2026-12-story-refine-v2.md](https://github.com/kleberdiasguilherme/po-copilot/blob/main/docs/evals/2026-12-story-refine-v2.md))_. *Learned:* a loose pass criterion ("shorter") lets a disappointing feature through; the next gate has to be stricter.
 - **Prompt rules are followed most of the time, not always.** With the "no hidden dependency" rule in the prompt, one story still put "logged in" in a Given step with login missing from its assumptions _(source: [docs/evals/2026-12-thinking-disabled.md](https://github.com/kleberdiasguilherme/po-copilot/blob/main/docs/evals/2026-12-thinking-disabled.md))_. *Learned:* what matters gets a deterministic check in code as well, not only an instruction.
 - **The evals are narrow.** Synthetic cases written by the author, one judge, and only one module with an accepted judged run so far _(source: [evals/history.csv](https://github.com/kleberdiasguilherme/po-copilot/blob/main/evals/history.csv), ADR-013)_. *Learned:* the gate prevents silent regressions; it does not prove the product is good for real users.
-- **No real usage yet.** The metrics in section 6 are the author's tests and a few visitors, and the pilot has not run. *Learned:* this case shows engineering and product judgment, not product–market fit — and says so.
+- **No real usage yet.** The metrics in section 6 are the author's tests and a few visitors, and the pilot has not run. When it does, it is one person, the author of the project, so it checks usability and time, not adoption. *Learned:* this case shows engineering and product judgment, not product–market fit — and says so.
 - **The demo limits live in memory on one instance.** A restart resets the counters; the prepaid balance is the only hard ceiling _(source: [ADR-016](https://github.com/kleberdiasguilherme/po-copilot/blob/main/docs/adr/ADR-016-demo-limits-for-evaluators.md))_. *Learned:* acceptable for a free demo; a paid product would need a shared store.
 
 ## 9. What I learned

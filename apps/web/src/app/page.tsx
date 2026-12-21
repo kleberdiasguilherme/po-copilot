@@ -143,6 +143,12 @@ export default function Home() {
                 <LinkedInIcon />
                 Kleber Dias Guilherme
               </a>
+              <Link
+                href="/evolution"
+                className="inline-flex items-center gap-2 underline-offset-4 hover:text-black hover:underline dark:hover:text-white"
+              >
+                How it evolved <span aria-hidden="true">→</span>
+              </Link>
             </div>
           </div>
 

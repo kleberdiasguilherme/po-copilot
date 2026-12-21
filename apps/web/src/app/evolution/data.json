@@ -1,0 +1,1351 @@
+{
+  "built_from": {
+    "last_merge": "2026-12-21",
+    "last_pr": 137,
+    "script": "python -m case.evolution"
+  },
+  "repo": "https://github.com/kleberdiasguilherme/po-copilot",
+  "sessions": {
+    "done": 44,
+    "total": 45
+  },
+  "pilot_end": "2027-01-04",
+  "track": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F7",
+    "F8",
+    "F6",
+    "F9"
+  ],
+  "state": {
+    "you_are_here": {
+      "en": "Pilot running: the author uses PO Copilot as a PO until 2027-01-04.",
+      "pt": "Piloto rodando: o autor usa o PO Copilot como PO até 2027-01-04."
+    },
+    "next_step": {
+      "en": "Send the exit form at the end of the pilot, then fill the case's pilot section with its numbers.",
+      "pt": "Enviar o formulário de saída no fim do piloto e preencher a seção do piloto no case com os números."
+    },
+    "why": {
+      "en": "The evals show the output can be trusted; only real use shows whether it is faster. That half of the hypothesis is still open.",
+      "pt": "As evals mostram que a saída é confiável; só o uso real mostra se é mais rápido. Essa metade da hipótese continua aberta."
+    },
+    "done_when": {
+      "en": "The case cites the pilot's numbers with their limit: one user, the author.",
+      "pt": "O case cita os números do piloto com o limite deles: um usuário, o autor."
+    },
+    "not_live": {
+      "en": "The final case study: it is a draft until the pilot ends (2027-01-04) and the author reviews it.",
+      "pt": "O case final: é rascunho até o fim do piloto (2027-01-04) e a revisão do autor."
+    }
+  },
+  "modules": [
+    {
+      "label": "RAG context",
+      "status": "live"
+    },
+    {
+      "label": "User stories",
+      "status": "live"
+    },
+    {
+      "label": "Feedback",
+      "status": "live"
+    },
+    {
+      "label": "Backlog",
+      "status": "live"
+    },
+    {
+      "label": "Roadmap",
+      "status": "live"
+    },
+    {
+      "label": "Evals",
+      "status": "live"
+    },
+    {
+      "label": "Workflow",
+      "status": "live"
+    },
+    {
+      "label": "Metrics & costs",
+      "status": "live"
+    },
+    {
+      "label": "Case",
+      "status": "building"
+    }
+  ],
+  "phases": [
+    {
+      "id": "F0",
+      "title": {
+        "en": "Trust in the first module",
+        "pt": "Confiança no primeiro módulo"
+      },
+      "chip": null,
+      "proves": {
+        "en": "A visitor understands the product in 30 s; nothing is lost on reload; assumptions are marked.",
+        "pt": "O visitante entende o produto em 30 s; nada some no reload; premissas marcadas."
+      },
+      "status": "done",
+      "sessions": 4,
+      "sessions_done": 4,
+      "first_merge": "2026-12-16",
+      "last_merge": "2026-12-16",
+      "prs": [
+        {
+          "number": 32,
+          "title": "honest home, persistent navigation and 'You are here'",
+          "date": "2026-12-16"
+        },
+        {
+          "number": 34,
+          "title": "input that teaches — examples, explained validation, privacy microcopy",
+          "date": "2026-12-16"
+        },
+        {
+          "number": 36,
+          "title": "story output separates facts, assumptions and open questions",
+          "date": "2026-12-16"
+        },
+        {
+          "number": 40,
+          "title": "keep work across reloads, copy per section, feedback vote",
+          "date": "2026-12-16"
+        }
+      ],
+      "result": {
+        "en": "Story prompt v2 moved invented channels, SLAs and thresholds into [confirm] assumptions, at ~1.8× the tokens of v1.",
+        "pt": "O prompt v2 da story levou canais, SLAs e limites inventados para premissas [confirm], com ~1,8× os tokens do v1."
+      },
+      "source": "docs/evals/2026-12-user-story-v2-vs-v1.md"
+    },
+    {
+      "id": "F0B",
+      "title": {
+        "en": "Cost and bring your own AI",
+        "pt": "Custo e traga sua IA"
+      },
+      "chip": null,
+      "proves": {
+        "en": "The demo runs on a cheap model with a ceiling; a user's own key works and is never stored.",
+        "pt": "O demo roda num modelo barato com teto; a chave do usuário funciona e nunca é gravada."
+      },
+      "status": "done",
+      "sessions": 3,
+      "sessions_done": 3,
+      "first_merge": "2026-12-16",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 42,
+          "title": "demo model chosen by mini-eval; what to do next after generating",
+          "date": "2026-12-16"
+        },
+        {
+          "number": 44,
+          "title": "bring your own Anthropic key on the API",
+          "date": "2026-12-16"
+        },
+        {
+          "number": 47,
+          "title": "bring your own key on the screen, visible demo quota",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 49,
+          "title": "thinking disabled, prompt v2.1 live, demo on Haiku 5.5",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "20 of 20 valid stories with thinking off; Haiku 4.68 vs Sonnet 4.82 at 1/24 of the cost (US$0.0009 vs US$0.0214 per story).",
+        "pt": "20 de 20 stories válidas sem raciocínio; Haiku 4,68 x Sonnet 4,82 a 1/24 do custo (US$0,0009 x US$0,0214 por story)."
+      },
+      "source": "docs/evals/2026-12-thinking-disabled.md"
+    },
+    {
+      "id": "F1",
+      "title": {
+        "en": "RAG with sources",
+        "pt": "RAG com fontes"
+      },
+      "chip": {
+        "en": "RAG with sources",
+        "pt": "RAG com fontes"
+      },
+      "proves": {
+        "en": "An answer quotes its passage, or says “not found” instead of inventing.",
+        "pt": "A resposta cita o trecho, ou diz “não encontrei” em vez de inventar."
+      },
+      "status": "done",
+      "sessions": 5,
+      "sessions_done": 5,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 51,
+          "title": "verify Neon + pgvector and Voyage, ADR-001 retrieval",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 54,
+          "title": "schema, migrations, anonymous workspaces, pgvector in CI",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 56,
+          "title": "document ingestion with chunking, Voyage embeddings and a personal-data warning",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 58,
+          "title": "ask with verified citations and the /context screen",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 61,
+          "title": "remove and reindex documents, rag_queries log with vote, RAG seed evals",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "RAG seed 10/10: the 4 questions outside the documents came back “not enough evidence”.",
+        "pt": "Semente do RAG 10/10: as 4 perguntas fora dos documentos voltaram “not enough evidence”."
+      },
+      "source": "docs/evals/2026-12-rag-seed.md"
+    },
+    {
+      "id": "F2",
+      "title": {
+        "en": "Story with evidence",
+        "pt": "Story com evidência"
+      },
+      "chip": {
+        "en": "Story with evidence",
+        "pt": "Story com evidência"
+      },
+      "proves": {
+        "en": "Every statement has a source or is marked as an assumption.",
+        "pt": "Cada afirmação tem fonte ou está marcada como premissa."
+      },
+      "status": "done",
+      "sessions": 5,
+      "sessions_done": 5,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 63,
+          "title": "sources and optional fields in the story generator",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 65,
+          "title": "story output v3 with checked evidence and slicing",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 67,
+          "title": "inline editing of the story with provenance",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 70,
+          "title": "section refinement and story versions with comparison",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 72,
+          "title": "export to Markdown, JSON, Jira, Azure DevOps and Linear (US-059); refine v2",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "Story v3, with quotes checked word for word, passed all 7 rules of its eval and went live.",
+        "pt": "A story v3, com citações conferidas palavra por palavra, passou nas 7 regras da eval e foi ao ar."
+      },
+      "source": "docs/evals/2026-12-story-v3-evidence.md"
+    },
+    {
+      "id": "F3",
+      "title": {
+        "en": "Feedback synthesizer",
+        "pt": "Sintetizador de feedback"
+      },
+      "chip": {
+        "en": "Feedback",
+        "pt": "Feedback"
+      },
+      "proves": {
+        "en": "Every opportunity traces back to the original feedback rows.",
+        "pt": "Toda oportunidade leva às linhas originais do feedback."
+      },
+      "status": "done",
+      "sessions": 4,
+      "sessions_done": 4,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 74,
+          "title": "synthetic feedback dataset with planted themes",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 76,
+          "title": "import and clean raw feedback with column mapping",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 79,
+          "title": "themes and opportunities with checked quotes",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 81,
+          "title": "opportunity to story with traceable feedback rows",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "8 of 8 planted themes found by clustering in code; the model only names them.",
+        "pt": "8 de 8 temas plantados encontrados pelo agrupamento no código; o modelo só dá o nome."
+      },
+      "source": "docs/evals/2026-12-feedback-themes.md"
+    },
+    {
+      "id": "F4",
+      "title": {
+        "en": "Explainable backlog",
+        "pt": "Backlog explicável"
+      },
+      "chip": {
+        "en": "Backlog",
+        "pt": "Backlog"
+      },
+      "proves": {
+        "en": "The ranking explains each position; the human decision is recorded.",
+        "pt": "O ranking explica cada posição; a decisão humana fica registrada."
+      },
+      "status": "done",
+      "sessions": 4,
+      "sessions_done": 4,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 83,
+          "title": "backlog items with per-field provenance, CSV import and links",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 85,
+          "title": "explainable backlog ranking — RICE/WSJF in code, AI suggestions and verified rationale",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 87,
+          "title": "instant ranking recalculation and per-item sensitivity, no model",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 90,
+          "title": "human decisions on the ranking with a mandatory reason, and item objective",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "RICE/WSJF computed in code; the AI explanation and the AI suggestions both passed their committed rule.",
+        "pt": "RICE/WSJF calculados no código; a explicação e as sugestões da IA passaram na regra commitada."
+      },
+      "source": "docs/evals/2026-12-backlog-rationale.md"
+    },
+    {
+      "id": "F5",
+      "title": {
+        "en": "Connected roadmap",
+        "pt": "Roadmap conectado"
+      },
+      "chip": {
+        "en": "Roadmap",
+        "pt": "Roadmap"
+      },
+      "proves": {
+        "en": "Every item points to an objective or a metric; the impact shows before confirming.",
+        "pt": "Todo item aponta para objetivo ou métrica; o impacto aparece antes de confirmar."
+      },
+      "status": "done",
+      "sessions": 3,
+      "sessions_done": 3,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 93,
+          "title": "objectives, metrics and a Now/Next/Later roadmap as a view of the backlog",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 95,
+          "title": "dependencies and impact preview before confirming a roadmap change",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 98,
+          "title": "risks, executive view with a checked AI summary, team view and a live \"You are here\"",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "The executive summary may only name items that exist, and passed its rule: 3 calls, US$0.0008.",
+        "pt": "O resumo executivo só pode citar itens que existem, e passou na regra: 3 chamadas, US$0,0008."
+      },
+      "source": "docs/evals/2026-12-roadmap-summary.md"
+    },
+    {
+      "id": "F6",
+      "title": {
+        "en": "Evals and AI quality",
+        "pt": "Evals e qualidade da IA"
+      },
+      "chip": {
+        "en": "Evals from day one",
+        "pt": "Evals desde o início"
+      },
+      "proves": {
+        "en": "A prompt or model change cannot merge without an eval report.",
+        "pt": "Mudança de prompt ou modelo não entra sem relatório de eval."
+      },
+      "status": "done",
+      "sessions": 4,
+      "sessions_done": 4,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-17",
+      "prs": [
+        {
+          "number": 100,
+          "title": "eval dataset per module and deterministic checks, no API",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 102,
+          "title": "eval runner with cost estimate and confirmation, rubrics, subscription judge and report",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 104,
+          "title": "eval regression gate in CI, history of accepted runs and ADR-013",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 107,
+          "title": "/evals page and consented \"not useful\" votes as candidate cases",
+          "date": "2026-12-17"
+        }
+      ],
+      "result": {
+        "en": "CI gate live; story eval: 22 cases on claude-haiku-5-5, main criteria 4.76 / 4.57 / 4.76 (1–5).",
+        "pt": "Gate na CI no ar; eval de story: 22 casos no claude-haiku-5-5, critérios principais 4,76 / 4,57 / 4,76 (1–5)."
+      },
+      "source": "evals/history.csv"
+    },
+    {
+      "id": "F7",
+      "title": {
+        "en": "Agents with approval",
+        "pt": "Agentes com aprovação"
+      },
+      "chip": {
+        "en": "Agents with approval",
+        "pt": "Agentes com aprovação"
+      },
+      "proves": {
+        "en": "No external action without approval; everything auditable.",
+        "pt": "Nenhuma ação externa sem aprovação; tudo auditável."
+      },
+      "status": "done",
+      "sessions": 4,
+      "sessions_done": 4,
+      "first_merge": "2026-12-17",
+      "last_merge": "2026-12-18",
+      "prs": [
+        {
+          "number": 109,
+          "title": "refinement package workflow with per-step human approval",
+          "date": "2026-12-17"
+        },
+        {
+          "number": 111,
+          "title": "audit trail of the workflow with sources, model, cost, approver and edits",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 113,
+          "title": "export the approved package to Linear with confirmation",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 115,
+          "title": "read-only MCP server for the workspace",
+          "date": "2026-12-18"
+        }
+      ],
+      "result": {
+        "en": "A fixed workflow that stops at every step for approval, keeps an audit trail and asks before sending to Linear.",
+        "pt": "Um fluxo fixo que para em cada passo para aprovação, guarda a trilha de auditoria e pergunta antes de enviar ao Linear."
+      },
+      "source": "docs/adr/ADR-014-orchestrated-workflow-with-per-step-approval.md"
+    },
+    {
+      "id": "F8",
+      "title": {
+        "en": "Production, costs and guardrails",
+        "pt": "Produção, custos e guardrails"
+      },
+      "chip": {
+        "en": "Production & costs",
+        "pt": "Produção e custos"
+      },
+      "proves": {
+        "en": "Cost, quality and value on the same dashboard.",
+        "pt": "Custo, qualidade e valor no mesmo painel."
+      },
+      "status": "done",
+      "sessions": 5,
+      "sessions_done": 5,
+      "first_merge": "2026-12-18",
+      "last_merge": "2026-12-18",
+      "prs": [
+        {
+          "number": 117,
+          "title": "/metrics panel with cost, latency, errors, adoption, quality and credit projection",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 119,
+          "title": "guardrails — instruction-like passages flagged, personal data asks first, secrets masked, limits in one place",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 121,
+          "title": "privacy page, workspace export and delete-now with confirmation, errors never erase work",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 123,
+          "title": "ADR-002 LLMOps — own /metrics panel, no Sentry or PostHog, guarded by a dependency test",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 126,
+          "title": "OpenAI and Gemini behind the Provider interface, not evaluated yet; login not needed yet",
+          "date": "2026-12-18"
+        }
+      ],
+      "result": {
+        "en": "Cost, latency, errors and votes on the product's own /metrics panel — no Sentry, no PostHog.",
+        "pt": "Custo, latência, erros e votos no painel /metrics do próprio produto — sem Sentry, sem PostHog."
+      },
+      "source": "docs/adr/ADR-002-llmops-observability-guardrails-cost.md"
+    },
+    {
+      "id": "F9",
+      "title": {
+        "en": "Pilot and case study",
+        "pt": "Piloto e case"
+      },
+      "chip": {
+        "en": "Pilot & case",
+        "pt": "Piloto e case"
+      },
+      "proves": {
+        "en": "A case with evidence, limitations and next steps.",
+        "pt": "Um case com evidência, limitações e próximos passos."
+      },
+      "status": "in_progress",
+      "sessions": 4,
+      "sessions_done": 3,
+      "first_merge": "2026-12-18",
+      "last_merge": "2026-12-21",
+      "prs": [
+        {
+          "number": 129,
+          "title": "pilot invite codes with their own quota and a cost cap in code; entry and exit forms; per-pilot metrics without text",
+          "date": "2026-12-18"
+        },
+        {
+          "number": 133,
+          "title": "case study v0 built from the records, every number with its source; /case page",
+          "date": "2026-12-21"
+        },
+        {
+          "number": 135,
+          "title": "portfolio — README with the numbers and their sources, LinkedIn post draft (EN + PT), CV lines and retrospective, checked in CI",
+          "date": "2026-12-21"
+        }
+      ],
+      "result": {
+        "en": "Case v0 built from the records, every number with its source; the pilot section waits for the one-person pilot (until 2027-01-04).",
+        "pt": "Case v0 montado dos registros, cada número com a fonte; a seção do piloto espera o piloto de uma pessoa (até 2027-01-04)."
+      },
+      "source": "docs/case-study.md"
+    }
+  ],
+  "fixes": [
+    {
+      "number": 29,
+      "title": "load apps/api/.env regardless of the working directory",
+      "date": "2026-12-16"
+    },
+    {
+      "number": 131,
+      "title": "site review 20/12 — home shows the live product, truthful storage text, Portuguese story labels, demo limits 10/h and 40/day (ADR-016), mobile width, no [confirm] in open questions",
+      "date": "2026-12-20"
+    },
+    {
+      "number": 137,
+      "title": "corrections of 21/12 — readable select options in dark mode, stale /feedback text, one-click synthetic sample data, exit form rates Metrics & Evals and says it is sent at the end",
+      "date": "2026-12-21"
+    }
+  ],
+  "roadmap": {
+    "why_order": [
+      {
+        "en": "Trust and cost first (F0, F0B): a demo nobody trusts, or nobody can afford to keep online, is no base for the rest.",
+        "pt": "Confiança e custo primeiro (F0, F0B): um demo em que ninguém confia, ou que não dá para manter no ar, não sustenta o resto."
+      },
+      {
+        "en": "Evidence before generation (F1, F2): retrieval with sources comes before the story that cites them.",
+        "pt": "Evidência antes da geração (F1, F2): a busca com fontes vem antes da story que as cita."
+      },
+      {
+        "en": "The PM's own flow (F3 → F4 → F5): discovery from feedback, then prioritization, then the roadmap.",
+        "pt": "O fluxo do próprio PM (F3 → F4 → F5): discovery a partir do feedback, depois priorização, depois roadmap."
+      },
+      {
+        "en": "Evals before agents (F6, F7): no agent until sources, marked assumptions, minimal evals and human approval were working.",
+        "pt": "Evals antes de agentes (F6, F7): nenhum agente antes de fontes, premissas marcadas, evals mínimas e aprovação humana funcionarem."
+      },
+      {
+        "en": "Production last (F8, F9): costs and guardrails on one panel, then the pilot and a case built from the records.",
+        "pt": "Produção por último (F8, F9): custos e guardrails num painel, depois o piloto e um case montado dos registros."
+      }
+    ],
+    "after_pilot": [
+      {
+        "en": "Judged evals for RAG, Feedback, Backlog and Roadmap, so a prompt change there is guarded by a score, not only by deterministic checks.",
+        "pt": "Evals com juiz para RAG, Feedback, Backlog e Roadmap, para que uma mudança de prompt ali seja barrada por nota, não só por checks determinísticos.",
+        "source": "docs/case-study.md"
+      },
+      {
+        "en": "Quality votes from real use: too few so far for the useful rate to mean anything.",
+        "pt": "Votos de qualidade do uso real: poucos até agora para a taxa de útil significar algo.",
+        "source": "docs/case-study.md"
+      },
+      {
+        "en": "A guided track: read the product's signals, say which stage it is in and recommend the next step, with two or three paths.",
+        "pt": "Uma trilha guiada: ler os sinais do produto, dizer em que estágio ele está e recomendar o próximo passo, com dois ou três caminhos.",
+        "source": "README.md"
+      }
+    ],
+    "note": {
+      "en": "Candidates, not commitments: the pilot decides which comes first.",
+      "pt": "Candidatos, não compromissos: o piloto decide o que vem primeiro."
+    }
+  },
+  "stories": [
+    {
+      "id": "US-037",
+      "phase": "F0",
+      "title": "honest home, persistent navigation and 'You are here'",
+      "pr": 32,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-038",
+      "phase": "F0",
+      "title": "input that teaches — examples, explained validation, privacy microcopy",
+      "pr": 34,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-039",
+      "phase": "F0",
+      "title": "story output separates facts, assumptions and open questions",
+      "pr": 36,
+      "date": "2026-12-16",
+      "eval_report": "docs/evals/2026-12-user-story-v2-vs-v1.md"
+    },
+    {
+      "id": "US-040",
+      "phase": "F0",
+      "title": "keep work across reloads, copy per section, feedback vote",
+      "pr": 40,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-041",
+      "phase": "F0",
+      "title": "keep work across reloads, copy per section, feedback vote",
+      "pr": 40,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-042",
+      "phase": "F0",
+      "title": "keep work across reloads, copy per section, feedback vote",
+      "pr": 40,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-043",
+      "phase": "F0",
+      "title": "honest home, persistent navigation and 'You are here'",
+      "pr": 32,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-044",
+      "phase": "F0B",
+      "title": "demo model chosen by mini-eval; what to do next after generating",
+      "pr": 42,
+      "date": "2026-12-16",
+      "eval_report": "docs/evals/2026-12-haiku55-vs-sonnet5.md"
+    },
+    {
+      "id": "US-045",
+      "phase": "F0B",
+      "title": "bring your own Anthropic key on the API",
+      "pr": 44,
+      "date": "2026-12-16",
+      "eval_report": null
+    },
+    {
+      "id": "US-046",
+      "phase": "F0B",
+      "title": "bring your own key on the screen, visible demo quota",
+      "pr": 47,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-047",
+      "phase": "F0B",
+      "title": "bring your own key on the screen, visible demo quota",
+      "pr": 47,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-048",
+      "phase": "F1",
+      "title": "schema, migrations, anonymous workspaces, pgvector in CI",
+      "pr": 54,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-049",
+      "phase": "F1",
+      "title": "schema, migrations, anonymous workspaces, pgvector in CI",
+      "pr": 54,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-050",
+      "phase": "F1",
+      "title": "document ingestion with chunking, Voyage embeddings and a personal-data warning",
+      "pr": 56,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-051",
+      "phase": "F1",
+      "title": "ask with verified citations and the /context screen",
+      "pr": 58,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-rag-threshold.md"
+    },
+    {
+      "id": "US-052",
+      "phase": "F1",
+      "title": "remove and reindex documents, rag_queries log with vote, RAG seed evals",
+      "pr": 61,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-053",
+      "phase": "F1",
+      "title": "remove and reindex documents, rag_queries log with vote, RAG seed evals",
+      "pr": 61,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-rag-seed.md"
+    },
+    {
+      "id": "US-054",
+      "phase": "F2",
+      "title": "sources and optional fields in the story generator",
+      "pr": 63,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-055",
+      "phase": "F2",
+      "title": "story output v3 with checked evidence and slicing",
+      "pr": 65,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-story-v3-evidence.md"
+    },
+    {
+      "id": "US-056",
+      "phase": "F2",
+      "title": "inline editing of the story with provenance",
+      "pr": 67,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-057",
+      "phase": "F2",
+      "title": "section refinement and story versions with comparison",
+      "pr": 70,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-story-refine.md"
+    },
+    {
+      "id": "US-058",
+      "phase": "F2",
+      "title": "section refinement and story versions with comparison",
+      "pr": 70,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-story-refine.md"
+    },
+    {
+      "id": "US-059",
+      "phase": "F2",
+      "title": "export to Markdown, JSON, Jira, Azure DevOps and Linear (US-059); refine v2",
+      "pr": 72,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-story-refine-v2.md"
+    },
+    {
+      "id": "US-060",
+      "phase": "F3",
+      "title": "synthetic feedback dataset with planted themes",
+      "pr": 74,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-061",
+      "phase": "F3",
+      "title": "import and clean raw feedback with column mapping",
+      "pr": 76,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-062",
+      "phase": "F3",
+      "title": "themes and opportunities with checked quotes",
+      "pr": 79,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-feedback-themes.md"
+    },
+    {
+      "id": "US-063",
+      "phase": "F3",
+      "title": "themes and opportunities with checked quotes",
+      "pr": 79,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-feedback-themes.md"
+    },
+    {
+      "id": "US-064",
+      "phase": "F3",
+      "title": "opportunity to story with traceable feedback rows",
+      "pr": 81,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-feedback-themes-v2.md"
+    },
+    {
+      "id": "US-065",
+      "phase": "F4",
+      "title": "backlog items with per-field provenance, CSV import and links",
+      "pr": 83,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-066",
+      "phase": "F4",
+      "title": "explainable backlog ranking — RICE/WSJF in code, AI suggestions and verified rationale",
+      "pr": 85,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-backlog-rationale.md"
+    },
+    {
+      "id": "US-067",
+      "phase": "F4",
+      "title": "instant ranking recalculation and per-item sensitivity, no model",
+      "pr": 87,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-068",
+      "phase": "F4",
+      "title": "human decisions on the ranking with a mandatory reason, and item objective",
+      "pr": 90,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-069",
+      "phase": "F4",
+      "title": "human decisions on the ranking with a mandatory reason, and item objective",
+      "pr": 90,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-070",
+      "phase": "F5",
+      "title": "objectives, metrics and a Now/Next/Later roadmap as a view of the backlog",
+      "pr": 93,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-071",
+      "phase": "F5",
+      "title": "objectives, metrics and a Now/Next/Later roadmap as a view of the backlog",
+      "pr": 93,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-072",
+      "phase": "F5",
+      "title": "dependencies and impact preview before confirming a roadmap change",
+      "pr": 95,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-073",
+      "phase": "F5",
+      "title": "risks, executive view with a checked AI summary, team view and a live \"You are here\"",
+      "pr": 98,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-roadmap-summary.md"
+    },
+    {
+      "id": "US-074",
+      "phase": "F5",
+      "title": "risks, executive view with a checked AI summary, team view and a live \"You are here\"",
+      "pr": 98,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-075",
+      "phase": "F6",
+      "title": "eval dataset per module and deterministic checks, no API",
+      "pr": 100,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-076",
+      "phase": "F6",
+      "title": "eval runner with cost estimate and confirmation, rubrics, subscription judge and report",
+      "pr": 102,
+      "date": "2026-12-17",
+      "eval_report": "docs/evals/2026-12-17_story_user_story_v3_claude-haiku-5-5.md"
+    },
+    {
+      "id": "US-077",
+      "phase": "F6",
+      "title": "eval regression gate in CI, history of accepted runs and ADR-013",
+      "pr": 104,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-078",
+      "phase": "F6",
+      "title": "/evals page and consented \"not useful\" votes as candidate cases",
+      "pr": 107,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-079",
+      "phase": "F6",
+      "title": "/evals page and consented \"not useful\" votes as candidate cases",
+      "pr": 107,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-080",
+      "phase": "F7",
+      "title": "refinement package workflow with per-step human approval",
+      "pr": 109,
+      "date": "2026-12-17",
+      "eval_report": null
+    },
+    {
+      "id": "US-081",
+      "phase": "F7",
+      "title": "export the approved package to Linear with confirmation",
+      "pr": 113,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-082",
+      "phase": "F7",
+      "title": "audit trail of the workflow with sources, model, cost, approver and edits",
+      "pr": 111,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-083",
+      "phase": "F7",
+      "title": "read-only MCP server for the workspace",
+      "pr": 115,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-084",
+      "phase": "F8",
+      "title": "/metrics panel with cost, latency, errors, adoption, quality and credit projection",
+      "pr": 117,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-085",
+      "phase": "F8",
+      "title": "guardrails — instruction-like passages flagged, personal data asks first, secrets masked, limits in one place",
+      "pr": 119,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-086",
+      "phase": "F8",
+      "title": "privacy page, workspace export and delete-now with confirmation, errors never erase work",
+      "pr": 121,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-087",
+      "phase": "F8",
+      "title": "ADR-002 LLMOps — own /metrics panel, no Sentry or PostHog, guarded by a dependency test",
+      "pr": 123,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-088",
+      "phase": "F8",
+      "title": "OpenAI and Gemini behind the Provider interface, not evaluated yet; login not needed yet",
+      "pr": 126,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-089",
+      "phase": "F8",
+      "title": "OpenAI and Gemini behind the Provider interface, not evaluated yet; login not needed yet",
+      "pr": 126,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-090",
+      "phase": "F9",
+      "title": "pilot invite codes with their own quota and a cost cap in code; entry and exit forms; per-pilot metrics without text",
+      "pr": 129,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-091",
+      "phase": "F9",
+      "title": "pilot invite codes with their own quota and a cost cap in code; entry and exit forms; per-pilot metrics without text",
+      "pr": 129,
+      "date": "2026-12-18",
+      "eval_report": null
+    },
+    {
+      "id": "US-092",
+      "phase": "F9",
+      "title": "case study v0 built from the records, every number with its source; /case page",
+      "pr": 133,
+      "date": "2026-12-21",
+      "eval_report": null
+    },
+    {
+      "id": "US-093",
+      "phase": "F9",
+      "title": "portfolio — README with the numbers and their sources, LinkedIn post draft (EN + PT), CV lines and retrospective, checked in CI",
+      "pr": 135,
+      "date": "2026-12-21",
+      "eval_report": null
+    }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-000",
+      "date": "2026-09-14",
+      "title": "Base architecture for PO Copilot",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-004",
+        "ADR-007"
+      ],
+      "file": "docs/adr/ADR-000-base-architecture.md"
+    },
+    {
+      "id": "ADR-001",
+      "date": "2026-12-17",
+      "title": "Retrieval — pgvector on Neon + Voyage embeddings",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-000",
+        "ADR-001"
+      ],
+      "superseded_by": [
+        "ADR-001"
+      ],
+      "file": "docs/adr/ADR-001-retrieval-pgvector-neon-voyage.md"
+    },
+    {
+      "id": "ADR-002",
+      "date": "2026-12-18",
+      "title": "LLMOps — observability, guardrails and cost control",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-000"
+      ],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-002-llmops-observability-guardrails-cost.md"
+    },
+    {
+      "id": "ADR-004",
+      "date": "2026-09-24",
+      "title": "Update the model identifier to Claude Sonnet 5",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-000"
+      ],
+      "superseded_by": [
+        "ADR-009"
+      ],
+      "file": "docs/adr/ADR-004-model-version-update.md"
+    },
+    {
+      "id": "ADR-005",
+      "date": "2026-09-25",
+      "title": "Guarantee the model's output structure with structured outputs",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-005-structured-output.md"
+    },
+    {
+      "id": "ADR-006",
+      "date": "2026-09-29",
+      "title": "Stream the user story as partial JSON snapshots, parsed on the server",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-006-streaming-partial-json.md"
+    },
+    {
+      "id": "ADR-007",
+      "date": "2026-10-05",
+      "title": "Host the API on Render's free plan, guarded by in-memory cost limits",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-000"
+      ],
+      "superseded_by": [
+        "ADR-009",
+        "ADR-016"
+      ],
+      "file": "docs/adr/ADR-007-free-hosting-and-cost-guards.md"
+    },
+    {
+      "id": "ADR-008",
+      "date": "2026-12-16",
+      "title": "User story output separates facts, assumptions and open questions",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-008-story-separates-facts-assumptions-questions.md"
+    },
+    {
+      "id": "ADR-009",
+      "date": "2026-12-16",
+      "title": "Demo model and bring-your-own-key",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-004",
+        "ADR-007"
+      ],
+      "superseded_by": [
+        "ADR-010"
+      ],
+      "file": "docs/adr/ADR-009-demo-model-and-bring-your-own-key.md"
+    },
+    {
+      "id": "ADR-010",
+      "date": "2026-12-17",
+      "title": "Generations run with thinking disabled; the demo moves to Haiku 5.5",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-009"
+      ],
+      "superseded_by": [
+        "ADR-016"
+      ],
+      "file": "docs/adr/ADR-010-thinking-disabled-and-haiku-demo.md"
+    },
+    {
+      "id": "ADR-011",
+      "date": "2026-12-17",
+      "title": "Anonymous workspaces, retention and limits",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-011-anonymous-workspaces-retention-limits.md"
+    },
+    {
+      "id": "ADR-012",
+      "date": "2026-12-17",
+      "title": "Feedback themes are clustered in code, the model only names them",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-012-feedback-themes-clustered-in-code.md"
+    },
+    {
+      "id": "ADR-013",
+      "date": "2026-12-17",
+      "title": "Evaluation strategy and regression gate",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-013-evaluation-strategy-and-regression-gate.md"
+    },
+    {
+      "id": "ADR-014",
+      "date": "2026-12-17",
+      "title": "Agents — orchestrated workflow with per-step human approval",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-014-orchestrated-workflow-with-per-step-approval.md"
+    },
+    {
+      "id": "ADR-015",
+      "date": "2026-12-18",
+      "title": "Bring your own key with OpenAI and Gemini, behind the eval gate; login not needed yet",
+      "status": "Accepted",
+      "supersedes": [],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-015-multi-provider-byok-behind-the-eval-gate-login-not-needed-yet.md"
+    },
+    {
+      "id": "ADR-016",
+      "date": "2026-12-20",
+      "title": "Demo limits sized for someone evaluating the product — 10 per IP per hour, 40 per day",
+      "status": "Accepted",
+      "supersedes": [
+        "ADR-007",
+        "ADR-010"
+      ],
+      "superseded_by": [],
+      "file": "docs/adr/ADR-016-demo-limits-for-evaluators.md"
+    }
+  ],
+  "eval_reports": [
+    {
+      "title": "Backlog: AI suggestions and verified ranking rationale (F4-S2, US-066)",
+      "file": "docs/evals/2026-12-backlog-rationale.md"
+    },
+    {
+      "title": "Feedback themes v2 and opportunity → story (F3-S4, US-064)",
+      "file": "docs/evals/2026-12-feedback-themes-v2.md"
+    },
+    {
+      "title": "Feedback themes on the synthetic dataset (F3-S3, US-062/US-063)",
+      "file": "docs/evals/2026-12-feedback-themes.md"
+    },
+    {
+      "title": "Mini-eval: Haiku 5.5 vs Sonnet 5 for the free demo (US-044)",
+      "file": "docs/evals/2026-12-haiku55-vs-sonnet5.md"
+    },
+    {
+      "title": "RAG seed evals — first run (F1 Session 5)",
+      "file": "docs/evals/2026-12-rag-seed.md"
+    },
+    {
+      "title": "RAG answer: similarity threshold and one live end-to-end check (F1 Session 4)",
+      "file": "docs/evals/2026-12-rag-threshold.md"
+    },
+    {
+      "title": "Eval — roadmap executive summary (F5-S3, US-073)",
+      "file": "docs/evals/2026-12-roadmap-summary.md"
+    },
+    {
+      "title": "Targeted refinement — `user_story_refine_v2` against v1 (F2-S5)",
+      "file": "docs/evals/2026-12-story-refine-v2.md"
+    },
+    {
+      "title": "Targeted refinement of one section — `user_story_refine_v1` (F2-S4, US-057)",
+      "file": "docs/evals/2026-12-story-refine.md"
+    },
+    {
+      "title": "Story output v3 with evidence — v2.1 x v3 (F2-S2, US-055)",
+      "file": "docs/evals/2026-12-story-v3-evidence.md"
+    },
+    {
+      "title": "Mini-eval re-run: prompt v2.1 with thinking disabled (Haiku 5.5 vs Sonnet 5)",
+      "file": "docs/evals/2026-12-thinking-disabled.md"
+    },
+    {
+      "title": "User story prompt v1 vs v2 — manual comparison (US-039)",
+      "file": "docs/evals/2026-12-user-story-v2-vs-v1.md"
+    }
+  ]
+}

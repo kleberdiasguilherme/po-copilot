@@ -1,0 +1,260 @@
+{
+  "_note": "Hand-written content of the /evolution page. Every phase result names the file it comes from; `python -m case.evolution` refuses a source that does not exist. {pilot_end} is replaced by case.build.PILOT_END. sessions = sessions in the plan (00_PLANO_EVOLUCAO.md, section 3, plus the F9 session added on 21/12); done = sessions merged.",
+  "phases": [
+    {
+      "id": "F0",
+      "title": {"en": "Trust in the first module", "pt": "Confiança no primeiro módulo"},
+      "proves": {
+        "en": "A visitor understands the product in 30 s; nothing is lost on reload; assumptions are marked.",
+        "pt": "O visitante entende o produto em 30 s; nada some no reload; premissas marcadas."
+      },
+      "sessions": 4,
+      "done": 4,
+      "result": {
+        "en": "Story prompt v2 moved invented channels, SLAs and thresholds into [confirm] assumptions, at ~1.8× the tokens of v1.",
+        "pt": "O prompt v2 da story levou canais, SLAs e limites inventados para premissas [confirm], com ~1,8× os tokens do v1."
+      },
+      "source": "docs/evals/2026-12-user-story-v2-vs-v1.md"
+    },
+    {
+      "id": "F0B",
+      "title": {"en": "Cost and bring your own AI", "pt": "Custo e traga sua IA"},
+      "proves": {
+        "en": "The demo runs on a cheap model with a ceiling; a user's own key works and is never stored.",
+        "pt": "O demo roda num modelo barato com teto; a chave do usuário funciona e nunca é gravada."
+      },
+      "sessions": 3,
+      "done": 3,
+      "result": {
+        "en": "20 of 20 valid stories with thinking off; Haiku 4.68 vs Sonnet 4.82 at 1/24 of the cost (US$0.0009 vs US$0.0214 per story).",
+        "pt": "20 de 20 stories válidas sem raciocínio; Haiku 4,68 x Sonnet 4,82 a 1/24 do custo (US$0,0009 x US$0,0214 por story)."
+      },
+      "source": "docs/evals/2026-12-thinking-disabled.md"
+    },
+    {
+      "id": "F1",
+      "title": {"en": "RAG with sources", "pt": "RAG com fontes"},
+      "chip": {"en": "RAG with sources", "pt": "RAG com fontes"},
+      "proves": {
+        "en": "An answer quotes its passage, or says “not found” instead of inventing.",
+        "pt": "A resposta cita o trecho, ou diz “não encontrei” em vez de inventar."
+      },
+      "sessions": 5,
+      "done": 5,
+      "result": {
+        "en": "RAG seed 10/10: the 4 questions outside the documents came back “not enough evidence”.",
+        "pt": "Semente do RAG 10/10: as 4 perguntas fora dos documentos voltaram “not enough evidence”."
+      },
+      "source": "docs/evals/2026-12-rag-seed.md"
+    },
+    {
+      "id": "F2",
+      "title": {"en": "Story with evidence", "pt": "Story com evidência"},
+      "chip": {"en": "Story with evidence", "pt": "Story com evidência"},
+      "proves": {
+        "en": "Every statement has a source or is marked as an assumption.",
+        "pt": "Cada afirmação tem fonte ou está marcada como premissa."
+      },
+      "sessions": 5,
+      "done": 5,
+      "result": {
+        "en": "Story v3, with quotes checked word for word, passed all 7 rules of its eval and went live.",
+        "pt": "A story v3, com citações conferidas palavra por palavra, passou nas 7 regras da eval e foi ao ar."
+      },
+      "source": "docs/evals/2026-12-story-v3-evidence.md"
+    },
+    {
+      "id": "F3",
+      "title": {"en": "Feedback synthesizer", "pt": "Sintetizador de feedback"},
+      "chip": {"en": "Feedback", "pt": "Feedback"},
+      "proves": {
+        "en": "Every opportunity traces back to the original feedback rows.",
+        "pt": "Toda oportunidade leva às linhas originais do feedback."
+      },
+      "sessions": 4,
+      "done": 4,
+      "result": {
+        "en": "8 of 8 planted themes found by clustering in code; the model only names them.",
+        "pt": "8 de 8 temas plantados encontrados pelo agrupamento no código; o modelo só dá o nome."
+      },
+      "source": "docs/evals/2026-12-feedback-themes.md"
+    },
+    {
+      "id": "F4",
+      "title": {"en": "Explainable backlog", "pt": "Backlog explicável"},
+      "chip": {"en": "Backlog", "pt": "Backlog"},
+      "proves": {
+        "en": "The ranking explains each position; the human decision is recorded.",
+        "pt": "O ranking explica cada posição; a decisão humana fica registrada."
+      },
+      "sessions": 4,
+      "done": 4,
+      "result": {
+        "en": "RICE/WSJF computed in code; the AI explanation and the AI suggestions both passed their committed rule.",
+        "pt": "RICE/WSJF calculados no código; a explicação e as sugestões da IA passaram na regra commitada."
+      },
+      "source": "docs/evals/2026-12-backlog-rationale.md"
+    },
+    {
+      "id": "F5",
+      "title": {"en": "Connected roadmap", "pt": "Roadmap conectado"},
+      "chip": {"en": "Roadmap", "pt": "Roadmap"},
+      "proves": {
+        "en": "Every item points to an objective or a metric; the impact shows before confirming.",
+        "pt": "Todo item aponta para objetivo ou métrica; o impacto aparece antes de confirmar."
+      },
+      "sessions": 3,
+      "done": 3,
+      "result": {
+        "en": "The executive summary may only name items that exist, and passed its rule: 3 calls, US$0.0008.",
+        "pt": "O resumo executivo só pode citar itens que existem, e passou na regra: 3 chamadas, US$0,0008."
+      },
+      "source": "docs/evals/2026-12-roadmap-summary.md"
+    },
+    {
+      "id": "F6",
+      "title": {"en": "Evals and AI quality", "pt": "Evals e qualidade da IA"},
+      "chip": {"en": "Evals from day one", "pt": "Evals desde o início"},
+      "proves": {
+        "en": "A prompt or model change cannot merge without an eval report.",
+        "pt": "Mudança de prompt ou modelo não entra sem relatório de eval."
+      },
+      "sessions": 4,
+      "done": 4,
+      "result": "from evals/history.csv",
+      "source": "evals/history.csv"
+    },
+    {
+      "id": "F7",
+      "title": {"en": "Agents with approval", "pt": "Agentes com aprovação"},
+      "chip": {"en": "Agents with approval", "pt": "Agentes com aprovação"},
+      "proves": {
+        "en": "No external action without approval; everything auditable.",
+        "pt": "Nenhuma ação externa sem aprovação; tudo auditável."
+      },
+      "sessions": 4,
+      "done": 4,
+      "result": {
+        "en": "A fixed workflow that stops at every step for approval, keeps an audit trail and asks before sending to Linear.",
+        "pt": "Um fluxo fixo que para em cada passo para aprovação, guarda a trilha de auditoria e pergunta antes de enviar ao Linear."
+      },
+      "source": "docs/adr/ADR-014-orchestrated-workflow-with-per-step-approval.md"
+    },
+    {
+      "id": "F8",
+      "title": {"en": "Production, costs and guardrails", "pt": "Produção, custos e guardrails"},
+      "chip": {"en": "Production & costs", "pt": "Produção e custos"},
+      "proves": {
+        "en": "Cost, quality and value on the same dashboard.",
+        "pt": "Custo, qualidade e valor no mesmo painel."
+      },
+      "sessions": 5,
+      "done": 5,
+      "result": {
+        "en": "Cost, latency, errors and votes on the product's own /metrics panel — no Sentry, no PostHog.",
+        "pt": "Custo, latência, erros e votos no painel /metrics do próprio produto — sem Sentry, sem PostHog."
+      },
+      "source": "docs/adr/ADR-002-llmops-observability-guardrails-cost.md"
+    },
+    {
+      "id": "F9",
+      "title": {"en": "Pilot and case study", "pt": "Piloto e case"},
+      "chip": {"en": "Pilot & case", "pt": "Piloto e case"},
+      "proves": {
+        "en": "A case with evidence, limitations and next steps.",
+        "pt": "Um case com evidência, limitações e próximos passos."
+      },
+      "sessions": 4,
+      "done": 3,
+      "result": {
+        "en": "Case v0 built from the records, every number with its source; the pilot section waits for the one-person pilot (until {pilot_end}).",
+        "pt": "Case v0 montado dos registros, cada número com a fonte; a seção do piloto espera o piloto de uma pessoa (até {pilot_end})."
+      },
+      "source": "docs/case-study.md"
+    }
+  ],
+  "track": ["F1", "F2", "F3", "F4", "F5", "F7", "F8", "F6", "F9"],
+  "state": {
+    "you_are_here": {
+      "en": "Pilot running: the author uses PO Copilot as a PO until {pilot_end}.",
+      "pt": "Piloto rodando: o autor usa o PO Copilot como PO até {pilot_end}."
+    },
+    "next_step": {
+      "en": "Send the exit form at the end of the pilot, then fill the case's pilot section with its numbers.",
+      "pt": "Enviar o formulário de saída no fim do piloto e preencher a seção do piloto no case com os números."
+    },
+    "why": {
+      "en": "The evals show the output can be trusted; only real use shows whether it is faster. That half of the hypothesis is still open.",
+      "pt": "As evals mostram que a saída é confiável; só o uso real mostra se é mais rápido. Essa metade da hipótese continua aberta."
+    },
+    "done_when": {
+      "en": "The case cites the pilot's numbers with their limit: one user, the author.",
+      "pt": "O case cita os números do piloto com o limite deles: um usuário, o autor."
+    },
+    "not_live": {
+      "en": "The final case study: it is a draft until the pilot ends ({pilot_end}) and the author reviews it.",
+      "pt": "O case final: é rascunho até o fim do piloto ({pilot_end}) e a revisão do autor."
+    }
+  },
+  "roadmap": {
+    "why_order": [
+      {
+        "en": "Trust and cost first (F0, F0B): a demo nobody trusts, or nobody can afford to keep online, is no base for the rest.",
+        "pt": "Confiança e custo primeiro (F0, F0B): um demo em que ninguém confia, ou que não dá para manter no ar, não sustenta o resto."
+      },
+      {
+        "en": "Evidence before generation (F1, F2): retrieval with sources comes before the story that cites them.",
+        "pt": "Evidência antes da geração (F1, F2): a busca com fontes vem antes da story que as cita."
+      },
+      {
+        "en": "The PM's own flow (F3 → F4 → F5): discovery from feedback, then prioritization, then the roadmap.",
+        "pt": "O fluxo do próprio PM (F3 → F4 → F5): discovery a partir do feedback, depois priorização, depois roadmap."
+      },
+      {
+        "en": "Evals before agents (F6, F7): no agent until sources, marked assumptions, minimal evals and human approval were working.",
+        "pt": "Evals antes de agentes (F6, F7): nenhum agente antes de fontes, premissas marcadas, evals mínimas e aprovação humana funcionarem."
+      },
+      {
+        "en": "Production last (F8, F9): costs and guardrails on one panel, then the pilot and a case built from the records.",
+        "pt": "Produção por último (F8, F9): custos e guardrails num painel, depois o piloto e um case montado dos registros."
+      }
+    ],
+    "after_pilot": [
+      {
+        "en": "Judged evals for RAG, Feedback, Backlog and Roadmap, so a prompt change there is guarded by a score, not only by deterministic checks.",
+        "pt": "Evals com juiz para RAG, Feedback, Backlog e Roadmap, para que uma mudança de prompt ali seja barrada por nota, não só por checks determinísticos.",
+        "source": "docs/case-study.md"
+      },
+      {
+        "en": "Quality votes from real use: too few so far for the useful rate to mean anything.",
+        "pt": "Votos de qualidade do uso real: poucos até agora para a taxa de útil significar algo.",
+        "source": "docs/case-study.md"
+      },
+      {
+        "en": "A guided track: read the product's signals, say which stage it is in and recommend the next step, with two or three paths.",
+        "pt": "Uma trilha guiada: ler os sinais do produto, dizer em que estágio ele está e recomendar o próximo passo, com dois ou três caminhos.",
+        "source": "README.md"
+      }
+    ],
+    "note": {
+      "en": "Candidates, not commitments: the pilot decides which comes first.",
+      "pt": "Candidatos, não compromissos: o piloto decide o que vem primeiro."
+    }
+  },
+  "us_eval_reports": {
+    "US-039": "docs/evals/2026-12-user-story-v2-vs-v1.md",
+    "US-044": "docs/evals/2026-12-haiku55-vs-sonnet5.md",
+    "US-051": "docs/evals/2026-12-rag-threshold.md",
+    "US-053": "docs/evals/2026-12-rag-seed.md",
+    "US-055": "docs/evals/2026-12-story-v3-evidence.md",
+    "US-057": "docs/evals/2026-12-story-refine.md",
+    "US-058": "docs/evals/2026-12-story-refine.md",
+    "US-059": "docs/evals/2026-12-story-refine-v2.md",
+    "US-062": "docs/evals/2026-12-feedback-themes.md",
+    "US-063": "docs/evals/2026-12-feedback-themes.md",
+    "US-064": "docs/evals/2026-12-feedback-themes-v2.md",
+    "US-066": "docs/evals/2026-12-backlog-rationale.md",
+    "US-073": "docs/evals/2026-12-roadmap-summary.md",
+    "US-076": "docs/evals/2026-12-17_story_user_story_v3_claude-haiku-5-5.md"
+  }
+}
